@@ -29,7 +29,7 @@ export const SINGAPORE = {
     // between the road and the wall: a metre of asphalt, concrete blocks and a catch fence
     runoff: { w: 1.1, surface: 'asphalt', barrier: 'concrete', fence: true },
     // the pit box painted on the road for 5-lap races (see pitstop.js): on the pit wall's side (1 = the driver's left, -1 = the right), its middle this many metres past the start line
-    pit: { side: 1, at: 56 },
+    pit: { side: 1, at: 36.5 },
     zones: [
         // the pit straight: the pit wall on the left
         { from: 4720, to: 230, side: 'L', w: 1.2, fence: false },

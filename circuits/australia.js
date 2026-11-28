@@ -23,7 +23,7 @@ export const AUSTRALIA = {
     // the race), unless a zone below says otherwise
     runoff: { w: 7, surface: 'grass', barrier: 'concrete' },
     // the pit box painted on the road for 5-lap races (see pitstop.js): on the pit wall's side (1 = the driver's left, -1 = the right), its middle this many metres past the start line
-    pit: { side: -1, at: 56 },
+    pit: { side: -1, at: 36.5 },
     zones: [
         // the start straight: the pit wall on the right, the grandstands behind a fence on the left
         { from: 4950, to: 320, side: 'R', w: 3, fence: true },

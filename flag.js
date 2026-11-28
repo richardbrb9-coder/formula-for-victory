@@ -10,8 +10,9 @@ import * as SC from './scenery.js';
 
 // Where the marshal stands on this circuit. A circuit can say for itself (marshal: { side, at } in its data: side 1 = the
 // driver's left, -1 = the right; at = metres past the start line, so a minus number is before it). Otherwise: on the
-// pit wall's side, 6 m before the line. That is clear of the gantry (on the line), the pit box and its sign (well past
-// the line), the podium (12 m past it) and the grid (on the road itself: the marshal is behind the barrier).
+// pit wall's side, 6 m before the line. That is clear of the gantry (on the line), the pit box and its sign (from
+// 10.5 m past the line; the nearest countdown board is 14.5 m before it, held high), the podium (12 m past it) and
+// the grid (on the road itself: the marshal is behind the barrier).
 // If that side has a tall catch fence there and the other side has none, the marshal stands on the other side.
 const BEHIND = 0.95, STAND = 1.5;   // metres behind the barrier to the middle of the platform; how high the platform is
 export function flagLayout(T, C, pitSide = -1) {

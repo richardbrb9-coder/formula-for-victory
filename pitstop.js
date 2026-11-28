@@ -2,54 +2,73 @@
 //   1. the PIT BOX painted on the road beside the start straight (and the bays the rivals use, and a PIT sign), and
 //   2. the wheel-changing game that opens when you stop in the box.
 // The circuits have no pit lane you can drive down (the pit lanes in the scenery are only pictures beyond the wall),
-// so the pit box is a painted place at the edge of the road itself, on the side where the pit buildings stand, a little
-// way past the start line: clear of the starting grid (which is behind the line), the lights gantry (on the line) and
-// the podium (12 m past it). Everything is drawn in code.
+// so the pit box is a painted place at the edge of the road itself, on the side where the pit buildings stand, just
+// past the start line: clear of the starting grid (which is behind the line) and the lights gantry (on the line).
+// It is LONG (52 m) so a child has time to see it and stop in it, and a yellow lane of arrows up to 260 m long leads
+// up to it, with boards counting down 100, 50 and 25 m. Everything is drawn in code.
 // When a pit stop is allowed, who stops and for how long is decided in race.js.
 import * as THREE from './lib/three.module.min.js';
 
 // Where the box is on this circuit. A circuit can say for itself (pit: { side, at } in its data: side 1 = the driver's
-// left, -1 = the right; at = metres past the start line to the middle of your box); otherwise the right, 56 m past it.
-export const BOX_LEN = 13, BOX_W = 3.5, BAY_GAP = 14, BAYS = 3, BAY_AFTER = 10;   // your box (metres long and wide); the rivals' bays: how far apart, how many, and how far past your box the first begins
+// left, -1 = the right; at = metres past the start line to the middle of your box); otherwise the right, 36.5 m past it.
+export const BOX_LEN = 52, BOX_W = 4, BAY_GAP = 14, BAYS = 3, BAY_AFTER = 10;   // your box (metres long and wide); the rivals' bays: how far apart, how many, and how far past your box the first begins
+export const LANE = 260, LANE_MIN = 120, BOARDS = [100, 50, 25];   // the painted lane of arrows leading up to your box (metres: as long as this where the road is straight enough, never shorter than LANE_MIN), and the countdown boards beside it (metres before the box)
 export function pitLayout(T, C) {
-    const side = C.pit && C.pit.side > 0 ? 1 : -1, d = (C.pit && Number.isFinite(C.pit.at) ? C.pit.at : 56), s = T.sampleAt(d);
-    const lat = side * (s.hw - BOX_W / 2 - 0.35);   // (the middle of the box: its outer edge is 35 cm in from the edge of the road)
+    const side = C.pit && C.pit.side > 0 ? 1 : -1, d = (C.pit && Number.isFinite(C.pit.at) ? C.pit.at : 36.5), s = T.sampleAt(d);
+    const lat = side * (s.hw - BOX_W / 2 - 0.25);   // (the middle of the box: its outer edge is 25 cm in from the edge of the road)
     // the rivals' bays: further along, in a row, at the same distance from the edge
     const bays = Array.from({ length: BAYS }, (_, k) => d + BOX_LEN / 2 + BAY_AFTER + BAY_GAP / 2 + k * BAY_GAP);
-    return { side, d, lat, len: BOX_LEN, w: BOX_W, bays, from: d - BOX_LEN / 2, to: bays[BAYS - 1] + BAY_GAP / 2 };
+    // the lane leading up to the box: back along the straight, but not round a real corner (the crew's help works all along it)
+    const from = d - BOX_LEN / 2; let lane = LANE_MIN; while (lane < LANE && Math.abs(T.sampleAt(from - lane - 10).ks) < 0.004) lane += 10;
+    return { side, d, lat, len: BOX_LEN, w: BOX_W, bays, from, lane, to: bays[BAYS - 1] + BAY_GAP / 2 };
 }
 
-// the paint for your box: yellow edges, PIT in tall road-marking letters, and arrows pointing the way you drive.
-// (The picture's top is the far end of the box; its left is the driver's left.)
+// the paint for your box: yellow edges, PIT in tall road-marking letters (twice), a row of arrows pointing the way you
+// drive, and a white line across the far end. (The picture's top is the far end of the box; its left is the driver's left.)
 function boxTexture() {
-    const c = document.createElement('canvas'); c.width = 256; c.height = 1024; const x = c.getContext('2d');
-    x.fillStyle = 'rgba(20,22,26,.55)'; x.fillRect(0, 0, 256, 1024);
-    x.save(); x.beginPath(); x.rect(0, 0, 256, 1024); x.clip(); x.strokeStyle = 'rgba(255,196,0,.34)'; x.lineWidth = 26;
-    for (let y = -256; y < 1280; y += 96) { x.beginPath(); x.moveTo(-10, y + 266); x.lineTo(266, y); x.stroke(); }
+    const W = 256, H = 2048, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    x.fillStyle = 'rgba(20,22,26,.5)'; x.fillRect(0, 0, W, H);
+    x.save(); x.beginPath(); x.rect(0, 0, W, H); x.clip(); x.strokeStyle = 'rgba(255,196,0,.4)'; x.lineWidth = 20;
+    for (let y = -W; y < H + W; y += 72) { x.beginPath(); x.moveTo(-10, y + 138); x.lineTo(W + 10, y); x.stroke(); }
     x.restore();
-    x.strokeStyle = '#FFC400'; x.lineWidth = 22; x.strokeRect(11, 11, 234, 1002);
-    x.strokeStyle = '#ffffff'; x.lineWidth = 6; x.strokeRect(27, 27, 202, 970);
-    // the stop line across the far end, where the car's nose comes to rest
-    x.fillStyle = '#ffffff'; x.fillRect(27, 118, 202, 22);
+    x.strokeStyle = '#FFC400'; x.lineWidth = 26; x.strokeRect(13, 13, W - 26, H - 26);
+    x.strokeStyle = '#ffffff'; x.lineWidth = 6; x.strokeRect(31, 31, W - 62, H - 62);
+    // the line across the far end: stop before it
+    x.fillStyle = '#ffffff'; x.fillRect(31, 70, W - 62, 16);
     // PIT, stretched along the road so it reads from the driver's seat (road paint is always drawn long like this)
-    x.save(); x.translate(128, 520); x.scale(1, 3.3); x.font = '900 104px Orbitron, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.lineWidth = 10; x.strokeStyle = 'rgba(0,0,0,.7)'; x.strokeText('PIT', 0, 0); x.fillStyle = '#FFC400'; x.fillText('PIT', 0, 0); x.restore();
-    // two arrows at the near end, pointing forwards
+    const word = y => { x.save(); x.translate(W / 2, y); x.scale(1, 1.9); x.font = '900 100px Orbitron, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.lineWidth = 10; x.strokeStyle = 'rgba(0,0,0,.7)'; x.strokeText('PIT', 0, 0); x.fillStyle = '#FFC400'; x.fillText('PIT', 0, 0); x.restore(); };
+    word(H - 330); word(H - 1130);
+    // arrows all the way along, pointing forwards
     x.fillStyle = '#ffffff';
-    for (const y of [800, 900]) { x.beginPath(); x.moveTo(128, y - 44); x.lineTo(204, y + 34); x.lineTo(168, y + 34); x.lineTo(128, y - 6); x.lineTo(88, y + 34); x.lineTo(52, y + 34); x.closePath(); x.fill(); }
+    for (const y of [H - 90, H - 160, H - 540, H - 640, H - 740, H - 840, H - 930, H - 1340, H - 1440, H - 1540, H - 1640, H - 1740, H - 1840]) { x.beginPath(); x.moveTo(W / 2, y - 40); x.lineTo(W / 2 + 76, y + 20); x.lineTo(W / 2 + 46, y + 20); x.lineTo(W / 2, y - 16); x.lineTo(W / 2 - 46, y + 20); x.lineTo(W / 2 - 76, y + 20); x.closePath(); x.fill(); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-function signTexture(side) {
-    const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
-    x.fillStyle = '#FFC400'; x.fillRect(0, 0, 256, 128); x.fillStyle = '#15171b'; x.fillRect(8, 8, 240, 112);
-    x.fillStyle = '#FFC400'; x.font = '900 78px Orbitron, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    // (seen by a driver coming towards it: the arrow points down at the box, on the track's side of the post)
-    const arrowX = side > 0 ? 212 : 44; x.fillText('PIT', side > 0 ? 104 : 152, 68);
-    x.beginPath(); x.moveTo(arrowX, 108); x.lineTo(arrowX - 30, 62); x.lineTo(arrowX - 11, 62); x.lineTo(arrowX - 11, 22); x.lineTo(arrowX + 11, 22); x.lineTo(arrowX + 11, 62); x.lineTo(arrowX + 30, 62); x.closePath(); x.fill();
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+// the lane leading up to the box: a yellow line down each side and yellow arrows, one every 5 m (the picture repeats)
+function laneTexture() {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d');
+    x.fillStyle = 'rgba(255,196,0,.95)'; x.fillRect(0, 0, 7, 128); x.fillRect(121, 0, 7, 128);
+    x.beginPath(); x.moveTo(64, 26); x.lineTo(104, 74); x.lineTo(84, 74); x.lineTo(64, 50); x.lineTo(44, 74); x.lineTo(24, 74); x.closePath(); x.fill();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapT = THREE.RepeatWrapping; return t;
 }
-// Build the paint and the sign: three small things to draw (your box, the white lines of the rivals' bays and the
-// sign's post, and the sign's board). They follow the road's own bends and slopes, a hair above its surface.
+// The boards, all on one picture: the big PIT sign (with an arrow pointing down at the box and a band of your team's
+// colour), the three countdown boards, and the round STOP board at the far end of the box (in your team's colour).
+// [x, y, w, h] of each on the picture:
+const ATLAS = { pit: [0, 0, 512, 176], 100: [0, 180, 170, 150], 50: [171, 180, 170, 150], 25: [342, 180, 170, 150], stop: [0, 334, 178, 178] };
+function paintBoards(c, side, colour) {
+    const x = c.getContext('2d'); x.clearRect(0, 0, 512, 512); x.textAlign = 'center'; x.textBaseline = 'middle';
+    // (seen by a driver coming towards it: the arrow points down at the box, on the track's side of the post)
+    x.fillStyle = '#FFC400'; x.fillRect(0, 0, 512, 176); x.fillStyle = '#15171b'; x.fillRect(10, 10, 492, 156); x.fillStyle = colour; x.fillRect(10, 136, 492, 30);
+    x.fillStyle = '#FFC400'; x.font = '900 112px Orbitron, Arial Black, sans-serif'; x.fillText('PIT', side > 0 ? 210 : 302, 78);
+    const ax = side > 0 ? 436 : 76; x.beginPath(); x.moveTo(ax, 128); x.lineTo(ax - 44, 70); x.lineTo(ax - 17, 70); x.lineTo(ax - 17, 18); x.lineTo(ax + 17, 18); x.lineTo(ax + 17, 70); x.lineTo(ax + 44, 70); x.closePath(); x.fill();
+    for (const n of BOARDS) { const [bx, by, bw, bh] = ATLAS[n]; x.fillStyle = '#15171b'; x.fillRect(bx, by, bw, bh); x.fillStyle = '#FFC400'; x.fillRect(bx + 7, by + 7, bw - 14, bh - 14);
+        x.fillStyle = '#15171b'; x.font = `900 ${n > 99 ? 76 : 96}px Orbitron, Arial Black, sans-serif`; x.fillText(String(n), bx + bw / 2, by + bh / 2 + 4); }
+    { const [bx, by, bw] = ATLAS.stop, r = bw / 2; x.fillStyle = '#ffffff'; x.beginPath(); x.arc(bx + r, by + r, r - 1, 0, 7); x.fill(); x.fillStyle = colour; x.beginPath(); x.arc(bx + r, by + r, r - 12, 0, 7); x.fill();
+      x.font = '900 48px Orbitron, Arial Black, sans-serif'; x.lineWidth = 9; x.strokeStyle = 'rgba(0,0,0,.75)'; x.strokeText('STOP', bx + r, by + r + 3); x.fillStyle = '#ffffff'; x.fillText('STOP', bx + r, by + r + 3); }
+}
+// Build the paint and the boards: four small things to draw (your box; the lane of arrows; the white lines of the
+// rivals' bays and the boards' posts; and all the boards). They follow the road's own bends and slopes, a hair above
+// its surface. The group's userData.team(colour) repaints the boards in your team's colour (race.js calls it).
 export function buildPitMarks(T, P) {
     const group = new THREE.Group(), LIFT = 0.04;
     const strip = (d0, d1, l0, l1, pos, uv, idx, v0 = 0, v1 = 1) => {
@@ -63,31 +82,44 @@ export function buildPitMarks(T, P) {
     const mesh = (pos, uv, idx, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); const m = new THREE.Mesh(g, mat); m.userData.always = true; m.renderOrder = 1; return m; };
     const flat = { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
     // your box (the picture's left edge is the driver's left, so the strip runs from the left edge to the right)
-    { const pos = [], uv = [], idx = []; strip(P.d - P.len / 2, P.d + P.len / 2, P.lat + P.w / 2, P.lat - P.w / 2, pos, uv, idx);
+    { const pos = [], uv = [], idx = []; strip(P.from, P.from + P.len, P.lat + P.w / 2, P.lat - P.w / 2, pos, uv, idx);
       group.add(mesh(pos, uv, idx, new THREE.MeshBasicMaterial({ map: boxTexture(), transparent: true, depthWrite: false, ...flat }))); }
-    // the rivals' bays: plain white outlines, and the sign's post
+    // the lane of arrows leading up to it (back over the start line and along the edge of the grid)
+    { const pos = [], uv = [], idx = []; strip(P.from - P.lane, P.from, P.lat + P.w / 2, P.lat - P.w / 2, pos, uv, idx, 0, P.lane / 5);
+      group.add(mesh(pos, uv, idx, new THREE.MeshBasicMaterial({ map: laneTexture(), transparent: true, depthWrite: false, ...flat }))); }
+    // the rivals' bays: plain white outlines, and the boards' posts
     const pos = [], uv = [], idx = [], line = 0.16;
     for (const d of P.bays) {
         const a = d - BAY_GAP / 2 + 1.4, b = d + BAY_GAP / 2 - 1.4, l0 = P.lat + P.w / 2, l1 = P.lat - P.w / 2;
         strip(a, b, l0, l0 - line, pos, uv, idx); strip(a, b, l1 + line, l1, pos, uv, idx);
         strip(b - line, b, l0, l1, pos, uv, idx); strip(a, a + line, l0, l1, pos, uv, idx);
     }
-    // the PIT sign: a post standing just behind the barrier, a little before your box, with its board held out over
-    // the edge of the road, high enough (4.3 m and up) for the chase camera to pass beneath it
-    const sd = P.from - 5, s = T.sampleAt(sd), wall = P.side > 0 ? s.wl : s.wr, post = T.pathAt(sd, P.side * (wall + 0.3), 0), TOP = 5.7, LOW = 4.3, REACH = 2.8;
-    const tx = Math.cos(post.heading), tz = -Math.sin(post.heading), nx = s.n.x * P.side, nz = s.n.z * P.side;   // (along the road; out towards the wall)
-    { const hw = 0.09;
-      for (const [ox, oz] of [[nx, nz], [tx, tz]]) { const q = pos.length / 3;
-          pos.push(post.x - ox * hw, post.y, post.z - oz * hw, post.x + ox * hw, post.y, post.z + oz * hw, post.x - ox * hw, post.y + TOP, post.z - oz * hw, post.x + ox * hw, post.y + TOP, post.z + oz * hw);
-          uv.push(0, 0, 1, 0, 0, 1, 1, 1); idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
-    }
+    // The boards: each on a post standing just behind the barrier, held out towards the road, high enough (4.3 m and
+    // up) for the chase camera to pass beneath. The big PIT sign is where the box begins (its board hangs right
+    // over the box, on an arm), the countdown boards are before it, and the round STOP board is at the far end.
+    const bpos = [], buv = [], bidx = [], LOW = 4.3;
+    const board = (sd, [ax, ay, aw, ah], wide, tall, over = null) => {
+        const s = T.sampleAt(sd), wall = (P.side > 0 ? s.wl : s.wr) + 0.3, post = T.pathAt(sd, P.side * wall, 0), top = LOW + tall, hw = 0.09;
+        const tx = Math.cos(post.heading), tz = -Math.sin(post.heading), nx = s.n.x * P.side, nz = s.n.z * P.side;   // (along the road; out towards the wall)
+        const quad = (x0, z0, x1, z1, y0, y1) => { const q = pos.length / 3; pos.push(x0, y0, z0, x1, y0, z1, x0, y1, z0, x1, y1, z1); uv.push(0, 0, 1, 0, 0, 1, 1, 1); idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); };
+        for (const [ox, oz] of [[nx, nz], [tx, tz]]) quad(post.x - ox * hw, post.z - oz * hw, post.x + ox * hw, post.z + oz * hw, post.y, post.y + top);
+        // (over: the board hangs this far in from the post, on an arm, instead of beside it)
+        const out = over == null ? wall : over, a = T.pathAt(sd, P.side * out, 0), b = T.pathAt(sd, P.side * (out - wide), 0);
+        if (over != null) quad(post.x, post.z, a.x, a.z, post.y + top - 0.2, post.y + top);
+        // (its face looks back down the road, at the cars coming: left and right are as the driver sees them)
+        const L = P.side > 0 ? a : b, R = P.side > 0 ? b : a, q = bpos.length / 3, u0 = ax / 512, u1 = (ax + aw) / 512, v0 = 1 - (ay + ah) / 512, v1 = 1 - ay / 512;
+        bpos.push(L.x, post.y + LOW, L.z, R.x, post.y + LOW, R.z, L.x, post.y + top, L.z, R.x, post.y + top, R.z);
+        buv.push(u0, v0, u1, v0, u0, v1, u1, v1); bidx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
+    };
+    board(P.from, ATLAS.pit, P.w + 0.4, (P.w + 0.4) * 176 / 512, Math.abs(P.lat) + P.w / 2 + 0.2);   // (right over the box, as wide as it is)
+    for (const n of BOARDS) board(P.from - n, ATLAS[n], 2.3, 2);
+    board(P.from + P.len, ATLAS.stop, 2.3, 2.3);
     group.add(mesh(pos, uv, idx, new THREE.MeshBasicMaterial({ color: 0xf2f2f2, ...flat })));
-    { const g = new THREE.BufferGeometry(), a = [post.x, post.z], b = [post.x - nx * REACH, post.z - nz * REACH];   // (from the post, in over the road)
-      // (its face looks back down the road, at the cars coming: left and right are as the driver sees them)
-      const L = P.side > 0 ? a : b, R = P.side > 0 ? b : a;
-      g.setAttribute('position', new THREE.Float32BufferAttribute([L[0], post.y + LOW, L[1], R[0], post.y + LOW, R[1], L[0], post.y + TOP, L[1], R[0], post.y + TOP, R[1]], 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2)); g.setIndex([0, 1, 2, 1, 3, 2]);
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: signTexture(P.side), side: THREE.DoubleSide, fog: true })); m.userData.always = true; group.add(m); }
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512; paintBoards(canvas, P.side, '#E10600');
+    const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    { const m = mesh(bpos, buv, bidx, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5, fog: true })); m.renderOrder = 0; group.add(m); }
+    let shown = '#E10600';
+    group.userData.team = colour => { if (!colour || colour === shown) return; shown = colour; paintBoards(canvas, P.side, colour); tex.needsUpdate = true; };
     group.userData.always = true; group.userData.pitMarks = true;
     return group;
 }
