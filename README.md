@@ -525,6 +525,8 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
   right behind the barriers nearly all the way round; the woods behind thin out away from the road.
 - **Grandstands only stand where the road is nearly level** (a stand is built level). Weather is offered as usual;
   it never changes grip.
+- **Corner names** are the real ones, except the right-hander after Campus, which is really named after a racing
+  driver: here it goes by the old name of that part of the lap, Stavelot.
 
 ## São Paulo: the bowl, the lakes and the city (`saopaulo-scenery.js`)
 

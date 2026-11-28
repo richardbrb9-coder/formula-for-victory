@@ -5,7 +5,9 @@
 // Blanchimont to the chicane.
 // The centre line comes from OpenStreetMap (see spa.geo.js). Everything below is set by hand to match the real place:
 // distances are metres round the lap from the start line; 'L' and 'R' are the driver's left and right.
-// Corner names are the real ones. No real company is named anywhere: every board is one of the game's made-up brands.
+// Corner names are the real ones, except the right-hander after Campus, which is really named after a racing driver
+// (this game names no real driver): here it goes by the old name of that part of the lap, Stavelot. No real company
+// is named anywhere: every board is one of the game's made-up brands.
 import { GEO } from './spa.geo.js';
 import { spaScenery } from './spa-scenery.js';
 
@@ -57,7 +59,7 @@ export const SPA = {
         // Fagnes: right, then left
         { from: 4300, to: 4490, side: 'L', w: 20, surface: 'gravel', tyres: true, blend: 36 },
         { from: 4480, to: 4640, side: 'R', w: 20, surface: 'gravel', tyres: true, blend: 36 },
-        // Campus and the Courbe Paul Frère: two right-handers at the bottom of the circuit
+        // Campus and Stavelot: two right-handers at the bottom of the circuit
         { from: 4750, to: 4920, side: 'L', w: 24, surface: 'asphalt', tyres: true, fence: true, blend: 40 },
         { from: 4970, to: 5160, side: 'L', w: 18, surface: 'gravel', tyres: true, blend: 36 },
         // Blanchimont: flat out, asphalt outside
@@ -68,7 +70,7 @@ export const SPA = {
     ],
     // corner names, shown as you reach them (kept at least 140 m apart, so two are never due at once)
     corners: [[220, 'La Source'], [850, 'Eau Rouge'], [1000, 'Raidillon'], [1300, 'Kemmel Straight'], [2230, 'Les Combes'], [2490, 'Malmedy'], [2830, 'Bruxelles'],
-              [3120, "Speaker's Corner"], [3620, 'Pouhon'], [4290, 'Fagnes'], [4760, 'Campus'], [4960, 'Courbe Paul Frère'], [5940, 'Blanchimont'], [6560, 'The Chicane']],
+              [3120, "Speaker's Corner"], [3620, 'Pouhon'], [4290, 'Fagnes'], [4760, 'Campus'], [4960, 'Stavelot'], [5940, 'Blanchimont'], [6560, 'The Chicane']],
     scenery: spaScenery,
     // The far distance (see backdrop.js): dark wooded hills all round under a soft northern sky, with higher blue
     // hills behind them.

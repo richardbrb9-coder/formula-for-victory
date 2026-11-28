@@ -17,7 +17,7 @@ const STANDS = [
     [300, 1, 50, 8, 4],                                                           // round the outside of La Source
     [2300, 1, 60, 7, 4], [2400, -1, 50, 7, 4],                                    // Les Combes, at the top of the hill
     [3850, -1, 60, 7, 4], [3930, -1, 60, 7, 4],                                   // Pouhon
-    [4850, 1, 60, 7, 4], [5060, 1, 50, 7, 4],                                     // Campus and the Courbe Paul Frère
+    [4850, 1, 60, 7, 4], [5060, 1, 50, 7, 4],                                     // Campus and Stavelot
     [6600, 1, 60, 8, 4]                                                           // the chicane
 ];
 const BRAKING = [235, 2260, 2850, 4320, 6590];                                    // the big stops: La Source, Les Combes, Bruxelles, Fagnes, the chicane
