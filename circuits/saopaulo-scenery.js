@@ -173,7 +173,10 @@ export function saopauloScenery(ctx) {
     // the teams' trucks in the paddock, behind the garages
     {
         const cols = [[0.95, 0.95, 0.95], [0.12, 0.23, 0.54], [0.88, 0.1, 0.1], [0.16, 0.18, 0.22], [1, 0.7, 0], [0, 0.66, 0.42]];
-        for (let d = L - 180; d < L + 10; d += R(12, 17)) { const p = spot(d, 1, PITS.front + 14.3 + 11 + R(-1, 1)); props.box(p.x, p.z, p.heading, 7, 9, p.y - 0.6, p.y + 3.2, noUv, pick(cols)); }
+        // (only where the paddock's ground is really there: behind the pits' far end the land drops away to the infield
+        // road at Ferradura, and a truck there would hang in the air above its gravel)
+        const level = (x, z, y) => [[0, 0], [5, 5], [-5, 5], [5, -5], [-5, -5]].every(([a, b]) => Math.abs(land(x + a, z + b) - y) < 0.8);
+        for (let d = L - 180; d < L + 10; d += R(12, 17)) { const p = spot(d, 1, PITS.front + 14.3 + 11 + R(-1, 1)); if (level(p.x, p.z, p.y)) props.box(p.x, p.z, p.heading, 7, 9, p.y - 0.6, p.y + 3.2, noUv, pick(cols)); }
     }
     // a little wooden jetty on the biggest lake
     { const k = LAKES[1], hd = 0.5; for (let i = 0; i < 4; i++) props.box(k[0] - k[2] * 0.82 + Math.cos(hd) * i * 4, k[1] + k[3] * 0.3 - Math.sin(hd) * i * 4, hd, 4.2, 1.8, k.wy - 0.8, k.wy + 0.45, noUv, [0.56, 0.42, 0.3]); }
@@ -269,7 +272,7 @@ export function saopauloScenery(ctx) {
             trees.push({ x, z, y: land(x, z) - 0.1, size: R(1.0, 1.7), shadow: false, shade: 0.86 + 0.14 * (1 - w) });
         }
         // palms: in a row behind the pits, round the lakes, and here and there beside the road
-        for (let d = L - 190; d < L + 60; d += 15) { const p = spot(d, 1, PITS.deep + 12 + R(-1, 1)); palms.push({ x: p.x, z: p.z, y: land(p.x, p.z) - 0.1, size: R(0.95, 1.2) }); }
+        for (let d = L - 190; d < L + 60; d += 15) { const p = spot(d, 1, PITS.deep + 12 + R(-1, 1)); if (free(p.x, p.z, 8)) palms.push({ x: p.x, z: p.z, y: land(p.x, p.z) - 0.1, size: R(0.95, 1.2) }); }   // (not where that row would cross the infield road at Ferradura)
         for (const k of LAKES) for (let a = 0; a < 6.28; a += R(0.3, 0.6)) { const x = k[0] + Math.cos(a) * (k[2] * 1.4 + R(2, 10)), z = k[1] + Math.sin(a) * (k[3] * 1.4 + R(2, 10)); if (Math.random() < 0.5 && free(x, z, 8.5)) palms.push({ x, z, y: land(x, z) - 0.1, size: R(0.85, 1.25) }); }
         for (let d = 0; d < L; d += 31) { if (Math.random() > 0.45) continue; const side = Math.random() < 0.5 ? 1 : -1, s = at(d), p = T.pathAt(d, side * (wallOf(s, side) + R(9, 16)), 0); if (free(p.x, p.z, 8)) palms.push({ x: p.x, z: p.z, y: land(p.x, p.z) - 0.1, size: R(0.85, 1.2) }); }
         // a row of low bushes here and there behind the barriers
