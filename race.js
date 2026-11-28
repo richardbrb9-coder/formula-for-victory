@@ -189,6 +189,7 @@ let lapsChosen = 3, playerTeam = 5, onExit = null; // set by the menus (see star
 let onGrid = null;                                // told the grid as soon as qualifying has set it (the championship saves it)
 let champ = null;                                 // a championship race: { round, of, field, points, onFinish } (see start)
 let race = null;                                  // { phase: 'grid'|'lights'|'go'|'done', t, lightsT, results }
+const CHASE = { medium: 0.03, hard: 0.05 }, CHASE_FROM = 1.5, CHASE_FULL = 4, CHASE_PUSH = 5, CHASE_EASE = 1.5;   // jeopardy when you lead: see driveRival
 // OVERTAKE BOOSTS (races only): three a race, each a few seconds of extra top speed and push. Speed only: a boost never
 // changes the grip or the steering. A pit stop gives them back. On Medium and Hard the rivals have some too.
 const BOOSTS = 3, BOOST_TIME = 3, BOOST_TOP = 1.07, BOOST_PUSH = 1.45, RIVAL_BOOSTS = { easy: 0, medium: 2, hard: 3 }, RIVAL_BOOST_TOP = 1.06, RIVAL_BOOST_PUSH = 1.35;
@@ -362,7 +363,8 @@ function setupRace() {
     // its second, third or fourth lap, shared out so that they don't all come in together
     const pits = pitsOpen(), span = Math.max(1, raceLaps() - 2), turn = rivals.map((_, i) => i).sort(() => Math.random() - 0.5);
     Object.assign(player, { boosts: mode === 'race' ? BOOSTS : 0, boostT: 0, boostsUsed: 0, boostOn: false, pitStops: 0, pitLap: -1, lapBoosted: false, lapPitted: false });
-    rivals.forEach((r, i) => Object.assign(r, { boosts: RIVAL_BOOSTS[difficulty] || 0, boostT: 0, boostOn: false, boostWait: 8 + Math.random() * 14,
+    rivals.forEach((r, i) => Object.assign(r, { boosts: RIVAL_BOOSTS[difficulty] || 0, boostT: 0, boostOn: false, boostWait: 8 + Math.random() * 14, chase: 0,   // (chase: how hard it is chasing you, 0 to 1: see JEOPARDY)
+       
         ps: pits ? { plan: 1 + turn[i] % span, hold: 2.6 + Math.random() * 1.8, state: null, bay: -1, target: 0, until: 0, out: 0, done: false } : null }));
     if (pitMarks) pitMarks.visible = pits;
     if (flagPost) { flagPost.group.visible = mode !== 'trial'; flagPost.night(timeOfDay === 'night'); }   // (a time trial has no chequered flag)
@@ -524,6 +526,7 @@ function drivePlayer(dt) {
         steerIn = Math.max(-1, Math.min(1, want * 3));
         let target = P.vmax;
         for (let ahead = 0, far = r.v * r.v / (2 * P.brake * 0.7) + 40; ahead <= far; ahead += 8) { const k = Math.abs(sampleAt(here + ahead).ks); const vc = k > 1e-4 ? Math.sqrt(P.grip * 0.85 / k) : P.vmax; target = Math.min(target, Math.sqrt(vc * vc + 2 * P.brake * 0.7 * ahead)); }
+        if (window.__autoPace) target *= window.__autoPace;   // (testing only: a test driver who is not quite flat out)
         // (__pitBot: testing only, the test driver comes in for a pit stop: once, or as many times as the number says)
         if (window.__pitBot && pitsOpen() && race.phase === 'go' && r.pitStops < (window.__pitBot === true ? 1 : window.__pitBot)) {
             const lapAtBox = here > PIT.to ? r.lap + 1 : r.lap, ahead = (((PIT.d - here) % trackLen) + trackLen) % trackLen;
@@ -764,7 +767,19 @@ function driveRival(r, dt) {
     const go = race.phase === 'go' || race.phase === 'done';
     const P = r.perf;
     // a rival's own overtake boost (Medium and Hard): a little more top speed and push for a few seconds, nothing else
-    const boosting = r.boostT > 0, vm = P.vmax * (boosting ? RIVAL_BOOST_TOP : 1); if (boosting) r.boostT -= dt; r.boostOn = boosting && go;
+    // JEOPARDY (Medium and Hard only): while you lead the race, the driver in second place tries a little harder the
+    // further ahead you get, so a lead is never quite safe. It is top speed and push only, eased in and out over a second
+    // or two: never grip (its corner speeds and its braking are exactly as before), never a jump, and only that one car.
+    // Nothing below a gap of CHASE_FROM seconds; all of it (CHASE: 3% on Medium, 5% on Hard) from CHASE_FULL seconds.
+    let chaseTo = 0;
+    if (race.chaser === r && go && CHASE[difficulty] && r.finished == null && player.finished == null && !window.__noJeopardy) {   // (__noJeopardy: testing only)
+        const x = Math.max(0, Math.min(1, ((progressOf(player) - progressOf(r)) / Math.max(30, (player.v + r.v) / 2) - CHASE_FROM) / (CHASE_FULL - CHASE_FROM)));
+        chaseTo = x * x * (3 - 2 * x);
+    }
+    r.chase += (chaseTo - r.chase) * Math.min(1, dt / CHASE_EASE);
+    const lift = (CHASE[difficulty] || 0) * r.chase;
+    // (its own boost and the chase do not add up: the bigger of the two counts, so its top speed never goes past the cap)
+    const boosting = r.boostT > 0, vm = P.vmax * Math.max(boosting ? RIVAL_BOOST_TOP : 1, 1 + lift); if (boosting) r.boostT -= dt; r.boostOn = boosting && go;
     // look ahead and slow down in time for the next corner
     let target = vm;
     for (let ahead = 0, far = r.v * r.v / (2 * P.brake * 0.8) + 40; ahead <= far; ahead += 8) {
@@ -824,7 +839,7 @@ function driveRival(r, dt) {
         if (race.pit && !race.ff) slow(samples[player.idx].d, 0, player.lastLat);
     }
     let a = 0;
-    if (go) a = r.v < target ? P.a0 * (boosting ? RIVAL_BOOST_PUSH : 1) * Math.max(0.1, 1 - (r.v / vm) ** 2) : -P.brake * Math.min(1, (r.v - target) / 3);
+    if (go) a = r.v < target ? P.a0 * Math.max(boosting ? RIVAL_BOOST_PUSH : 1, 1 + lift * CHASE_PUSH) * Math.max(0.1, 1 - (r.v / vm) ** 2) : -P.brake * Math.min(1, (r.v - target) / 3);
     r.brakeLamp = go && (stopped || r.v > target + 0.5) ? 1 : 0; holdLamp(r);   // (rivals' brake lights come on as they slow for a corner)
     a -= 0.25;
     r.v = stopped ? 0 : Math.max(0, r.v + a * dt);
@@ -1472,6 +1487,7 @@ function drawMap() {
 //  in from the edge, and one dropping out slides away. Nothing here makes the page work out its layout again.
 //  The order is looked at ten times a second, and a change of place only counts once it has held for a quarter of a
 //  second: two cars side by side, swapping the lead every frame, no longer make the cards (or your big "P2") flicker.
+//  The same look also tells the rivals who is second behind you (see JEOPARDY in driveRival).
 // =====================================================================
 const TOWER_EVERY = 0.1, TOWER_HOLD = 0.25;
 let tower = null;   // { el, rows: [{ el, num, slot, n }], order: [cars, leader first], since: when each pair first swapped, next }
@@ -1488,6 +1504,7 @@ function buildTower() {
         return { el: row, num: row.querySelector('i'), slot: null, n: 0 };
     });
     tower = { el, rows, order: solo ? [player] : raceOrder(), since: new Float64Array(cars.length * cars.length), next: 0 };
+    if (race) race.chaser = null;
     layoutTower();
 }
 // put each card in its place: slots 0 to 2 are on show; -1 and 3 are just off the top and the bottom, unseen
@@ -1504,6 +1521,7 @@ function orderTick() {
     W.next = race.t + TOWER_EVERY;
     const raw = raceOrder(), n = raw.length, o = W.order, now = race.t + 1, since = W.since;   // (+1: a time of 0 means "not swapped")
     for (let i = 0; i < n; i++) raw[i].rank = i;
+    race.chaser = raw[0] === player && player.finished == null ? raw[1] : null;
     // every pair that is the other way round from the cards: note when that began (or forget it, if it has ended)
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const key = o[i].tk * n + o[j].tk; if (o[j].rank < o[i].rank) { if (!since[key]) since[key] = now; } else since[key] = 0; }
     // ... and swap the neighbours whose change has held long enough (again and again: a car can lose several places at once)
@@ -2235,7 +2253,7 @@ export function pitOverlapForTest() { let n = 0; for (const a of rivals) for (co
 export function lapsForTest() { return [player, ...rivals].map(r => ({ laps: r.laps.map(t => +t.toFixed(2)), plan: r.ps ? r.ps.plan : null, lap: r.lap, fin: r.finished })); }   // testing only: every car's lap times
 export function rivalsBoostForTest() { return rivals.map(r => !!r.boostOn); }   // testing only
 export function rivalBoostNow(k = 0) { const r = rivals[k]; if (r) { r.boostT = BOOST_TIME; } return !!r; }   // testing only: make rival k fire a boost
-export function towerForTest() { return tower && { shown: tower.order.map(c => c.design.driver.split(' ').pop()), raw: raceOrder().map(c => c.design.driver.split(' ').pop()), slots: tower.rows.map(r => r.slot) }; }   // testing only: the cards' order, the true order, and each card's slot
+export function towerForTest() { const o = raceOrder(), p2 = o[0] === player ? o[1] : null; return tower && { shown: tower.order.map(c => c.design.driver.split(' ').pop()), raw: o.map(c => c.design.driver.split(' ').pop()), slots: tower.rows.map(r => r.slot), lead: p2 ? +((progressOf(player) - progressOf(p2)) / Math.max(30, (player.v + p2.v) / 2)).toFixed(2) : null, leadM: p2 ? Math.round(progressOf(player) - progressOf(p2)) : null, chase: rivals.map(r => +r.chase.toFixed(2)), chaser: race.chaser ? race.chaser.tk : null }; }   // testing only: the cards' order, the true order, your lead over second place (seconds and metres), and who is chasing
 export function trackForTest() { return T; }   // testing only
 export function testTime(t) { if (!SC.TIMES[t]) return false; timeOfDay = t; if (world && TRACK) setAtmosphere(TRACK.theme); return true; }   // testing only: 'day', 'sunset' or 'night'
 export function rivalsForTest() { return rivals.map(r => [Math.round(((r.d % trackLen) + trackLen) % trackLen), Math.round(r.v * 3.6), +r.y.toFixed(1)]); }   // testing only: where each rival is, its speed (km/h) and height
