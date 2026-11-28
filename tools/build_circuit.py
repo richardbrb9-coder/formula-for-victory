@@ -120,6 +120,26 @@ CIRCUITS = {
         'step': 4, 'smooth': 3,
         'extras': {'pitlane': [[323851541]]},
     },
+    'saopaulo': {
+        'file': 'saopaulo.json', 'relation': 6781071, 'real_length': 4309,
+        # every member of the Interlagos 'circuit' relation except the pit lane (role ''), joined end to end by position
+        # from the start straight: anticlockwise, down through the S, along the back straight, down to the lake, round
+        # the twisty infield and back up the long curving climb to the line. (The kart track, the drag strip and the
+        # old outer circuit, whose ways are in the same file, are not in the relation.)
+        'lap': 'members', 'lap_roles': ('',), 'lap_joined': 138567241,
+        'start_role': 'start',
+        'step': 4, 'smooth': 2.5,
+        'extras': {'pitlane': [[33779109]]},
+    },
+    'australia': {
+        'file': 'australia.json', 'relation': 280443, 'real_length': 5278,
+        # every member of the 'Albert Park Circuit' relation except the pit lane (roles 'forward' and ''), joined end
+        # to end by position from the way after the pit exit: clockwise round the lake. Today's layout (14 corners).
+        'lap': 'members', 'lap_roles': ('forward', ''), 'lap_joined': 987030977,
+        'start_role': 'start',
+        'step': 4, 'smooth': 3,
+        'extras': {'pitlane': [[28119448]]},
+    },
 }
 
 def metres(lat0):
