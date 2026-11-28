@@ -371,7 +371,7 @@ function setupRace() {
     updateCars(0); placeCamera(true);
     if (mode === 'quali') startQuali(); else quali = null;
     startGridCam();
-    hud();
+    buildTower(); hud();
 }
 const validGrid = g => Array.isArray(g) && g.length === TEAMS.length && new Set(g).size === TEAMS.length && g.every(i => Number.isInteger(i) && TEAMS[i]);
 
@@ -1465,22 +1465,65 @@ function drawMap() {
     if (ghost && ghost.holder.visible) dot({ x: ghost.holder.position.x, z: ghost.holder.position.z }, 'rgba(0,229,255,.8)', 5);
     dot(player, '#fff', 7.5); dot(player, '#E10600', 5.5);
 }
-let lastHud = '', lastTower = '';
+// =====================================================================
+//  THE POSITION TOWER (under the little map): the car ahead, you, and the car behind, each by its driver's name.
+//  Every car has ONE card, made once for the race and never rebuilt. A card is moved with a transform (and faded with
+//  opacity), so when two drivers swap places their cards slide past each other; a driver coming into the three slides
+//  in from the edge, and one dropping out slides away. Nothing here makes the page work out its layout again.
+//  The order is looked at ten times a second, and a change of place only counts once it has held for a quarter of a
+//  second: two cars side by side, swapping the lead every frame, no longer make the cards (or your big "P2") flicker.
+// =====================================================================
+const TOWER_EVERY = 0.1, TOWER_HOLD = 0.25;
+let tower = null;   // { el, rows: [{ el, num, slot, n }], order: [cars, leader first], since: when each pair first swapped, next }
+function buildTower() {
+    const el = document.getElementById('race-tower'); if (!el) { tower = null; return; }
+    const cars = [player, ...rivals], solo = mode !== 'race';
+    el.textContent = ''; el.classList.toggle('solo', solo);
+    const rows = cars.map((c, k) => {
+        c.tk = k;
+        const me = c === player, n = c.design.driver, row = document.createElement('div');
+        row.className = 'tw-row' + (me ? ' me' : '');
+        row.innerHTML = `${solo ? '' : '<i></i>'}<span class="tw-dot" style="background:${c.design.paint}"></span><span class="tw-n">${escapeHtml(me ? n : n.split(' ').pop())}</span>${me ? YOU_TAG : ''}`;
+        if (!solo || me) el.appendChild(row);
+        return { el: row, num: row.querySelector('i'), slot: null, n: 0 };
+    });
+    tower = { el, rows, order: solo ? [player] : raceOrder(), since: new Float64Array(cars.length * cars.length), next: 0 };
+    layoutTower();
+}
+// put each card in its place: slots 0 to 2 are on show; -1 and 3 are just off the top and the bottom, unseen
+function layoutTower() {
+    const W = tower, o = W.order, k0 = Math.max(0, Math.min(o.length - 3, o.indexOf(player) - 1));
+    for (let i = 0; i < o.length; i++) {
+        const row = W.rows[o[i].tk], slot = i < k0 ? -1 : i > k0 + 2 ? 3 : i - k0;
+        if (row.slot !== slot) { row.slot = slot; row.el.style.setProperty('--s', slot); row.el.classList.toggle('on', slot >= 0 && slot <= 2); }
+        if (row.num && row.n !== i + 1) { row.n = i + 1; row.num.textContent = i + 1; }
+    }
+}
+function orderTick() {
+    const W = tower; if (!W || mode !== 'race' || race.t < W.next) return;
+    W.next = race.t + TOWER_EVERY;
+    const raw = raceOrder(), n = raw.length, o = W.order, now = race.t + 1, since = W.since;   // (+1: a time of 0 means "not swapped")
+    for (let i = 0; i < n; i++) raw[i].rank = i;
+    // every pair that is the other way round from the cards: note when that began (or forget it, if it has ended)
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const key = o[i].tk * n + o[j].tk; if (o[j].rank < o[i].rank) { if (!since[key]) since[key] = now; } else since[key] = 0; }
+    // ... and swap the neighbours whose change has held long enough (again and again: a car can lose several places at once)
+    let changed = false;
+    for (let pass = 0, moved = true; moved && pass < n; pass++) {
+        moved = false;
+        for (let i = 0; i < n - 1; i++) { const a = o[i], b = o[i + 1], key = a.tk * n + b.tk; if (since[key] && now - since[key] >= TOWER_HOLD) { o[i] = b; o[i + 1] = a; since[key] = 0; moved = changed = true; } }
+    }
+    if (changed) layoutTower();
+}
+let lastHud = '';
 function hud() {
     const units = window.getUnits ? window.getUnits() : 'mph';
     const spd = Math.abs(player.v) * (units === 'mph' ? 2.23694 : 3.6), laps = raceLaps();
     const lapShown = Math.max(1, Math.min(laps, player.lap + 1));
-    const order = mode === 'race' ? raceOrder() : [player], pos = order.indexOf(player) + 1;
+    const pos = mode === 'race' && tower ? tower.order.indexOf(player) + 1 : 1;   // (the steadied order: see THE POSITION TOWER)
     const left = mode === 'race'
         ? `<div class="hud-pos"><b>P${pos}</b><span>/${rivals.length + 1}</span></div><div class="hud-lap">LAP ${lapShown}/${laps}</div>`
         : mode === 'quali' ? `<div class="hud-pos"><b>QUALI</b></div><div class="hud-lap">${player.lap < 0 ? 'DRIVE TO THE LINE' : 'FLYING LAP'}${quali && quali.tries ? ' · GO 2' : ''}</div>`
         : `<div class="hud-pos"><b>TIME</b></div><div class="hud-lap">TRIAL · LAP ${Math.max(1, player.lap + 1)}</div>`;
-    // The little tower under your position: the car ahead, you, and the car behind (in a race), each by its driver's
-    // name. Your own row is lit and carries the YOU tag. It is only redrawn when the order changes.
-    const k0 = Math.max(0, Math.min(order.length - 3, pos - 2)), tower = order.slice(k0, k0 + 3).map((c, i) => {
-        const me = c === player, n = c.design.driver;
-        return `<div class="tw-row ${me ? 'me' : ''}">${mode === 'race' ? `<i>${k0 + i + 1}</i>` : ''}<span class="tw-dot" style="background:${c.design.paint}"></span><span class="tw-n">${escapeHtml(me ? n : n.split(' ').pop())}</span>${me ? YOU_TAG : ''}</div>`; }).join('');
-    if (tower !== lastTower) { const tw = document.getElementById('race-tower'); if (tw) tw.innerHTML = tower; lastTower = tower; }
     // This lap's clock. It starts running at the green light (not when you first reach the line): in a race the first
     // lap is timed from there; in a time trial the clock starts again as you cross the line to begin your first timed lap.
     const fromGreen = player.lap < 0 || (mode === 'race' && player.lap === 0);
@@ -1816,6 +1859,7 @@ function frame(now) {
         }
     }
     // fixed small steps keep the driving stable (the race clock ticks with them, so lap times are right to a hundredth of a second)
+    orderTick();
     const steps = Math.ceil(dt / 0.01), h = dt / steps, timed = race.phase === 'go' || race.phase === 'done';
     for (let i = 0; i < steps; i++) { if (timed) race.raceTime += h; drivePlayer(h); rivals.forEach(r => driveRival(r, h)); collisions(); }
     // the replay tape: every car, ten times a second, from the start until a few seconds after you finish
@@ -1930,7 +1974,7 @@ function showStage() {
     if (quit) quit.textContent = champ ? 'Save and quit' : 'Quit to menu';
     const skip = document.getElementById('race-qskip'); if (skip) { skip.hidden = mode !== 'quali'; skip.textContent = 'Skip qualifying'; }
     const keep = document.querySelector('#race-pause-panel [data-race="resume"]'); if (keep) keep.textContent = mode === 'quali' ? 'Keep driving' : 'Keep racing';
-    const st = document.getElementById('race-stage'); st.classList.toggle('quali-on', mode === 'quali'); lastTower = '';
+    const st = document.getElementById('race-stage'); st.classList.toggle('quali-on', mode === 'quali');
     document.body.classList.add('racing'); listen();
     resize(); setupRace(); startEngine();
 }
@@ -2191,6 +2235,7 @@ export function pitOverlapForTest() { let n = 0; for (const a of rivals) for (co
 export function lapsForTest() { return [player, ...rivals].map(r => ({ laps: r.laps.map(t => +t.toFixed(2)), plan: r.ps ? r.ps.plan : null, lap: r.lap, fin: r.finished })); }   // testing only: every car's lap times
 export function rivalsBoostForTest() { return rivals.map(r => !!r.boostOn); }   // testing only
 export function rivalBoostNow(k = 0) { const r = rivals[k]; if (r) { r.boostT = BOOST_TIME; } return !!r; }   // testing only: make rival k fire a boost
+export function towerForTest() { return tower && { shown: tower.order.map(c => c.design.driver.split(' ').pop()), raw: raceOrder().map(c => c.design.driver.split(' ').pop()), slots: tower.rows.map(r => r.slot) }; }   // testing only: the cards' order, the true order, and each card's slot
 export function trackForTest() { return T; }   // testing only
 export function testTime(t) { if (!SC.TIMES[t]) return false; timeOfDay = t; if (world && TRACK) setAtmosphere(TRACK.theme); return true; }   // testing only: 'day', 'sunset' or 'night'
 export function rivalsForTest() { return rivals.map(r => [Math.round(((r.d % trackLen) + trackLen) % trackLen), Math.round(r.v * 3.6), +r.y.toFixed(1)]); }   // testing only: where each rival is, its speed (km/h) and height

@@ -558,18 +558,33 @@ kbd { display: inline-grid; place-items: center; min-width: 32px; height: 34px; 
 .you-tag { display: inline-block; margin-left: 6px; padding: 1px 6px 0; border-radius: 4px; background: var(--amber); color: #15171b; font-family: var(--display); font-weight: 900; font-size: .68em; letter-spacing: .08em; line-height: 1.5; vertical-align: middle; text-shadow: none; white-space: nowrap; }
 .pod-pos .you-tag { font-size: .5em; vertical-align: middle; }
 .pod-you .you-tag { font-size: .7em; }
-/* the little position tower on the racing screen: the car ahead, you, the car behind */
-.race-tower { position: absolute; left: max(16px, env(safe-area-inset-left)); top: 98px; display: grid; gap: 3px; pointer-events: none; font-family: var(--body); font-weight: 700; font-size: .82rem; color: #fff; transition: opacity .35s; }
-.tw-row { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 6px; background: rgba(17,19,23,.62); border-left: 3px solid transparent; border-radius: 0 6px 6px 0; max-width: 230px; white-space: nowrap; }
-.tw-row i { font-style: normal; font-family: var(--display); font-size: .72rem; width: 1.3em; text-align: right; opacity: .85; }
+/* The little position tower on the racing screen: the car ahead, you, the car behind. It sits directly under the little
+   map (bottom right on a tablet or a laptop, top left on a phone on its side), clear of the pedals and the boost button.
+   Each driver has one card, placed by a transform (--s is its slot: 0, 1 or 2; -1 and 3 are just off either end, unseen),
+   so cards slide past each other when places change: see THE POSITION TOWER in race.js. --tw-n is how many cards show
+   (three in a race, one in a time trial or qualifying), and the map moves up by exactly that much. */
+.race-canvas-wrap { --tw-rh: 28px; --tw-n: 1; --tw-h: calc(var(--tw-n) * var(--tw-rh)); --tw-at: 150px; }
+.boost-on .race-canvas-wrap { --tw-n: 3; }
+.race-tower { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: var(--tw-at); width: 204px; height: var(--tw-h); overflow: hidden; isolation: isolate; pointer-events: none; font-family: var(--body); font-weight: 700; font-size: .82rem; color: #fff; transition: opacity .35s; }   /* (isolation: your own card is on top of the other cards, and of nothing else: the pit stop's panel covers the tower) */
+.race-map { bottom: calc(var(--tw-at) + var(--tw-h) + 5px); }
+.tw-row { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--tw-rh) - 3px); box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; background: rgba(17,19,23,.62); border-left: 3px solid transparent; border-radius: 0 6px 6px 0; white-space: nowrap;
+    opacity: 0; transform: translateY(calc(var(--s, 3) * var(--tw-rh))); transition: transform .3s ease, opacity .3s ease; will-change: transform, opacity; }
+.tw-row.on { opacity: 1; }
+.tw-row i { font-style: normal; font-family: var(--display); font-size: .72rem; width: 1.3em; text-align: right; opacity: .85; flex: none; }
 .tw-dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.5); flex: none; }
 .tw-n { overflow: hidden; text-overflow: ellipsis; }
-.tw-row.me { background: rgba(225,6,0,.78); border-left-color: var(--amber); }
+.tw-row.me { background: rgba(225,6,0,.78); border-left-color: var(--amber); z-index: 1; }
 .tw-row .you-tag { margin-left: 2px; flex: none; }
 .grid-cam .race-tower { opacity: 0; transition: none; }
 .podium-on .race-tower, .replaying .race-tower, body.shots .race-tower { display: none !important; }
-@media (max-width: 640px) { .race-tower { top: 136px; font-size: .74rem; } .tw-row { max-width: 180px; } }
-@media (max-height: 500px) { .race-tower { top: 98px; left: calc(max(14px, env(safe-area-inset-left)) + 150px); font-size: .72rem; gap: 2px; } .tw-row { padding: 2px 7px 2px 5px; max-width: 170px; } }
+@media (prefers-reduced-motion: reduce) { .tw-row { transition: none; } }   /* (the cards change places at once) */
+/* a tablet or a laptop, in a race: the boost button is above BRAKE, so the tower and the map sit above that */
+@media (min-width: 641px) and (min-height: 501px) { .boost-on .race-canvas-wrap { --tw-at: 236px; } }
+/* an upright phone: there is no room under the map (the boost button is there), so the tower keeps to the left edge */
+@media (max-width: 640px) and (min-height: 501px) { .race-canvas-wrap { --tw-rh: 25px; } .race-tower { right: auto; bottom: auto; left: max(12px, env(safe-area-inset-left)); top: 150px; width: 170px; font-size: .74rem; } .race-map { bottom: 150px; } }
+/* a phone on its side: the map is top left, and the tower goes straight under it, above the steering buttons */
+@media (max-height: 500px) { .race-canvas-wrap { --tw-rh: 22px; } .race-map { bottom: auto; }
+    .race-tower { right: auto; bottom: auto; left: max(14px, env(safe-area-inset-left)); top: 196px; width: 164px; font-size: .72rem; } .tw-row { padding: 0 7px 0 5px; } }
 /* qualifying: the panels before and after your flying lap */
 .quali-box { max-width: 620px; }
 .quali-box .q-how { margin: 8px 0; line-height: 1.5; }
@@ -772,7 +787,7 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
     color: #fff; font-family: var(--display); font-weight: 900; font-size: 1.5rem; line-height: 1; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
     text-shadow: 0 1px 4px rgba(0,0,0,.6); box-shadow: 0 0 16px rgba(0,229,255,.55); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .boost-on .boost-btn { display: flex; }
-@media (min-width: 641px) and (min-height: 501px) { .boost-on .race-map { bottom: 250px; } }   /* (on a tablet the button would sit on the little map: in a race the map moves up out of its way) */
+/* (on a tablet the button would sit on the little map: in a race the map, and the tower under it, move up out of its way: see .race-tower) */
 .boost-btn b { font-size: 1.25rem; margin-left: 2px; display: inline; } .boost-btn small { display: block; font-size: .58rem; letter-spacing: .14em; }
 .boost-btn:active { transform: scale(.94); }
 .boost-btn.firing { background: radial-gradient(circle at 50% 38%, #fff, #ffd75e 55%, #ff8a00); border-color: #fff; color: #15171b; text-shadow: none; box-shadow: 0 0 26px rgba(255,215,94,.9); animation: boost-fire .35s ease-in-out infinite alternate; }
