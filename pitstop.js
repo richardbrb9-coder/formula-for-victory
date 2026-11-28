@@ -110,6 +110,10 @@ export function buildPitMarks(T, P) {
         const L = P.side > 0 ? a : b, R = P.side > 0 ? b : a, q = bpos.length / 3, u0 = ax / 512, u1 = (ax + aw) / 512, v0 = 1 - (ay + ah) / 512, v1 = 1 - ay / 512;
         bpos.push(L.x, post.y + LOW, L.z, R.x, post.y + LOW, R.z, L.x, post.y + top, L.z, R.x, post.y + top, R.z);
         buv.push(u0, v0, u1, v0, u0, v1, u1, v1); bidx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
+        // (and its back, for cameras that look the other way (the podium, the replay): the same picture turned round,
+        // so the numbers read the right way from there too instead of mirrored)
+        bpos.push(L.x, post.y + LOW, L.z, R.x, post.y + LOW, R.z, L.x, post.y + top, L.z, R.x, post.y + top, R.z);
+        buv.push(u1, v0, u0, v0, u1, v1, u0, v1); bidx.push(q + 4, q + 6, q + 5, q + 5, q + 6, q + 7);
     };
     board(P.from, ATLAS.pit, P.w + 0.4, (P.w + 0.4) * 176 / 512, Math.abs(P.lat) + P.w / 2 + 0.2);   // (right over the box, as wide as it is)
     for (const n of BOARDS) board(P.from - n, ATLAS[n], 2.3, 2);
@@ -117,7 +121,7 @@ export function buildPitMarks(T, P) {
     group.add(mesh(pos, uv, idx, new THREE.MeshBasicMaterial({ color: 0xf2f2f2, ...flat })));
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512; paintBoards(canvas, P.side, '#E10600');
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    { const m = mesh(bpos, buv, bidx, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5, fog: true })); m.renderOrder = 0; group.add(m); }
+    { const m = mesh(bpos, buv, bidx, new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, fog: true })); m.renderOrder = 0; group.add(m); }
     let shown = '#E10600';
     group.userData.team = colour => { if (!colour || colour === shown) return; shown = colour; paintBoards(canvas, P.side, colour); tex.needsUpdate = true; };
     group.userData.always = true; group.userData.pitMarks = true;
