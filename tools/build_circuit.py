@@ -98,6 +98,28 @@ CIRCUITS = {
         'keep_names': False,
         'extras': {'pitlane': [[1121870473, 1257884704, 1257884703]]},
     },
+    'singapore': {
+        'file': 'singapore.json', 'relation': 421263, 'real_length': 4940,
+        # every 'forward' and 'backward' member of the 'Marina Bay Street Circuit' relation (99 short pieces of city
+        # street; the pit lane, which it also lists, is left out). The relation does not list them in order, so they
+        # are joined end to end by position ('lap_joined': from this way, and on from its far end). They make one
+        # closed loop with nothing left over: today's lap, without the old section under the grandstand by the bay.
+        'lap': 'members', 'lap_joined': 686335807,
+        'start_role': 'start',
+        'step': 4, 'smooth': 3,
+        'extras': {'pitlane': [[100484287]]},
+    },
+    'spa': {
+        'file': 'spa.json', 'relation': 284560, 'real_length': 7004,
+        # every member of the 'Circuit de Spa Francorchamps' relation except the pit lane (role ''), joined end to end
+        # by position from the way that leads into the last chicane: clockwise, along the start straight, round La
+        # Source, down to Eau Rouge and up the hill. (The kart track, the support pit lane and the 'Moto layout' link,
+        # whose ways are in the same file, are not in the relation.)
+        'lap': 'members', 'lap_roles': ('',), 'lap_joined': 178964809,
+        'start_role': 'start',
+        'step': 4, 'smooth': 3,
+        'extras': {'pitlane': [[323851541]]},
+    },
 }
 
 def metres(lat0):
@@ -162,6 +184,17 @@ def chain_by_position(ways, ids, closed=False):
         if d <= 0.5: out = out[:-1]
     return out
 
+def joined(ways, ids, first, backwards=False):
+    """put ways in order by position: from 'first', each next one is the unused way with an end nearest the far end so far"""
+    ll = lambda wid: [(p['lon'], p['lat']) for p in ways[wid]['geometry']]
+    gap = lambda a, b: math.hypot((a[0] - b[0]) * 80000, (a[1] - b[1]) * 111000)
+    order = [first]; g = ll(first); cur = g[0] if backwards else g[-1]; left = [w for w in ids if w != first]
+    while left:
+        d, wid, far = min((gap(cur, e), w, o) for w in left for e, o in ((ll(w)[0], ll(w)[-1]), (ll(w)[-1], ll(w)[0])))
+        if d > 30: raise SystemExit(f'{len(left)} ways are left over: the nearest is {d:.0f} m away')
+        order.append(wid); left.remove(wid); cur = far
+    return order
+
 def main(cid):
     C = CIRCUITS[cid]
     data = json.load(open(os.path.join(OSM, C['file'])))
@@ -171,7 +204,9 @@ def main(cid):
         ways = {m['ref']: {'id': m['ref'], 'geometry': m['geometry'], 'tags': {}} for m in rel['members'] if m['type'] == 'way'}
         for m in rel['members']:
             if m['type'] == 'node' and m.get('role') == C.get('start_role'): start_ll = (m['lon'], m['lat'])
-        if C['lap'] == 'members': C['lap'] = [m['ref'] for m in rel['members'] if m['type'] == 'way' and m.get('role') in ('forward', 'backward')]
+        if C['lap'] == 'members':
+            C['lap'] = [m['ref'] for m in rel['members'] if m['type'] == 'way' and (m.get('role') or '') in C.get('lap_roles', ('forward', 'backward'))]
+            if C.get('lap_joined'): C['lap'] = joined(ways, C['lap'], C['lap_joined'], C.get('lap_reversed', False))
         ll = chain_by_position(ways, C['lap'], True)
         join = lambda ids: (chain_by_position(ways, ids), None)
     else:
@@ -230,6 +265,8 @@ def main(cid):
         f.write(f'// Made by tools/build_circuit.py from OpenStreetMap data. (c) OpenStreetMap contributors, Open Database Licence (ODbL).\n')
         f.write('// pts: the centre line as x, z pairs in metres (x east, z south), a closed loop in racing direction from the start line.\n')
         f.write('export const GEO = ' + json.dumps(geo, separators=(',', ':'), ensure_ascii=False) + ';\n')
+    area = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts))) / 2   # (z runs south, so a positive area is clockwise on the map)
+    print(f'   raced {"clockwise" if area > 0 else "anticlockwise"}')
     print(f'{cid}: mapped {raw_len:.1f} m, in game {final_len:.1f} m, real {C["real_length"]} m ({(final_len / C["real_length"] - 1) * 100:+.2f}%), {len(pts)} points')
 
 if __name__ == '__main__':
