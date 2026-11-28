@@ -61,7 +61,10 @@
         const usual = ROUNDS.map(r => r.circuit), circuits = !extreme ? usual : allCircuits ? [...new Set([...usual, ...allCircuits])] : Array.isArray(s.rounds) ? s.rounds.filter(okId) : usual;
         // (a saved season keeps its own list of races, in its own order: one begun when there were five circuits is still
         // five races long. Only circuits we still have count; a save with no list at all gets today's full season.)
-        if (Array.isArray(s.rounds)) { const kept = s.rounds.filter((c, i) => circuits.includes(c) && s.rounds.indexOf(c) === i); if (kept.length) out.rounds = kept; }
+        // (a race already run stays in the list even if its circuit has since left the game, so its result and its points,
+        // and everything after it, stay where they were: the results are matched to the races by their place in the list)
+        const ran = Array.isArray(s.results) ? s.results.length : 0;
+        if (Array.isArray(s.rounds)) { const kept = s.rounds.filter((c, i) => okId(c) && (circuits.includes(c) || i < ran) && s.rounds.indexOf(c) === i); if (kept.length) out.rounds = kept; }
         if (Array.isArray(s.results)) {
             for (let i = 0; i < s.results.length && i < out.rounds.length; i++) {
                 const r = s.results[i], order = r && Array.isArray(r.order) ? r.order.filter((id, k) => all.includes(id) && r.order.indexOf(id) === k) : null;
