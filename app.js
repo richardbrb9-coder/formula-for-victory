@@ -259,7 +259,7 @@ function renderHelp() {
             <div class="panel help-card"><h3>💨 Racing tips</h3>
                 <p><b>Slipstream:</b> tuck in close behind another car on a straight. It punches a hole in the air and you go faster: the word SLIPSTREAM lights up. Then pull out and pass!</p>
                 <p><b>Overtake boost:</b> tap <b>⚡ BOOST</b> for three seconds of extra speed. You get three in a race, so save them for the straights.</p>
-                <p><b>Pit stop:</b> in a 5-lap race, drive slowly into the yellow PIT box by the start line and tap all four wheels to change them: you get your boosts back and a car that looks like new.</p>
+                <p><b>Pit stop:</b> in a 5-lap race, steer into the yellow lane by the start line and let go of GO: your crew stop you in the PIT box. Then tap all four wheels to change them: you get your boosts back and a car that looks like new.</p>
                 <p><b>Stay on the road:</b> grass and gravel slow you right down. <b>🎥 Camera</b> swaps between four views, one from the driver's seat.</p>
                 <p class="small">Rain and grey skies only change how things look. The car grips just the same.</p></div>
             <div class="panel help-card"><h3>🎬 After the flag</h3>
