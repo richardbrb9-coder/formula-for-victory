@@ -4,7 +4,7 @@
 // so it moves with the car. The car's own cabin shell is hidden while you're inside it; its bonnet stays, seen through the glass.
 import * as THREE from './lib/three.module.min.js';
 import { carFrame, lerp, centreSeat } from './carmodel.js';
-import { isFormula, formulaFrame } from './formula.js';
+import { isFormula, formulaFrame, rimPoints } from './formula.js';
 
 export const COCKPIT_STYLE = { gt60: 'classic', wedge70: 'classic', super90: 'nineties' };   // everything else is 'modern'
 
@@ -191,68 +191,277 @@ export function buildCockpit(design, units = 'mph') {
     return { group: g, eye, bonnet, style, glass, update, dispose, setMirror };
 }
 
-// The Formula racer's cockpit. It is open, so you look out over the car's own nose, wheels and halo; all this adds is what
-// sits right in front of you: the steering wheel with its little screen, your gloves and arms, and the mirrors' glass.
+// The Formula racer's cockpit. It is open, so you look out over the car's own nose, wheels and halo; this adds what sits
+// right in front of you: a proper racing steering wheel (squared-off grips, a screen, rev lights, buttons and dials,
+// gear paddles behind), your gloves and sleeves, the padding round the cockpit's edge, its carbon walls, and the
+// mirrors' glass. Nothing on it is copied from a real car, and it carries no maker's name.
+// Kept cheap, because it is on screen the whole time you are in this view: about a dozen things to draw, small
+// pictures made here in code (no files to load), and only the little screen is ever redrawn.
 const armUp = new THREE.Vector3(0, 1, 0), armDir = new THREE.Vector3(), handAt = new THREE.Vector3();
+const NEAR_SHARP = 8;   // (how sharp a picture stays when seen at a slant, close to your eyes: 'anisotropy'. The device's own limit caps it.)
+// a picture that repeats (weaves, rubber, stitching)
+function tileTex(w, h, draw, rx = 1, ry = 1) { const t = canvasTex(w, h, draw); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = NEAR_SHARP; return t; }
+// carbon fibre: a twill weave (each strand passes over two and under two), with a soft shine along each strand
+function paintWeave(x, w, h, cell, lo = 16, hi = 52) {
+    for (let j = 0; j < h / cell; j++) for (let i = 0; i < w / cell; i++) {
+        const across = ((i + j) & 3) < 2, g = across ? x.createLinearGradient(0, j * cell, 0, (j + 1) * cell) : x.createLinearGradient(i * cell, 0, (i + 1) * cell, 0), top = across ? hi : hi * 0.72;
+        g.addColorStop(0, `rgb(${lo},${lo},${lo + 2})`); g.addColorStop(0.5, `rgb(${top},${top + 1},${top + 5})`); g.addColorStop(1, `rgb(${lo},${lo},${lo + 2})`);
+        x.fillStyle = g; x.fillRect(i * cell, j * cell, cell, cell);
+    }
+}
+// several shapes joined into one thing to draw, each with its own plain colour
+function joinColoured(parts) {
+    const pos = [], nor = [], uv = [], col = [], c = new THREE.Color();
+    for (const [g0, colour] of parts) {
+        const g = g0.index ? g0.toNonIndexed() : g0; g.computeVertexNormals();
+        const P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv; c.set(colour);
+        for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(Nn.getX(i), Nn.getY(i), Nn.getZ(i)); uv.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0); col.push(c.r, c.g, c.b); }
+        g0.dispose(); if (g !== g0) g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return out;
+}
+// a box with rounded edges, w across (x), h high (y), d deep (z)
+function roundBox(w, h, d, r) {
+    const b = Math.min(r, d / 2 - 1e-4, w / 2 - 1e-4, h / 2 - 1e-4), hw = w / 2 - b, hh = h / 2 - b, rr = Math.max(1e-4, Math.min(r, hw, hh)), s = new THREE.Shape();
+    s.moveTo(-hw + rr, -hh); s.lineTo(hw - rr, -hh); s.quadraticCurveTo(hw, -hh, hw, -hh + rr); s.lineTo(hw, hh - rr); s.quadraticCurveTo(hw, hh, hw - rr, hh);
+    s.lineTo(-hw + rr, hh); s.quadraticCurveTo(-hw, hh, -hw, hh - rr); s.lineTo(-hw, -hh + rr); s.quadraticCurveTo(-hw, -hh, -hw + rr, -hh);
+    const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 2, curveSegments: 3 });
+    return g.translate(0, 0, -(d - 2 * b) / 2);
+}
+const tubeGeo = (pts, r, seg = 8, round = 7) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), seg, r, round, false);
+const ballGeo = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 10, 8).scale(sx, sy, sz).translate(x, y, z);
+
+// --- the steering wheel's measurements (metres; z across the wheel, y up it, both from its middle) ---
+const WHEEL = { halfW: 0.138, top: 0.064, bottom: -0.062, horn: 0.074, grip: 0.12, body: 0.072, thick: 0.022, faceW: 0.29, faceH: 0.29 * 576 / 1024 };
+const DISPLAY = { w: 0.094, h: 0.059, y: 0.0255 };   // the screen and the row of rev lights above it
+// every button and dial on the wheel's face: [z, y, radius, colour, label, is it a dial?]. Made-up labels, no brands.
+const CONTROLS = [
+    [-0.0595, 0.047, 0.0062, '#19c15a', 'N'], [-0.0595, 0.026, 0.0062, '#ffc21a', 'PIT'], [-0.0595, 0.005, 0.0062, '#2f7dff', 'RAIN'],
+    [0.0595, 0.047, 0.0062, '#e5231b', 'BOOST'], [0.0595, 0.026, 0.0062, '#f2f4f7', 'TALK'], [0.0595, 0.005, 0.0062, '#ff7a1a', 'OK'],
+    [-0.024, -0.014, 0.0052, '#b05cff', '+'], [0.024, -0.014, 0.0052, '#19d3e0', '-'],
+    [-0.044, -0.038, 0.0105, '#2f6fe0', 'MIX', true], [0, -0.039, 0.012, '#d7261e', 'BRAKES', true], [0.044, -0.038, 0.0105, '#e8b21a', 'GRIP', true]
+];
+// the picture on the wheel's face: carbon weave, the screen's surround, and the printing round each button and dial
+function wheelFace() {
+    const { faceW: FW, faceH: FH } = WHEEL;
+    const t = canvasTex(1024, 576, (x, w, h) => {
+        const X = z => (z / FW + 0.5) * w, Y = y => (0.5 - y / FH) * h, S = m => m / FW * w;
+        paintWeave(x, w, h, 8);
+        const sheen = x.createLinearGradient(0, 0, w, h); sheen.addColorStop(0, 'rgba(255,255,255,0.07)'); sheen.addColorStop(0.5, 'rgba(255,255,255,0)'); sheen.addColorStop(1, 'rgba(0,0,0,0.18)');
+        x.fillStyle = sheen; x.fillRect(0, 0, w, h);
+        x.fillStyle = '#16171b'; x.fillRect(0, h - 14, w, 14);   // (a plain strip: the wheel's edges are cut from it)
+        // the screen's surround: a raised matt frame
+        const dw = S(DISPLAY.w) + 16, dh = S(DISPLAY.h) + 16, dx = X(0) - dw / 2, dy = Y(DISPLAY.y) - dh / 2;
+        x.fillStyle = '#0a0b0d'; x.beginPath(); x.roundRect(dx, dy, dw, dh, 12); x.fill();
+        x.strokeStyle = 'rgba(190,198,210,0.5)'; x.lineWidth = 2; x.beginPath(); x.roundRect(dx + 1, dy + 1, dw - 2, dh - 2, 11); x.stroke();
+        // each control: a dark seat with a bright ring, its name printed above; dials get numbered marks all round
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        for (const [z, y, r, colour, label, dial] of CONTROLS) {
+            const cx = X(z), cy = Y(y), R = S(r);
+            x.fillStyle = '#08090b'; x.beginPath(); x.arc(cx, cy, R * (dial ? 1.62 : 1.3), 0, Math.PI * 2); x.fill();
+            x.strokeStyle = dial ? 'rgba(200,206,216,0.55)' : colour; x.globalAlpha = dial ? 1 : 0.75; x.lineWidth = dial ? 1.5 : 2.5; x.beginPath(); x.arc(cx, cy, R * (dial ? 1.6 : 1.24), 0, Math.PI * 2); x.stroke(); x.globalAlpha = 1;
+            if (dial) for (let k = 0; k < 10; k++) { const a = Math.PI * (0.75 + 1.5 * k / 9); x.strokeStyle = k > 6 ? colour : '#e8ebf0'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(cx + Math.cos(a) * R * 1.22, cy + Math.sin(a) * R * 1.22); x.lineTo(cx + Math.cos(a) * R * 1.5, cy + Math.sin(a) * R * 1.5); x.stroke(); }
+            x.fillStyle = '#e9ecf1'; x.font = '700 13px "Exo 2", Arial, sans-serif';
+            x.fillText(label === '-' ? '\u2212' : label, cx, cy - R * (dial ? 1.62 : 1.3) - 9);
+        }
+        // a thin coloured line round the body, and fine panel lines out to the grips
+        x.strokeStyle = 'rgba(210,216,226,0.28)'; x.lineWidth = 2;
+        for (const sd of [1, -1]) { x.beginPath(); x.moveTo(X(sd * 0.071), Y(0.046)); x.lineTo(X(sd * 0.071), Y(-0.042)); x.stroke(); }
+    }, true);
+    t.anisotropy = NEAR_SHARP; return t;
+}
+// the wheel's body: one flat carbon plate with a hole each side for your fingers, squared off at the top and bottom
+function wheelPlate() {
+    const W = WHEEL, s = new THREE.Shape(), a = W.halfW, b = W.body, k = 0.014;
+    s.moveTo(-b, W.top); s.lineTo(b, W.top); s.quadraticCurveTo(b + 0.018, W.top, b + 0.03, W.horn); s.lineTo(a - k, W.horn); s.quadraticCurveTo(a, W.horn, a, W.horn - k);
+    s.lineTo(a, -W.horn + k); s.quadraticCurveTo(a, -W.horn, a - k, -W.horn); s.lineTo(b + 0.03, -W.horn); s.quadraticCurveTo(b + 0.018, W.bottom, b, W.bottom);
+    s.lineTo(-b, W.bottom); s.quadraticCurveTo(-b - 0.018, W.bottom, -b - 0.03, -W.horn); s.lineTo(-a + k, -W.horn); s.quadraticCurveTo(-a, -W.horn, -a, -W.horn + k);
+    s.lineTo(-a, W.horn - k); s.quadraticCurveTo(-a, W.horn, -a + k, W.horn); s.lineTo(-b - 0.03, W.horn); s.quadraticCurveTo(-b - 0.018, W.top, -b, W.top);
+    for (const sd of [1, -1]) {   // the finger holes, between the body and each grip
+        const z0 = sd * (b + 0.003), z1 = sd * (W.grip - 0.019), y0 = -0.041, y1 = 0.045, r = 0.008 * sd, hole = new THREE.Path();
+        hole.moveTo(z0 + r, y0); hole.lineTo(z1 - r, y0); hole.quadraticCurveTo(z1, y0, z1, y0 + 0.008); hole.lineTo(z1, y1 - 0.008); hole.quadraticCurveTo(z1, y1, z1 - r, y1);
+        hole.lineTo(z0 + r, y1); hole.quadraticCurveTo(z0, y1, z0, y1 - 0.008); hole.lineTo(z0, y0 + 0.008); hole.quadraticCurveTo(z0, y0, z0 + r, y0); s.holes.push(hole);
+    }
+    const bev = 0.003, g = new THREE.ExtrudeGeometry(s, { depth: W.thick - bev * 2, bevelEnabled: true, bevelThickness: bev, bevelSize: 0.002, bevelSegments: 2, curveSegments: 5 });
+    g.translate(0, 0, -(W.thick - bev * 2) / 2); g.rotateY(-Math.PI / 2);   // (now z is across the wheel and its face looks back at the driver, towards -x)
+    // the face takes the picture; the edges and the back are plain carbon
+    const P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv;
+    for (let i = 0; i < P.count; i++) { if (Nn.getX(i) < -0.9) U.setXY(i, P.getZ(i) / W.faceW + 0.5, P.getY(i) / W.faceH + 0.5); else U.setXY(i, 0.5, 0.012); }
+    return g;
+}
+
 function formulaCockpit(design, units) {
     const F = formulaFrame(design), g = new THREE.Group(), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
     const eye = V3(F.at(F.helmet.m) - 0.02, F.helmet.y - 0.03, 0);   // (a little back in the helmet, so the halo's top bar doesn't fill the view)
+    const team = design.paint, accent = design.caliper || '#FFB300', GLOVE = '#2b2f37', W = WHEEL, cuff = '#' + new THREE.Color(team).multiplyScalar(0.3).getHexString();
     const mats = {
-        trim: new THREE.MeshStandardMaterial({ map: carbonTex(), color: 0xd0d4dc, roughness: 0.6 }),
+        face: new THREE.MeshStandardMaterial({ map: wheelFace(), roughness: 0.55, metalness: 0.15 }),
+        rubber: new THREE.MeshStandardMaterial({ color: 0x8a8d94, roughness: 0.95, map: tileTex(32, 32, (x, w) => {   // dimpled rubber on the grips
+            x.fillStyle = '#3a3c42'; x.fillRect(0, 0, w, w); for (const [cx, cy] of [[8, 8], [24, 24]]) { x.fillStyle = '#17181b'; x.beginPath(); x.arc(cx, cy, 5, 0, 7); x.fill(); x.fillStyle = '#5a5d66'; x.beginPath(); x.arc(cx - 1.5, cy - 1.5, 1.6, 0, 7); x.fill(); }
+        }, 7, 14) }),
+        bits: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.1 }),          // buttons, dials, paddles, the hub
+        glove: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }),
+        carbon: new THREE.MeshStandardMaterial({ color: 0xc8ccd4, roughness: 0.5, metalness: 0.2, side: THREE.DoubleSide, map: tileTex(64, 64, (x, w, h) => paintWeave(x, w, h, 8, 14, 44)) }),
+        pad: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, side: THREE.DoubleSide, map: tileTex(64, 64, (x, w, h) => {   // soft black padding with a line of stitching
+            x.fillStyle = '#1b1c20'; x.fillRect(0, 0, w, h); for (let i = 0; i < 500; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)'; x.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+            x.fillStyle = '#8f949e'; for (let i = 0; i < 4; i++) x.fillRect(i * 16 + 3, 14, 10, 2.5);
+        }) }),
         soft: new THREE.MeshStandardMaterial({ color: 0x2b2e35, roughness: 0.9 }),
-        glove: new THREE.MeshStandardMaterial({ color: 0x23262d, roughness: 0.8 }),
-        suit: new THREE.MeshStandardMaterial({ color: design.paint, roughness: 0.8 }),      // racing overalls in the car's colour
-        mirror: new THREE.MeshBasicMaterial({ color: 0x9aa6b2 }),
-        accent: new THREE.MeshStandardMaterial({ color: design.caliper || '#FFB300', roughness: 0.5 })
+        mirror: new THREE.MeshBasicMaterial({ color: 0xffffff })
     };
-    // the steering wheel, on a short column tilted towards the driver; 'spin' turns with the steering
+    // ---------- the steering wheel, on a short column tilted towards the driver; 'spin' turns with the steering ----------
     const col = new THREE.Group(); col.position.set(F.at(F.wheelM), F.wheelY, 0); col.rotation.z = -0.3; g.add(col);
     const spin = new THREE.Group(); col.add(spin);
-    const put = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); spin.add(m); return m; };
-    put(new THREE.BoxGeometry(0.028, 0.105, 0.2), mats.trim, 0, 0, 0);
-    for (const sd of [1, -1]) { put(new THREE.BoxGeometry(0.036, 0.13, 0.036), mats.soft, 0, 0, sd * 0.115); put(new THREE.BoxGeometry(0.008, 0.016, 0.016), mats.accent, -0.016, -0.03, sd * 0.06); }
-    // its little screen: gear, speed and a row of rev lights
-    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const sc = put(new THREE.PlaneGeometry(0.088, 0.044), new THREE.MeshBasicMaterial({ map: tex }), -0.0145, 0.02, 0); sc.rotation.y = -Math.PI / 2;
-    const screen = { c, x: c.getContext('2d'), tex, last: -1, t: 1 };
-    // gloves on the grips (they turn with the wheel) and forearms reaching back to the elbows
-    const hands = [1, -1].map(sd => {
-        const glove = put(new THREE.SphereGeometry(0.036, 12, 10), mats.glove, -0.012, 0.012, sd * 0.118); glove.scale.set(1.1, 1.2, 0.85);
-        const elbow = V3(eye.x - 0.02, eye.y - 0.33, sd * 0.2), arm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.034, 1, 14), mats.suit); g.add(arm);
-        return { glove, elbow, arm };
-    });
-    col.add(beam(V3(0.014, 0, 0), V3(0.2, 0, 0), 0.04, mats.soft));
-    // the mirrors show the view behind (the race gives them a picture)
-    for (const sd of [1, -1]) { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 20), mats.mirror); m.scale.set(0.074, 0.036, 1); m.rotation.y = -Math.PI / 2 - sd * 0.12; m.position.set(F.at(F.mirror.m) - 0.004, F.mirror.y, sd * F.mirror.z); g.add(m); }
-    g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
-    function update(info, dt) {
-        spin.rotation.x = -info.steer * 1.7;
-        // each forearm stretches from its elbow to its glove, wherever the wheel has taken it
-        g.updateMatrixWorld(true);
-        for (const h of hands) {
-            g.worldToLocal(h.glove.getWorldPosition(handAt)); armDir.subVectors(handAt, h.elbow).multiplyScalar(0.88);   // (it stops just inside the glove's cuff)
-            const len = armDir.length(); h.arm.position.copy(h.elbow).addScaledVector(armDir, 0.5); h.arm.scale.y = len; h.arm.quaternion.setFromUnitVectors(armUp, armDir.divideScalar(len));
+    const put = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); spin.add(m); return m; };
+    const faceX = -W.thick / 2;                                          // the face of the wheel (the side you see)
+    put(wheelPlate(), mats.face);
+    // the grips: rubber, a little fatter than the plate
+    put(joinColoured([1, -1].map(sd => [new THREE.CapsuleGeometry(0.0195, 0.08, 4, 14).scale(0.94, 1, 1).translate(0, 0, sd * W.grip), '#ffffff'])), mats.rubber);
+    // buttons and dials standing up from the face, the gear paddles behind, and the hub the wheel clips on to
+    {
+        const parts = [];
+        for (const [z, y, r, colour, , dial] of CONTROLS) {
+            const hgt = dial ? 0.0095 : 0.0045;
+            parts.push([new THREE.CylinderGeometry(r * (dial ? 0.8 : 0.86), r, hgt, dial ? 12 : 14).rotateZ(Math.PI / 2).translate(faceX - hgt / 2, y, z), dial ? '#2a2c31' : colour]);
+            if (dial) {   // a coloured cap, and a white mark showing where it is set
+                parts.push([new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.002, 12).rotateZ(Math.PI / 2).translate(faceX - hgt - 0.001, y, z), colour]);
+                parts.push([new THREE.BoxGeometry(0.0022, r * 0.7, 0.0024).translate(faceX - hgt - 0.002, y + r * 0.42, z), '#ffffff']);
+            }
         }
-        screen.t += dt; if (screen.t < 0.08) return; screen.t = 0;
-        const v = Math.round(info.speed), key = v * 10 + info.gear + Math.round(info.rpm * 12) * 10000; if (key === screen.last) return; screen.last = key;
-        const x = screen.x, w = c.width, hh = c.height;
-        x.fillStyle = '#07080a'; x.fillRect(0, 0, w, hh);
-        const bars = 12, lit = Math.round(info.rpm * bars);
-        for (let i = 0; i < bars; i++) { x.fillStyle = i < lit ? (i > 9 ? '#4aa3ff' : i > 6 ? '#ff3b1f' : '#38e07b') : '#1b1d22'; x.beginPath(); x.arc(21 + i * 19.5, 16, 7, 0, Math.PI * 2); x.fill(); }
+        for (const sd of [1, -1]) {
+            parts.push([roundBox(0.078, 0.058, 0.004, 0.0018).rotateY(-Math.PI / 2).translate(0.026, 0.049, sd * 0.098), '#08090a']);          // gear paddles: up on the right, down on the left
+            parts.push([roundBox(0.05, 0.03, 0.004, 0.0018).rotateY(-Math.PI / 2).translate(0.03, -0.052, sd * 0.07), '#08090a']);           // and the two smaller ones for the start
+            parts.push([new THREE.BoxGeometry(0.02, 0.008, 0.008).translate(0.017, 0.05, sd * 0.07), '#191a1e']);
+        }
+        parts.push([new THREE.CylinderGeometry(0.03, 0.034, 0.045, 18).rotateZ(Math.PI / 2).translate(0.033, 0, 0), '#3b3e46']);
+        parts.push([new THREE.CylinderGeometry(0.036, 0.036, 0.007, 18).rotateZ(Math.PI / 2).translate(0.05, 0, 0), '#c7982f']);              // the gold ring of its quick-release
+        put(joinColoured(parts), mats.bits);
+    }
+    // its screen: a row of rev lights, then gear, speed, your place and the lap
+    const c = document.createElement('canvas'); c.width = 256; c.height = 160;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = NEAR_SHARP;
+    const sc = put(new THREE.PlaneGeometry(DISPLAY.w, DISPLAY.h), new THREE.MeshBasicMaterial({ map: tex }), faceX - 0.0009, DISPLAY.y, 0); sc.rotation.y = -Math.PI / 2;
+    const screen = { c, x: c.getContext('2d'), tex, last: '', t: 1 };
+
+    // ---------- gloves on the grips (they turn with the wheel) ----------
+    // Each hand is a fist round its grip: the back of the hand on the outside, four fingers curling round the far side,
+    // the thumb lying up the near side, padded knuckles, and a panel in the team's colour.
+    const hands = [], gloveParts = [];
+    for (const sd of [1, -1]) {
+        const zg = sd * W.grip, Z = o => zg + sd * o;                     // (o: metres outwards from the middle of the grip)
+        gloveParts.push([roundBox(0.074, 0.088, 0.03, 0.011).translate(-0.012, -0.002, Z(0.031)), GLOVE]);                 // the back of the hand
+        gloveParts.push([roundBox(0.046, 0.058, 0.008, 0.003).translate(-0.006, 0, Z(0.046)), team]);                      // a padded panel on it, in the team's colour
+        gloveParts.push([roundBox(0.05, 0.008, 0.024, 0.003).translate(-0.008, 0.041, Z(0.031)), team]);                   // ... which wraps over the top, where you see it
+        gloveParts.push([ballGeo(0.026, -0.052, -0.002, Z(0.029), 1.1, 1.2, 0.95), GLOVE]);                                 // the wrist
+        for (let k = 0; k < 4; k++) {
+            const y = 0.031 - k * 0.0215, r = k === 3 ? 0.0098 : 0.0108;
+            gloveParts.push([tubeGeo([[0.012, y, Z(0.036)], [0.034, y, Z(0.026)], [0.042, y, Z(0.002)], [0.032, y - 0.001, Z(-0.02)], [0.016, y - 0.002, Z(-0.027)]], r), k % 2 ? '#2b2e36' : GLOVE]);
+            gloveParts.push([ballGeo(r, 0.016, y - 0.002, Z(-0.027)), '#474c57']);                                             // the fingertip
+            gloveParts.push([ballGeo(0.0115, 0.026, y, Z(0.035), 1, 0.9, 1), accent]);                                     // a padded knuckle
+        }
+        gloveParts.push([tubeGeo([[-0.03, -0.01, Z(0.022)], [-0.036, 0.008, Z(0.011)], [-0.034, 0.026, Z(0.001)], [-0.03, 0.039, Z(-0.006)]], 0.0126), GLOVE]);   // the thumb, lying up the near side of the grip
+        gloveParts.push([ballGeo(0.0126, -0.03, 0.039, Z(-0.006)), '#474c57']);
+        gloveParts.push([ballGeo(0.0135, -0.031, -0.012, Z(0.02), 1.1, 1.3, 1), GLOVE]);
+        const wrist = new THREE.Object3D(); wrist.position.set(-0.058, -0.004, Z(0.029)); spin.add(wrist);
+        // the forearm: a sleeve in the team's colour with a ribbed cuff, and the glove's long cuff over the wrist
+        const elbow = V3(eye.x - 0.03, eye.y - 0.34, sd * 0.215);
+        hands.push({ wrist, elbow, arm: null });
+    }
+    put(joinColoured(gloveParts), mats.glove);
+    {
+        const prof = [[0.045, 0], [0.043, 0.3], [0.039, 0.6], [0.0355, 0.74], [0.0375, 0.752], [0.0375, 0.806], [0.0345, 0.814], [0.037, 0.83], [0.036, 0.9], [0.032, 0.965], [0.025, 1]];
+        const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 18, Math.PI * 0.5), U = geo.attributes.uv, P = geo.attributes.position;
+        for (let i = 0; i < P.count; i++) U.setY(i, P.getY(i));   // (the picture runs from the elbow, at the bottom, to the wrist)
+        const sleeve = canvasTex(128, 512, (x, w, h) => {
+            const Yv = v => (1 - v) * h, band = (v0, v1, colour) => { x.fillStyle = colour; x.fillRect(0, Yv(v1), w, Yv(v0) - Yv(v1)); };
+            band(0, 0.752, team);
+            for (const u of [0.3, 0.7]) { x.fillStyle = '#f2f3f5'; x.fillRect(w * u - 5, Yv(0.752), 3.5, h); x.fillRect(w * u + 2, Yv(0.752), 3.5, h); }   // twin white stripes down the sleeve
+            // a stitched seam, and the soft folds of the cloth
+            x.strokeStyle = 'rgba(0,0,0,0.4)'; x.lineWidth = 2; x.setLineDash([5, 4]); for (const u of [0.02, 0.5]) { x.beginPath(); x.moveTo(w * u, Yv(0.752)); x.lineTo(w * u, h); x.stroke(); } x.setLineDash([]);
+            for (const v of [0.08, 0.2, 0.31, 0.45, 0.56, 0.68]) { const gr = x.createLinearGradient(0, Yv(v) - 9, 0, Yv(v) + 9); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.45, 'rgba(0,0,0,0.26)'); gr.addColorStop(0.62, 'rgba(255,255,255,0.14)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, Yv(v) - 9, w, 18); }
+            band(0.752, 0.81, cuff); x.fillStyle = 'rgba(0,0,0,0.3)'; for (let i = 0; i < w; i += 6) x.fillRect(i, Yv(0.81), 2.5, Yv(0.752) - Yv(0.81));      // the ribbed cuff, a darker shade of the sleeve
+            x.fillStyle = accent; x.fillRect(0, Yv(0.81), w, 3); x.fillRect(0, Yv(0.752) - 3, w, 3);                                                         // with a thin line of the car's second colour each side of it
+            band(0.81, 1, GLOVE); x.fillStyle = '#d6d9df'; x.fillRect(0, Yv(0.845), w, 3); x.fillStyle = team; x.fillRect(w * 0.18, Yv(0.985), w * 0.24, Yv(0.87) - Yv(0.985));   // the glove's cuff: a pale hem, and a panel in the team's colour on the back of the wrist
+            x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(0, Yv(0.752) - 2, w, 3); x.fillRect(0, Yv(0.81) - 2, w, 3);
+        }, true);
+        sleeve.anisotropy = NEAR_SHARP;
+        mats.suit = new THREE.MeshStandardMaterial({ map: sleeve, roughness: 0.85 });
+        for (const h of hands) { h.arm = new THREE.Mesh(geo, mats.suit); g.add(h.arm); }
+    }
+    col.add(beam(V3(0.05, 0, 0), V3(0.22, 0, 0), 0.04, mats.soft));
+
+    // ---------- round you: the padding on the cockpit's edge and its carbon walls ----------
+    {
+        const curve = new THREE.CatmullRomCurve3(rimPoints(F, 14), true), SEG = 84, RING = 8, up = V3(0, 1, 0), tan = V3(), inw = V3(), p = V3();
+        const frontX = F.at(F.C0), floorY = 0.27 + F.dy, pad = { pos: [], uv: [], idx: [] }, wall = { pos: [], uv: [], idx: [] };
+        let run = 0; const last = V3();
+        for (let i = 0; i <= SEG; i++) {
+            curve.getPointAt(i / SEG, p); curve.getTangentAt(i / SEG, tan); inw.crossVectors(tan, up).normalize(); if (i) run += p.distanceTo(last); last.copy(p);
+            // (thin across the front, where it runs just above the top of the steering wheel; fat and soft down the sides)
+            const k = Math.max(0, Math.min(1, (frontX - p.x - 0.03) / 0.16)), r = 0.011 + 0.012 * k * k * (3 - 2 * k);
+            for (let j = 0; j <= RING; j++) { const a = j / RING * Math.PI * 2, o = Math.cos(a) * r, h = Math.sin(a) * r * 0.8; pad.pos.push(p.x - inw.x * (o + r * 0.3), p.y + h + r * 0.25, p.z - inw.z * (o + r * 0.3)); pad.uv.push(run / 0.06, j / RING); }
+            wall.pos.push(p.x, p.y - 0.004, p.z, p.x + inw.x * 0.035, floorY, p.z + inw.z * 0.035); wall.uv.push(run / 0.09, 0, run / 0.09, (p.y - floorY) / 0.09);
+            if (i) { const a = (i - 1) * (RING + 1), b = i * (RING + 1); for (let j = 0; j < RING; j++) pad.idx.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1); const w0 = (i - 1) * 2, w1 = i * 2; wall.idx.push(w0, w1, w0 + 1, w0 + 1, w1, w1 + 1); }
+        }
+        for (const [d, mat] of [[pad, mats.pad], [wall, mats.carbon]]) {
+            const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2)); geo.setIndex(d.idx); geo.computeVertexNormals();
+            g.add(new THREE.Mesh(geo, mat));
+        }
+    }
+    // ---------- the mirrors: they show the view behind once the race gives them a picture; until then (and on Low
+    // graphics, which never does) a dark, glassy stand-in: sky above, road below ----------
+    const standIn = canvasTex(64, 32, (x, w, h) => { const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#5d6c80'); gr.addColorStop(0.46, '#93a0ae'); gr.addColorStop(0.5, '#2c3138'); gr.addColorStop(1, '#16181c'); x.fillStyle = gr; x.fillRect(0, 0, w, h); const sh = x.createLinearGradient(0, 0, w, h); sh.addColorStop(0.3, 'rgba(255,255,255,0)'); sh.addColorStop(0.45, 'rgba(255,255,255,0.16)'); sh.addColorStop(0.6, 'rgba(255,255,255,0)'); x.fillStyle = sh; x.fillRect(0, 0, w, h); }, true);
+    mats.mirror.map = standIn;
+    {
+        const glass = [], rims = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+        for (const sd of [1, -1]) {
+            m4.compose(V3(F.at(F.mirror.m) - 0.004, F.mirror.y, sd * F.mirror.z), q.setFromEuler(e.set(0, -Math.PI / 2 - sd * 0.12, 0)), V3(0.074, 0.036, 1));
+            glass.push([new THREE.CircleGeometry(1, 24).applyMatrix4(m4), '#ffffff']);
+            rims.push([new THREE.RingGeometry(0.97, 1.09, 24).translate(0, 0, 0.02).applyMatrix4(m4), '#0c0d10']);   // a dark edge round the glass
+        }
+        g.add(new THREE.Mesh(joinColoured(glass), mats.mirror)); g.add(new THREE.Mesh(joinColoured(rims), mats.bits));
+    }
+    g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+
+    const LEDS = 15, LED_COLOURS = ['#3df07f', '#3df07f', '#3df07f', '#3df07f', '#3df07f', '#ff3b24', '#ff3b24', '#ff3b24', '#ff3b24', '#ff3b24', '#4aa8ff', '#4aa8ff', '#4aa8ff', '#4aa8ff', '#4aa8ff'];
+    function drawScreen(info) {
+        const x = screen.x, w = c.width, hh = c.height, v = Math.round(info.speed), lit = Math.round(Math.max(0, Math.min(1, (info.rpm - 0.2) / 0.74)) * LEDS);
+        const flash = lit >= LEDS && (performance.now() % 180) < 90;   // (right at the top of the revs the whole row blinks: time to change up)
+        const key = v + '|' + info.gear + '|' + lit + '|' + flash + '|' + (info.pos || 0) + '|' + (info.lap || 0) + '|' + units; if (key === screen.last) return; screen.last = key;
+        x.fillStyle = '#050608'; x.fillRect(0, 0, w, hh);
+        for (let i = 0; i < LEDS; i++) { const on = i < lit && !flash; x.fillStyle = on ? LED_COLOURS[i] : '#1a1c21'; if (on) { x.shadowColor = LED_COLOURS[i]; x.shadowBlur = 7; } x.beginPath(); x.arc(16.5 + i * 15.9, 14, 5.6, 0, Math.PI * 2); x.fill(); x.shadowBlur = 0; }
+        x.fillStyle = '#0d1016'; x.beginPath(); x.roundRect(4, 28, w - 8, hh - 32, 8); x.fill();
+        x.strokeStyle = '#27303c'; x.lineWidth = 2; x.beginPath(); x.moveTo(88, 36); x.lineTo(88, hh - 12); x.moveTo(168, 36); x.lineTo(168, hh - 12); x.stroke();
         x.textAlign = 'center'; x.textBaseline = 'middle';
-        x.fillStyle = '#00e5ff'; x.font = '900 84px Orbitron, Arial, sans-serif'; x.fillText(String(info.gear), w * 0.5, hh * 0.64);
-        x.fillStyle = '#f4f6f8'; x.font = '900 40px Orbitron, "Exo 2", Arial, sans-serif'; x.fillText(String(v), w * 0.17, hh * 0.6); 
-        x.font = '700 18px "Exo 2", Arial, sans-serif'; x.fillText(units === 'mph' ? 'MPH' : 'KM/H', w * 0.17, hh * 0.86);
-        x.fillStyle = '#ffb300'; x.font = '700 22px "Exo 2", Arial, sans-serif'; x.fillText('GEAR', w * 0.84, hh * 0.6);
+        x.fillStyle = '#00e5ff'; x.font = '900 100px Orbitron, Arial, sans-serif'; x.fillText(String(info.gear), w * 0.5, hh * 0.63);
+        x.fillStyle = '#f4f6f8'; x.font = '900 36px Orbitron, "Exo 2", Arial, sans-serif'; x.fillText(String(v), 46, hh * 0.52);
+        x.fillStyle = '#93a0b0'; x.font = '700 15px "Exo 2", Arial, sans-serif'; x.fillText(units === 'mph' ? 'MPH' : 'KM/H', 46, hh * 0.78);
+        if (info.pos) { x.fillStyle = '#ffb300'; x.font = '900 34px Orbitron, Arial, sans-serif'; x.fillText('P' + info.pos, 211, hh * 0.44); }
+        if (info.lap) { x.fillStyle = '#f4f6f8'; x.font = '700 19px "Exo 2", Arial, sans-serif'; x.fillText('LAP ' + info.lap + (info.laps ? '/' + info.laps : ''), 211, hh * 0.78); }
+        else if (!info.pos) { x.fillStyle = '#ffb300'; x.font = '700 20px "Exo 2", Arial, sans-serif'; x.fillText('GEAR', 211, hh * 0.6); }
         tex.needsUpdate = true;
     }
-    function dispose() { g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map && o.material !== mats.mirror) o.material.map.dispose(); o.material.dispose(); } }); }
-    function setMirror(t) { const m = mats.mirror; if (m.map === t) return; m.map = t; m.color.set(0xffffff); m.needsUpdate = true; }
+    function update(info, dt) {
+        spin.rotation.x = -info.steer * 2.2;   // (the car steers less the faster it goes: about 80 degrees of wheel at a crawl, 30 in a quick corner, so your arms never cross the screen)
+        // each forearm stretches from its elbow to its wrist, wherever the wheel has taken it
+        g.updateMatrixWorld(true);
+        for (const h of hands) {
+            g.worldToLocal(h.wrist.getWorldPosition(handAt)); armDir.subVectors(handAt, h.elbow);
+            const len = armDir.length(); h.arm.position.copy(h.elbow); h.arm.scale.y = len; h.arm.quaternion.setFromUnitVectors(armUp, armDir.divideScalar(len));
+        }
+        screen.t += dt; if (screen.t < 0.08) return; screen.t = 0;
+        drawScreen(info);
+    }
+    function dispose() { g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map && o.material !== mats.mirror) o.material.map.dispose(); o.material.dispose(); } }); standIn.dispose(); }
+    function setMirror(t) { const m = mats.mirror; if (m.map === t) return; m.map = t; m.needsUpdate = true; }
+    function setUnits(u) { units = u; }
     // the 'bonnet' camera is the TV camera on top of the airbox, looking down the car over the driver's helmet and the halo
     const bonnet = V3(F.at(2.95) + 0.1, F.spineTop(2.95) + 0.26, 0);   // (high enough that the helmet sits below the speed readout)
     // openTop: the race keeps drawing the car itself, close up; drop: how far down each of the two views looks at 10 m; mirrorFrom: where the mirrors' view is taken from
-    return { group: g, eye, bonnet, style: 'formula', glass: null, update, dispose, setMirror, openTop: true, drop: [1.7, 0.75], mirrorFrom: V3(-0.36, 0.34, 0) };
+    return { group: g, eye, bonnet, style: 'formula', glass: null, update, dispose, setMirror, setUnits, openTop: true, drop: [1.7, 0.75], mirrorFrom: V3(-0.36, 0.34, 0) };
 }
 
 // The windscreen in bad weather. Measurements in metres on the glass: x across (0 = middle), y up the glass from its bottom edge.

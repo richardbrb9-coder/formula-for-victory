@@ -1447,7 +1447,7 @@ function placeCamera(snap = false, dt = 0.016) {
         if (efx) { const [sx, sy] = efx.shakeOffset(r.v / r.perf.vmax, elapsed); camera.position.y += sy * 0.25; ahead.x += sx * 0.5; }
         camera.lookAt(ahead);
         camera.fov = (camMode === 3 ? 66 : 62) + Math.min(10, Math.max(0, r.v - 30) * 0.18); camera.updateProjectionMatrix();
-        if (camMode === 3) { const gs = gearState(r), u = window.getUnits ? window.getUnits() : 'mph'; ck.update({ steer: r.steer, speed: Math.abs(r.v) * (u === 'mph' ? 2.23694 : 3.6), mps: Math.abs(r.v), rpm: 0.18 + gs.inGear * 0.78, gear: gs.gear, weather: weatherKind }, dt); }
+        if (camMode === 3) { const gs = gearState(r), u = window.getUnits ? window.getUnits() : 'mph'; ck.update({ steer: window.__ckSteer ?? r.steer, pos: mode === 'race' && race && !race.grid ? positionOf(r) : 0, lap: mode === 'race' ? Math.min(raceLaps(), Math.max(1, r.lap + 1)) : mode === 'trial' ? Math.max(1, r.lap + 1) : 0, laps: mode === 'race' ? raceLaps() : 0, speed: Math.abs(r.v) * (u === 'mph' ? 2.23694 : 3.6), mps: Math.abs(r.v), rpm: 0.18 + gs.inGear * 0.78, gear: gs.gear, weather: weatherKind }, dt); }
         camPos.copy(camera.position); camLook.copy(ahead);
         return;
     }

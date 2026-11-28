@@ -164,7 +164,8 @@ function pitGeometry(F, lite) {
     return skin(ms.map(m => { const row = bodyRow(F, m, 3), a = row[0], o = F.open(m), x = a[0]; return [[x, a[1], a[2]], [x, yF, o * 0.92], [x, yF, 0], [x, yF, -o * 0.92], [x, a[1], -a[2]]]; }));
 }
 // the edge of the cockpit opening (for the padded rim), as a closed loop of points
-function rimPoints(F, steps) {
+// (cockpit.js uses it too, for the padding and the carbon walls you see from the driver's seat)
+export function rimPoints(F, steps) {
     const pts = [], span = F.C1 - F.C0;
     for (const side of [1, -1]) for (let i = 0; i < steps; i++) {
         const t = (i + 0.5) / steps, m = side > 0 ? F.C0 + span * t : F.C1 - span * t, row = bodyRow(F, m, 3);
