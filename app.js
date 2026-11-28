@@ -93,7 +93,7 @@ document.querySelector('.menu-cards').addEventListener('click', e => {
 function renderTitle() {
     const el = document.getElementById('mc-champ'), S = FFV.season, s = S.load(), x = S.load('extreme');
     el.textContent = (!s ? `${['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][S.ROUNDS.length] || S.ROUNDS.length} races. One champion.` : S.finished(s) ? 'Season finished: see the final table.' : s.results.length ? `Carry on: race ${s.results.length + 1} of ${s.rounds.length} is next.` : 'Your season is ready: race 1 is next.')
-        + (x && !S.finished(x) ? ` 🔥 Extreme: race ${x.results.length + 1} of ${x.rounds.length} is next.` : '');   // (an extreme season in progress is mentioned too)
+        + (x && !S.finished(x) ? ` 🔥\u00a0Extreme: race ${x.results.length + 1} of ${x.rounds.length} is next.` : '');   // (an extreme season in progress is mentioned too)
     const chip = document.getElementById('chip-trophies'); if (chip) chip.textContent = ` ${FFV.trophies.count()}/${FFV.trophies.total()}`;
     drawTitleArt();
 }

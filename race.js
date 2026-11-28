@@ -416,7 +416,7 @@ function qualiOrder() {
     return rows.sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
 }
 function qualiPanel() {
-    const el = document.getElementById('race-result'), Q = quali, kick = `${champ && champ.extreme ? '🔥 Extreme · ' : ''}Qualifying · ${escapeHtml(TRACK.name)}${champ ? ` · round ${champ.round} of ${champ.of}` : ''}`;
+    const el = document.getElementById('race-result'), Q = quali, kick = `${champ && champ.extreme ? '🔥 Extreme · ' : ''}Qualifying · ${escapeHtml(TRACK.name)}${champ ? ` · round&nbsp;${champ.round}&nbsp;of&nbsp;${champ.of}` : ''}`;
     el.className = 'race-panel'; el.classList.remove('has-podium', 'podium');
     if (race.phase === 'qintro') {
         el.innerHTML = `<div class="rr-box quali-box"><span class="kicker">${kick}</span><h2>One flying lap</h2>
@@ -1076,7 +1076,7 @@ function finishRace() {
     if (C && C.onFinish && !race.reported) { race.reported = true; try { C.onFinish(race.results.map(row => ({ team: row.teamIdx, total: row.total, best: row.best }))); } catch (e) { console.error(e); } }
     const el = document.getElementById('race-result'); el.className = 'race-panel';
     const laps = `${raceLaps()} lap${raceLaps() === 1 ? "" : "s"}`, gained = C && C.points ? C.points[pos - 1] || 0 : 0;
-    const kicker = C ? `${C.extreme ? '🔥 Extreme · ' : ''}Round ${C.round} of ${C.of} · ${TRACK.name} · ${laps}` : `${TRACK.name} · ${laps} · ${difficulty}`, title = pos === 1 ? `<span class="win-title">${winFlag()}<span>You win!</span>${winFlag(true)}</span>` : `You finished ${ordinal(pos)}`;
+    const kicker = C ? `${C.extreme ? '🔥 Extreme · ' : ''}Round&nbsp;${C.round}&nbsp;of&nbsp;${C.of} · ${TRACK.name} · ${laps}` : `${TRACK.name} · ${laps} · ${difficulty}`, title = pos === 1 ? `<span class="win-title">${winFlag()}<span>You win!</span>${winFlag(true)}</span>` : `You finished ${ordinal(pos)}`;
     const actions = C ? '<button class="big-btn" data-race="next">🏆 Standings</button><button class="act-btn" data-race="replay">🎬 Watch replay</button>'
         : '<button class="big-btn" data-race="again">Race again</button><button class="act-btn" data-race="replay">🎬 Watch replay</button><button class="act-btn ghost" data-race="menu">Menu</button>';
     const extra = (medal ? `<p class="rr-medal">${medal}</p>` : '') + (C ? `<p class="rr-points">${gained ? `+${gained} point${gained === 1 ? '' : 's'}` : 'No points this time'}</p>` : '')
