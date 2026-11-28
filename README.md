@@ -20,7 +20,10 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Stage 7 (this version):** a sixth circuit, Jeddah (a very fast street circuit by the Red Sea, always raced at
+**Stage 8 (this version):** an Extreme championship (ten laps on every circuit in the game, saved apart from the
+normal one), the little tower of names moved under the map with cards that slide past each other when places change,
+and a little more jeopardy on Medium and Hard: lead the race and the driver in second stays closer.
+**Stage 7:** a sixth circuit, Jeddah (a very fast street circuit by the Red Sea, always raced at
 night), deep glossy paint on the cars, and proper racing helmets for the drivers.
 **Stage 6:** pit stops with a wheel-changing game in 5-lap races, three overtake boosts a race, a
 trophy cabinet, a records board for every circuit, and a marshal waving the chequered flag at the finish.
@@ -46,10 +49,10 @@ always at night).
 | `trophies.js` | The trophy cabinet: the list of trophies, giving one, the "Trophy won!" message, and the Trophies screen |
 | `pitstop.js` | The pit stop: the PIT box painted on the road, the rivals' bays, the PIT sign, and the wheel-changing game's panel |
 | `flag.js` | The chequered flag: the marshal on a stand by the finish line, the waving cloth, and the little flags beside "You win!" |
-| `season.js` | The championship's rules: the order of the races, the points, the tables, saving and mending a season |
-| `championship.js` | The championship's screens: a new season, the season so far, after each race, the champion |
+| `season.js` | The championship's rules, for the normal season and the Extreme one: the races, the points, the tables, saving and mending a season |
+| `championship.js` | The championship's screens: the first screen with both championships, a new season, the season so far, after each race, the champion |
 | `sound.js` | The volume control every sound goes through, menu taps, countdown beeps, the crowd and the fanfare |
-| `race.js` | The racing: driving, rivals, cameras, HUD, minimap, results, podium, replay, sound |
+| `race.js` | The racing: driving, rivals, cameras, HUD, minimap, the position tower, results, podium, replay, sound |
 | `track.js` | Turns a circuit's data into the road: samples every 2 m, road, kerbs, run-off, barriers, grid, gantry |
 | `circuits/index.js` | The list of circuits |
 | `circuits/monza.geo.js` | Monza's centre line, made from OpenStreetMap by `tools/build_circuit.py` (do not edit by hand) |
@@ -182,6 +185,35 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
   makes the test driver come in for one pit stop; `__pits = true` opens the pits in a shorter race.
   Keep `__timeScale` at 4 or less: higher than that the cars' springs go wrong and the bodies vanish from the podium.
 
+## The Extreme championship (`season.js`, `championship.js`)
+
+- A second, longer season with its own rules: **a race on every circuit in the game, ten laps each** (`X_LAPS`). Pit
+  stops are open (as in any race of five laps or more), and the level of the rivals is still your choice. Qualifying,
+  points, tables, the podium and the champion's party all work exactly as in the normal championship: it is the same
+  code, told `extreme: true`.
+- **Its circuits come from `circuits/index.js`**, not from a list of its own (`extremeRounds()`: the normal season's
+  six in their usual order, then every other circuit in the list). `app.js` hands the list over with
+  `FFV.season.setCircuits`. Add a circuit and every NEW extreme season has it; **a saved extreme season keeps the
+  races it was begun with**, the same rule as the normal season. (A normal season is still the six in `ROUNDS`.)
+- **Saved apart**, under `ffv_champX`, so a normal season and an extreme one can both be in progress. It is saved after
+  every race, at the chequered flag; a race you leave part-way starts again from the grid. `load()`, `clear()` and
+  `check()` take the kind (`'normal'` if left out, or `'extreme'`); `save(s)` puts a season back under its own key.
+  **A normal season's record and its key are exactly as they were**: an old `ffv_champ` loads, scores and saves byte
+  for byte as before (checked against the Stage 7 code with ten sample saves, old five-race and damaged ones included).
+- **The Championship button now opens a first screen with both** (`renderChampPick`): each card says where its season
+  has got to, with a big **Carry on** (or Start, or See the final table). **Start again** asks "Start again? Your
+  season so far will be wiped", with "No, keep my season" as the big button; and even after "Yes" the old season is
+  only wiped when the new one is actually started on the set-up screen. The same question replaces the old "tap
+  again" on the season's own screen (two quick taps in the same place could wipe a season by accident). The Back
+  button on a season's screens goes to the first screen ("‹ Championships"), and from there to the menu.
+- It looks different so nobody mixes the two up: a purple-to-pink 🔥 EXTREME badge on its screens, on the racing
+  screen (under the lap count) and on the results; its own gold trophy in the cabinet, **Extreme champion**
+  (`extreme_champion`; winning it also gives **Champion** if you have not got it); your best finish at each level
+  (`ffv_champXBest`, shown on the first screen beside the normal one's); and a records line for every circuit, "Best
+  race: 10 laps" (`race10` in `records.js`).
+- A ten-lap race takes 15 to 20 minutes (the test driver's ten laps of Monza: 16 minutes 52 seconds). The rivals each stop once, somewhere between laps 2 and 9. The replay
+  of a ten-lap race is twice as long as a five-lap one and holds about twice as much.
+
 ## Qualifying (optional)
 
 - "Qualifying: On / Off" is on the quick race set-up (`ffv_quali`) and on the new-season screen (kept in the season as
@@ -231,9 +263,39 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
   close ahead. Every boosting car trails the same glowing streak (one shape and one picture, shared), a replay shows
   the streaks again, and the whoosh is made in code.
 
+## Jeopardy when you lead (`driveRival` in `race.js`)
+
+- **Medium and Hard only; Easy is untouched.** While you are leading, the driver in second place (only that one car)
+  tries a little harder the further ahead you get: nothing while your lead is under 1.5 seconds (`CHASE_FROM`), rising
+  smoothly to all of it at 4 seconds (`CHASE_FULL`). All of it is +3% top speed on Medium and +5% on Hard (`CHASE`),
+  and a stronger push out of the corners (`CHASE_PUSH`: up to +15% on Medium, +25% on Hard; its own boost is +35%).
+- **Top speed and push only, never grip.** Its corner speeds and its braking are worked out from the same grip as
+  before, so it corners, brakes and crashes exactly as it always did. Weather and boosts do not change grip, and
+  neither does this.
+- It eases in and out over a second or two (`CHASE_EASE`), so there is no surge and nothing jumps. If the chasing car
+  fires one of its own boosts, the bigger of the two counts: they do not add up, so its top speed never goes past the
+  cap. It stops the moment you are no longer leading, or either of you has finished.
+- Who is second is looked at ten times a second, with the position tower (`orderTick`). Testing:
+  `window.__noJeopardy = true` switches it off, `__autoPace` (say 1.05) makes the test driver quicker or slower through
+  the corners, and `__race.towerForTest()` gives your lead in seconds and how hard each rival is chasing (0 to 1).
+
+## The position tower (`buildTower`, `orderTick` in `race.js`)
+
+- The three cards that show the car ahead, you and the car behind (when you lead: the top three) sit **directly under
+  the little map**: bottom right on a tablet or a laptop, above the boost button; top left on a phone on its side,
+  above the steering buttons. On an upright phone there is no room under the map, so they keep to the left edge. The
+  map moves up by exactly the height of the cards (`--tw-n`, `--tw-rh` and `--tw-at` in `style.css`).
+- **Each driver has one card, made once for the race and never rebuilt.** A card is moved with a transform and faded
+  with opacity, so two drivers swapping places slide past each other in 0.3 seconds; one coming into the three slides
+  in from the edge, one leaving slides out. With "reduce motion" switched on they change at once.
+- **No flicker when two cars are side by side:** the order is looked at ten times a second, and a change of place only
+  counts once it has held for a quarter of a second (`TOWER_HOLD`). Your big "P2" follows the same steadied order.
+- It is hidden with the rest of the dials during the grid flyover, a replay and the podium, and stays up for the
+  winner's trackside shot, exactly as before.
+
 ## Pit stops (`pitstop.js`, `race.js`)
 
-- Only in 5-lap races (a quick race or a championship set to 5 laps), from lap 2 to the lap before the last (nobody
+- Only in races of 5 laps or more (a quick race or a championship set to 5 laps, or the Extreme championship's 10), from lap 2 to the lap before the last (nobody
   pits on the last lap), and never forced.
 - The circuits have no pit lane you can drive down (the pit lanes in the scenery are pictures beyond the wall). So the
   **PIT box is painted on the road itself**, at the edge on the pit wall's side, 56 m past the start line: clear of the
@@ -298,8 +360,8 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 
 ## Records (`records.js`)
 
-- For every circuit: best lap, best race time over 3 laps and over 5 laps (kept apart), and best qualifying lap, each
-  with its date. Kept under `ffv_records`. Shown on the Records screen, on each circuit's card, on the set-up screen,
+- For every circuit: best lap, best race time over 3 laps, over 5 laps and over the Extreme championship's 10 laps
+  (kept apart), and best qualifying lap, each with its date. Kept under `ffv_records`. Shown on the Records screen, on each circuit's card, on the set-up screen,
   and as "New record!" on the results.
 - **The best lap is the lap your ghost drives.** Only a proper flying lap counts for it: from the line to the line (a
   race's first lap starts from the grid, so it does not), with no boost and no pit stop in it. That keeps the time
@@ -316,6 +378,7 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
 | Key | What it holds |
 | --- | --- |
 | `ffv_champ`, `ffv_champSetup`, `ffv_champBest` | The season, the choices for a new one, your best finish at each level |
+| `ffv_champX`, `ffv_champXBest` | The Extreme championship's season, and your best finish in it at each level (new in Stage 8) |
 | `ffv_records` | The records board (new in Stage 6) |
 | `ffv_trophies` | The trophies you have won (new in Stage 6) |
 | `ffv_raceBest_<circuit>`, `ffv_ghost_<circuit>` | Your best lap there, and its ghost |
