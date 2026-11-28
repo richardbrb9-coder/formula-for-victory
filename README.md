@@ -20,7 +20,11 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Stage 9 (this version):** four more circuits, which join every new Extreme championship: Singapore (a night race
+**Stage 10 (this version):** pit stops made easy to see and easy to do. The pit box is four times as long, a yellow
+lane of arrows leads up to it with boards counting down the metres, and the pit crew slow the car and steer it in as
+soon as you let go of GO. The PIT message moved from the middle of the screen to a small banner under the buttons
+along the top, so it never covers the road or your car.
+**Stage 9:** four more circuits, which join every new Extreme championship: Singapore (a night race
 through the city, beside the bay), Spa (the longest lap, up and down the pine-covered hills), São Paulo (a hilly bowl
 on the edge of a giant city, with lakes in the middle) and Australia (park roads round a big lake); and a far more
 detailed view from the driver's seat: a proper racing steering wheel, gloves and sleeves.
@@ -53,7 +57,7 @@ championship is still six races; the Extreme championship has all ten.
 | `cardart.js` | Draws each card's car and helmet from the 3D models into two small pictures (only loaded when the cards are opened) |
 | `records.js` | The records board: your best lap, race and qualifying lap on every circuit, and the Records screen |
 | `trophies.js` | The trophy cabinet: the list of trophies, giving one, the "Trophy won!" message, and the Trophies screen |
-| `pitstop.js` | The pit stop: the PIT box painted on the road, the rivals' bays, the PIT sign, and the wheel-changing game's panel |
+| `pitstop.js` | The pit stop: the long PIT box painted on the road, the yellow lane leading up to it, the countdown boards, the PIT sign and the STOP board, the rivals' bays, and the wheel-changing game's panel |
 | `flag.js` | The chequered flag: the marshal on a stand by the finish line, the waving cloth, and the little flags beside "You win!" |
 | `season.js` | The championship's rules, for the normal season and the Extreme one: the races, the points, the tables, saving and mending a season |
 | `championship.js` | The championship's screens: the first screen with both championships, a new season, the season so far, after each race, the champion |
@@ -192,7 +196,9 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 - With qualifying on, the grid comes from qualifying instead (see below) and `grid()` is not used.
 - Testing: `window.__autopilot = true` (or `__kidbot`), `__noGridCam = true` and `__timeScale = 4` play a race quickly.
   `__autopilot = 'steer'` only steers and holds GO down, like a child relying on the driving help. `__pitBot = true`
-  makes the test driver come in for one pit stop; `__pits = true` opens the pits in a shorter race.
+  makes the test driver come in for one pit stop (`__pitHow` says how: `'lift'`, the usual, lets go of GO as the crew's
+  help begins; `'late'` keeps GO down until 25 m before the box, then brakes; `'skip'` never lifts);
+  `__pits = true` opens the pits in a shorter race.
   Keep `__timeScale` at 4 or less: higher than that the cars' springs go wrong and the bodies vanish from the podium.
 
 ## The Extreme championship (`season.js`, `championship.js`)
@@ -313,22 +319,49 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 - Only in races of 5 laps or more (a quick race or a championship set to 5 laps, or the Extreme championship's 10), from lap 2 to the lap before the last (nobody
   pits on the last lap), and never forced.
 - The circuits have no pit lane you can drive down (the pit lanes in the scenery are pictures beyond the wall). So the
-  **PIT box is painted on the road itself**, at the edge on the pit wall's side, 56 m past the start line: clear of the
-  grid (behind the line), the gantry (on the line) and the podium (12 m past it). Three plain bays for the rivals follow
-  it, and a PIT sign stands on a post behind the barrier. All of it is three small things to draw.
+  **PIT box is painted on the road itself**, at the edge on the pit wall's side, from 10.5 m to 62.5 m past the start
+  line: clear of the grid (behind the line) and the gantry (on the line). It is **52 m long and 4 m wide** (`BOX_LEN`,
+  `BOX_W`; it was 13 m by 3.5 m until Stage 10, which a child could not stop in): bright yellow edges, PIT written
+  twice, arrows all along it and a white line across the far end. Three plain bays for the rivals follow it, exactly
+  where they always were.
+- **Finding it from a long way back:** a yellow lane of arrows runs along the same edge of the road for up to 260 m
+  before the box (`LANE`: shorter, but never under 120 m, where a real corner comes sooner; it crosses the start line
+  and passes beside the grid); boards on posts behind the barrier count
+  down 100, 50 and 25 m (`BOARDS`); a big PIT sign with an arrow hangs right over the start of the box; and a round
+  STOP board stands at its far end. The sign and the STOP board wear your team's colour. Four small things to draw:
+  the box, the lane, the white lines with the posts, and every board on one picture.
 - **A new circuit** only needs `pit: { side, at }` in its data file (`side`: 1 the driver's left, -1 the right; `at`:
-  metres past the start line). Left out, the box goes on the right, 56 m past the line.
-- A "PIT" hint comes up as you approach. Roll into the box at under about 47 mph (`PIT_SPEED`) and the crew catch the
-  car. Each of the four wheels takes two taps (old one off, new one on), or keys 1 to 4. The clock runs from the moment
+  metres past the start line to the middle of the box). Left out, the box goes on the right, its middle 36.5 m past
+  the line.
+- **The crew help you in** (`pitGuide` in `race.js`). Anywhere in the painted lane or the box, with GO let
+  go, the crew have the car: they slow it (up to 1.4 times as hard as the brake pedal, `PIT_HARD`, like a pit limiter),
+  nudge the steering towards the middle of the lane, and stop it in the box. Until it is time to slow, they keep
+  the car coming at racing speed, so letting go early costs no time. Braking yourself is fine too, and if
+  you stop short they bring the car on to the box when you let go of the brake. **The rule is simple: let go of GO in the
+  lane and you stop in the box; hold GO down and you drive straight through**, so skipping a stop is always your own
+  choice. Press GO again before the box and you are racing again. (Only at a crawl, under about 18 mph in the box,
+  `PIT_CATCH`, is a car caught with GO held.) The help changes speed and steering only, never the grip. From full
+  speed, letting go 60 m before the box still stops inside it; later than that the car runs through, and the banner
+  says "Missed it! Pit again next lap".
+- **The PIT banner** (`pitHint` in `race.js`, `.race-pit-hint` in `style.css`) is a small strip just under the buttons
+  along the top of the screen, never in the middle where you are looking at the road. It comes up 430 m before the
+  box while a stop would do you some good, and says what to do at each moment: "Yellow lane on the right", "Steer
+  right into the lane", "Let go of GO!", "Nice! We'll stop you" with the metres to the box and a bar that fills,
+  then a green "Hold still…" in the box. On an upright phone it sits under the place, the times and the tower of
+  names. A corner's name, which has the same place, stands aside while it is up.
+- Each of the four wheels takes two taps (old one off, new one on), or keys 1 to 4. The clock runs from the moment
   you stop to the last wheel; the race clock never stops, so the rivals keep racing. Half a second after the last wheel
   the car is let go, and the stop time stays up as you drive off (`PIT_SHOW`).
 - The reward: all three boosts back, and a car that looks like new (crash damage only ever changed its looks).
 - Each rival stops once, on its second, third or fourth lap (shared out so they do not all come in together), for
   2.6 to 4.4 seconds, in the furthest free bay. If every bay is taken it tries again next lap; nobody pits on the last
-  lap. Cars still racing go round a car standing in the pits, and on an open circuit a car close behind one slowing
-  into the pits (or pulling out) waits until it can get round, instead of driving through it.
+  lap. Cars still racing go round a car standing in the pits (or your car, while your crew are slowing it into its
+  box), and on an open circuit a car close behind one slowing into the pits (or pulling out) waits until it can get
+  round, instead of driving through it.
 - Balance: a rival's stop costs it about 10 seconds; a child's stop, with the wheels changed in about four seconds,
-  costs about the same, so pitting keeps your place among the rivals and gives you three boosts. Driving on without
+  costs about the same, so pitting keeps your place among the rivals and gives you three boosts. (Measured with the
+  long box and the crew's help, against the short box before Stage 10: Monza 10.0 s, was 10.5; Monaco 8.3, was 8.3;
+  Spa 8.7, was 8.7; Singapore 8.6, was 8.8.) Driving on without
   stopping is allowed and gains those 10 seconds: a choice, never a punishment.
 - A stop is part of the race like any other moment: positions, lap counting, the little map, the replay (the car is
   cleaned at the same moment in the replay) and the working-out of the finishing order all carry on as usual.
@@ -339,7 +372,8 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
   behind the barrier, holding a big chequered flag on a pole. Everything is made in code: no pictures are loaded.
 - **Where it stands** is worked out from the start line (`flagLayout`): 6 m before the line, on the pit wall's side,
   0.95 m behind that side's barrier. That is clear of the gantry (on the line), the grid (on the road), the pit box
-  (56 m past the line) and the podium (12 m past it, in the middle of the road). If that side has a tall catch fence
+  (from 10.5 m past the line; its nearest countdown board is 14.5 m before the line, held high over the barrier) and
+  the podium (12 m past it, in the middle of the road). If that side has a tall catch fence
   there and the other side has none, it stands on the other side.
 - **A new circuit** needs nothing: it follows `pit: { side }`. To move it, add `marshal: { side, at }` to the circuit's
   data file (`side`: 1 the driver's left, -1 the right; `at`: metres past the start line, a minus number is before
