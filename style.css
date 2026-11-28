@@ -810,16 +810,27 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
 @media (max-width: 640px) { .boost-btn { width: 68px; height: 68px; left: 3px; bottom: calc(88px + 10px); font-size: 1.15rem; } .boost-btn b { font-size: 1rem; } .boost-btn small { font-size: .5rem; }
     .boost-on .hud-speed, .boost-on .race-slip { left: 38%; } }   /* (an upright phone: the speed moves a little left, out from under the button) */
 @media (max-height: 500px) { .boost-btn { width: 66px; height: 66px; left: 3px; bottom: calc(84px + 8px); font-size: 1.1rem; } .boost-btn b { font-size: 1rem; } .boost-btn small { font-size: .48rem; } }
-/* "PIT": the hint as you come up to the box */
-.race-pit-hint { position: absolute; left: 50%; top: 31%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 18px 9px; pointer-events: none; text-align: center;
-    background: rgba(17,19,23,.78); border: 3px solid #FFC400; border-radius: 12px; font-family: var(--display); color: #fff; max-width: calc(100% - 24px); }
+/* The PIT banner: a small strip just under the buttons along the top, never in the middle of the screen where you are
+   looking at the road and your car. One row (PIT and its arrow, what to do, metres to the box), with a thin bar under
+   it that fills as the box comes nearer. --ph-top is where it sits on each kind of screen (see the end of this block). */
+.race-canvas-wrap { --ph-top: 64px; --ph-max: 440px; }
+.race-pit-hint { position: absolute; left: 50%; top: var(--ph-top); transform: translateX(-50%); box-sizing: border-box; display: grid; grid-template-columns: auto auto auto; justify-content: center; align-items: center; column-gap: 10px; row-gap: 3px;
+    padding: 5px 14px 6px; pointer-events: none; white-space: nowrap; width: max-content; max-width: min(var(--ph-max), calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); overflow: hidden; background: rgba(17,19,23,.84); border: 2px solid #FFC400; border-radius: 10px; font-family: var(--display); color: #fff; }
 .race-pit-hint[hidden] { display: none; }
-.race-pit-hint b { font-weight: 900; font-size: clamp(1.4rem, 4vw, 2.2rem); color: #FFC400; letter-spacing: .06em; line-height: 1.1; }
-.race-pit-hint span { font-family: var(--body); font-weight: 700; font-size: .95rem; }
-.race-pit-hint.slow { border-color: var(--red-2); animation: pit-hint .5s ease-in-out infinite alternate; } .race-pit-hint.slow b { color: #fff; }
-@keyframes pit-hint { to { background: rgba(225,6,0,.8); } }
+.race-pit-hint b { font-weight: 900; font-size: 1.3rem; color: #FFC400; letter-spacing: .05em; line-height: 1.15; }
+.race-pit-hint span { font-family: var(--body); font-weight: 800; font-size: 1.02rem; line-height: 1.15; }
+.race-pit-hint small { font-weight: 700; font-size: .9rem; color: #FFC400; font-variant-numeric: tabular-nums; min-width: 5.6em; text-align: right; }
+.race-pit-hint i { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: rgba(255,255,255,.24); overflow: hidden; }
+.race-pit-hint u { display: block; height: 100%; border-radius: 3px; background: #FFC400; transform-origin: 0 50%; transform: scaleX(var(--f, 0)); }
+.race-pit-hint.lift, .race-pit-hint.stop, .race-pit-hint.fast { border-color: var(--red-2); animation: pit-hint .5s ease-in-out infinite alternate; } .race-pit-hint.lift b, .race-pit-hint.stop b, .race-pit-hint.fast b { color: #fff; }
+.race-pit-hint.guide u { background: var(--lime); } .race-pit-hint.hold b { color: var(--lime); }
+.race-pit-hint.hold { border-color: var(--lime); background: rgba(20,60,24,.9); }
+.race-pit-hint.miss, .race-pit-hint.gone { border-color: rgba(255,255,255,.5); }
+@keyframes pit-hint { to { background: rgba(225,6,0,.84); } }
 .podium-on .race-pit-hint, .replaying .race-pit-hint, .pitting .race-pit-hint { display: none; }
-@media (max-height: 500px) { .race-pit-hint { top: 43%; padding: 3px 12px 4px; border-width: 2px; } .race-pit-hint b { font-size: 1.25rem; } .race-pit-hint span { font-size: .78rem; } }   /* (a phone on its side: under the little tower of names) */
+.pit-hinting .race-corner { display: none; }   /* (the corner's name has the same place: it stands aside) */
+@media (max-height: 500px) { .race-canvas-wrap { --ph-top: 60px; --ph-max: 360px; } .race-pit-hint { padding: 3px 10px 4px; column-gap: 8px; } .race-pit-hint b { font-size: 1.1rem; } .race-pit-hint span { font-size: .9rem; } .race-pit-hint small { font-size: .78rem; } .race-pit-hint i { height: 4px; } }   /* (a phone on its side) */
+@media (max-width: 640px) and (min-height: 501px) { .race-canvas-wrap { --ph-top: 236px; --ph-max: 360px; } .race-pit-hint { column-gap: 8px; padding: 5px 10px 6px; } .race-pit-hint b { font-size: 1.1rem; } .race-pit-hint span { font-size: .92rem; } .race-pit-hint small { font-size: .82rem; grid-column: 1 / -1; text-align: center; min-width: 0; } .race-pit-hint { grid-template-columns: auto auto; } }   /* (an upright phone: under the place, the times and the little tower of names; the metres go on a line of their own) */
 /* the pit stop: your car from above, with a big round button at each wheel */
 .pit-panel { position: absolute; inset: 0; display: grid; place-items: center; padding: 10px; background: rgba(5,6,8,.34); touch-action: none; pointer-events: none; }
 .pit-box { pointer-events: auto; }   /* (only the panel itself takes taps: the Pause button and the rest of the top bar still work during a stop) */
@@ -896,7 +907,7 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
 /* (the records links sit in a line of text, but a finger still gets 44 px to hit: the extra is padding, taken back by the margin) */
 .setup-facts .link-btn.inline, .screen-head .link-btn.inline { min-height: 0; padding: 11px 6px; margin: -11px -6px; }
 @media (max-width: 640px) { .trophy-grid { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 8px; } .trophy-card .trophy-art { width: 72px; height: 72px; } .rec-grid { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .boost-btn.firing, .pit-wheel i, .race-pit-hint.slow { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .boost-btn.firing, .pit-wheel i, .race-pit-hint.lift, .race-pit-hint.stop, .race-pit-hint.fast { animation: none; } }
 
 /* ---- the chequered flag beside "You win!" (see winFlag in flag.js): thin strips of one chequered picture, each bobbing
    a moment after the one before, so a wave runs along the cloth. Only 'transform' moves, which costs next to nothing. ---- */
