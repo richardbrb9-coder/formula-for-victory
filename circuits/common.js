@@ -4,6 +4,16 @@ import * as THREE from '../lib/three.module.min.js';
 import * as SC from '../scenery.js';
 
 export const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// The height of a ground mesh made as a grid (nx by nz cells of 'cell' metres from x0, z0; 'pos' its corners, x y z,
+// row by row; each cell cut into two triangles from its corner at +x to its corner at +z), exactly where it is drawn.
+// On a hillside the land's own sum gives a height between the grid's corners that the flat triangles do not follow
+// (a metre or more where a road below cuts into the slope), so a tree stood on that sum can hang in the air or sink:
+// trees are stood on this instead.
+export function gridHeight(pos, x0, z0, nx, nz, cell, x, z) {
+    const fi = Math.max(0, Math.min(nx - 1e-6, (x - x0) / cell)), fj = Math.max(0, Math.min(nz - 1e-6, (z - z0) / cell)), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
+    const Y = (a, b) => pos[((j + b) * (nx + 1) + i + a) * 3 + 1];
+    return u + v <= 1 ? Y(0, 0) + u * (Y(1, 0) - Y(0, 0)) + v * (Y(0, 1) - Y(0, 0)) : Y(1, 1) + (1 - u) * (Y(0, 1) - Y(1, 1)) + (1 - v) * (Y(1, 0) - Y(1, 1));
+}
 export const wrapAngle = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 export const wrapD = (d, L) => { d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; };
 export const inZone = (d, a, b) => a <= b ? d >= a && d <= b : d >= a || d <= b;

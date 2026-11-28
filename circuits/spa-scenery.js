@@ -8,7 +8,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import * as SC from '../scenery.js';
 import { Geo, sweep } from '../track.js';
-import { Quads, smooth, wrapD, inZone, buildStands, onStand, boards, ribbon, podiumStand, shareMaterials } from './common.js';
+import { Quads, smooth, gridHeight, wrapD, inZone, buildStands, onStand, boards, ribbon, podiumStand, shareMaterials } from './common.js';
 
 // grandstands: [metres round the lap, side (1 left, -1 right), length, rows, gap behind the wall]. Only where the road
 // is close to level: a grandstand is built level, and on a steep hill one end would hang in the air.
@@ -71,10 +71,12 @@ export function spaScenery(ctx) {
     // where a spot is beside the track: which part of the lap, which side, and how far beyond the wall
     const beside = (x, z) => { const nr = T.near(x, z); if (nr.i < 0) return null; const s = samples[nr.i], lat = (x - s.p.x) * s.n.x + (z - s.p.z) * s.n.z; return { s, lat, side: lat > 0 ? 1 : -1, clear: Math.abs(lat) - (lat > 0 ? s.wl : s.wr), dist: nr.dist }; };
 
+    let gridPos = null;   // (the land mesh's corners: see ground)
+    const ground = (x, z) => gridHeight(gridPos, x0, z0, nx, nz, CELL, x, z);   // (the height of the land where it is drawn)
     // --- the land itself: one mesh, grass coloured, dark under the pines (which is nearly everywhere) ---
     const woods = (x, z) => smooth(0.2, 0.42, 0.5 + 0.5 * Math.sin(x * 0.009 + 0.7) * Math.sin(z * 0.011 + 2.1) + 0.25 * Math.sin((x + z) * 0.019));   // (0 a clearing, 1 thick forest)
     {
-        const pos = new Float32Array((nx + 1) * (nz + 1) * 3), col = new Float32Array((nx + 1) * (nz + 1) * 3), uv = new Float32Array((nx + 1) * (nz + 1) * 2), idx = new Uint32Array(nx * nz * 6), info = {};
+        const pos = gridPos = new Float32Array((nx + 1) * (nz + 1) * 3), col = new Float32Array((nx + 1) * (nz + 1) * 3), uv = new Float32Array((nx + 1) * (nz + 1) * 2), idx = new Uint32Array(nx * nz * 6), info = {};
         const c = new THREE.Color(), grass = new THREE.Color(0.8, 0.94, 0.7), wood = new THREE.Color(0.3, 0.44, 0.3);
         let n = 0;
         for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
@@ -175,7 +177,7 @@ export function spaScenery(ctx) {
         for (let d = 0; d < L && trees.length < want * 0.55; d += 5.2 * 0.75 / dens) for (const side of [1, -1]) for (let k = 0; k < 2; k++) {
             const s = at(d), p = T.pathAt(d + R(-3, 3), side * (wallOf(s, side) + (k ? R(24, 52) : R(10, 24))), 0), w = woods(p.x, p.z);
             if (w < 0.3 || !free(p.x, p.z, 9)) continue;
-            trees.push({ x: p.x, z: p.z, y: land(p.x, p.z) - 0.1, size: R(1.1, 2.0), shadow: k === 0, shade: 0.86 });
+            trees.push({ x: p.x, z: p.z, y: ground(p.x, p.z) - 0.1, size: R(1.1, 2.0), shadow: k === 0, shade: 0.86 });
         }
         // then the woods behind them, thinning out away from the road (the far hills are painted darker instead)
         for (let tries = 0; trees.length < want && tries < want * 40; tries++) {
@@ -183,10 +185,10 @@ export function spaScenery(ctx) {
             if (w < 0.5 && Math.random() > 0.03) continue;                        // (forest with a few clearings, and the odd tree standing alone)
             const b = beside(x, z);
             if (b && (b.dist < 40 || Math.random() > smooth(300, 120, b.dist)) || !free(x, z, 9)) continue;
-            trees.push({ x, z, y: land(x, z) - 0.1, size: R(1.2, 2.2), shadow: false, shade: 0.8 + 0.2 * (1 - w) });
+            trees.push({ x, z, y: ground(x, z) - 0.1, size: R(1.2, 2.2), shadow: false, shade: 0.8 + 0.2 * (1 - w) });
         }
         // a row of low bushes here and there behind the barriers
-        for (let d = 0; d < L; d += 7) { const s = at(d); if (Math.random() > 0.16 * dens) continue; for (const side of [1, -1]) { const p = T.pathAt(d, side * (wallOf(s, side) + R(8, 13)), 0); if (free(p.x, p.z, 7)) bushes.push({ x: p.x, z: p.z, y: land(p.x, p.z) - 0.05, size: R(0.8, 1.2), shadow: false }); } }
+        for (let d = 0; d < L; d += 7) { const s = at(d); if (Math.random() > 0.16 * dens) continue; for (const side of [1, -1]) { const p = T.pathAt(d, side * (wallOf(s, side) + R(8, 13)), 0); if (free(p.x, p.z, 7)) bushes.push({ x: p.x, z: p.z, y: ground(p.x, p.z) - 0.05, size: R(0.8, 1.2), shadow: false }); } }
         SC.plantTrees(ctx, trees, [['pine', 0.8], ['round', 0.1], ['slim', 0.1]]);
         const before = group.children.length;
         SC.plantTrees(ctx, bushes, SC.TREE_MIX.hedge, false);

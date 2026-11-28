@@ -8,7 +8,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import * as SC from '../scenery.js';
 import { Geo, sweep } from '../track.js';
-import { Quads, smooth, wrapD, inZone, buildStands, onStand, boards, ribbon, podiumStand, shareMaterials } from './common.js';
+import { Quads, smooth, gridHeight, wrapD, inZone, buildStands, onStand, boards, ribbon, podiumStand, shareMaterials } from './common.js';
 
 // grandstands: [metres round the lap, side (1 left, -1 right), length, rows, gap behind the wall]. Only where the road
 // is close to level: a grandstand is built level, and on a steep hill one end would hang in the air.
@@ -95,10 +95,12 @@ export function saopauloScenery(ctx) {
     // where a spot is beside the track: which part of the lap, which side, and how far beyond the wall
     const beside = (x, z) => { const nr = T.near(x, z); if (nr.i < 0) return null; const s = samples[nr.i], lat = (x - s.p.x) * s.n.x + (z - s.p.z) * s.n.z; return { s, lat, side: lat > 0 ? 1 : -1, clear: Math.abs(lat) - (lat > 0 ? s.wl : s.wr), dist: nr.dist }; };
 
+    let gridPos = null;   // (the land mesh's corners: see ground)
+    const ground = (x, z) => gridHeight(gridPos, x0, z0, nx, nz, CELL, x, z);   // (the height of the land where it is drawn)
     // --- the land itself: one mesh, grass coloured, darker under the trees, bare earth among the houses ---
     const woods = (x, z) => smooth(0.3, 0.6, 0.5 + 0.5 * Math.sin(x * 0.011 + 0.7) * Math.sin(z * 0.013 + 2.1) + 0.25 * Math.sin((x + z) * 0.021));   // (0 open grass, 1 thick trees)
     {
-        const pos = new Float32Array((nx + 1) * (nz + 1) * 3), col = new Float32Array((nx + 1) * (nz + 1) * 3), uv = new Float32Array((nx + 1) * (nz + 1) * 2), idx = new Uint32Array(nx * nz * 6), info = {};
+        const pos = gridPos = new Float32Array((nx + 1) * (nz + 1) * 3), col = new Float32Array((nx + 1) * (nz + 1) * 3), uv = new Float32Array((nx + 1) * (nz + 1) * 2), idx = new Uint32Array(nx * nz * 6), info = {};
         const c = new THREE.Color(), grass = new THREE.Color(0.82, 0.96, 0.66), wood = new THREE.Color(0.42, 0.6, 0.36), earth = new THREE.Color(0.92, 0.74, 0.58), street = new THREE.Color(0.74, 0.76, 0.72), bank = new THREE.Color(0.6, 0.66, 0.42), edge = new THREE.Color(0.78, 0.8, 0.7);
         let n = 0;
         for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
@@ -260,7 +262,7 @@ export function saopauloScenery(ctx) {
         for (let d = 0; d < L && trees.length < want * 0.5; d += 5 * 0.75 / dens) for (const side of [1, -1]) for (let k = 0; k < 2; k++) {
             const s = at(d), p = T.pathAt(d + R(-3, 3), side * (wallOf(s, side) + (k ? R(24, 50) : R(10, 24))), 0), w = woods(p.x, p.z);
             if (w < 0.25 && Math.random() < 0.45 || favela(p.x, p.z) > 0 && Math.random() < 0.75 || !free(p.x, p.z, 9)) continue;
-            trees.push({ x: p.x, z: p.z, y: land(p.x, p.z) - 0.1, size: R(0.9, 1.5), shadow: k === 0, shade: 0.94 });
+            trees.push({ x: p.x, z: p.z, y: ground(p.x, p.z) - 0.1, size: R(0.9, 1.5), shadow: k === 0, shade: 0.94 });
         }
         // then clumps over the infield and the hills, thinning out among the buildings
         for (let tries = 0; trees.length < want && tries < want * 40; tries++) {
@@ -269,14 +271,14 @@ export function saopauloScenery(ctx) {
             if (out > 40 && Math.random() > (favela(x, z) > 0.02 ? 0.06 : 0.4)) continue;
             const b = beside(x, z);
             if (b && b.dist < 34 || !free(x, z, 9)) continue;
-            trees.push({ x, z, y: land(x, z) - 0.1, size: R(1.0, 1.7), shadow: false, shade: 0.86 + 0.14 * (1 - w) });
+            trees.push({ x, z, y: ground(x, z) - 0.1, size: R(1.0, 1.7), shadow: false, shade: 0.86 + 0.14 * (1 - w) });
         }
         // palms: in a row behind the pits, round the lakes, and here and there beside the road
-        for (let d = L - 190; d < L + 60; d += 15) { const p = spot(d, 1, PITS.deep + 12 + R(-1, 1)); if (free(p.x, p.z, 8)) palms.push({ x: p.x, z: p.z, y: land(p.x, p.z) - 0.1, size: R(0.95, 1.2) }); }   // (not where that row would cross the infield road at Ferradura)
-        for (const k of LAKES) for (let a = 0; a < 6.28; a += R(0.3, 0.6)) { const x = k[0] + Math.cos(a) * (k[2] * 1.4 + R(2, 10)), z = k[1] + Math.sin(a) * (k[3] * 1.4 + R(2, 10)); if (Math.random() < 0.5 && free(x, z, 8.5)) palms.push({ x, z, y: land(x, z) - 0.1, size: R(0.85, 1.25) }); }
-        for (let d = 0; d < L; d += 31) { if (Math.random() > 0.45) continue; const side = Math.random() < 0.5 ? 1 : -1, s = at(d), p = T.pathAt(d, side * (wallOf(s, side) + R(9, 16)), 0); if (free(p.x, p.z, 8)) palms.push({ x: p.x, z: p.z, y: land(p.x, p.z) - 0.1, size: R(0.85, 1.2) }); }
+        for (let d = L - 190; d < L + 60; d += 15) { const p = spot(d, 1, PITS.deep + 12 + R(-1, 1)); if (free(p.x, p.z, 8)) palms.push({ x: p.x, z: p.z, y: ground(p.x, p.z) - 0.1, size: R(0.95, 1.2) }); }   // (not where that row would cross the infield road at Ferradura)
+        for (const k of LAKES) for (let a = 0; a < 6.28; a += R(0.3, 0.6)) { const x = k[0] + Math.cos(a) * (k[2] * 1.4 + R(2, 10)), z = k[1] + Math.sin(a) * (k[3] * 1.4 + R(2, 10)); if (Math.random() < 0.5 && free(x, z, 8.5)) palms.push({ x, z, y: ground(x, z) - 0.1, size: R(0.85, 1.25) }); }
+        for (let d = 0; d < L; d += 31) { if (Math.random() > 0.45) continue; const side = Math.random() < 0.5 ? 1 : -1, s = at(d), p = T.pathAt(d, side * (wallOf(s, side) + R(9, 16)), 0); if (free(p.x, p.z, 8)) palms.push({ x: p.x, z: p.z, y: ground(p.x, p.z) - 0.1, size: R(0.85, 1.2) }); }
         // a row of low bushes here and there behind the barriers
-        for (let d = 0; d < L; d += 7) { const s = at(d); if (Math.random() > 0.2 * dens) continue; for (const side of [1, -1]) { const p = T.pathAt(d, side * (wallOf(s, side) + R(8, 13)), 0); if (free(p.x, p.z, 7)) bushes.push({ x: p.x, z: p.z, y: land(p.x, p.z) - 0.05, size: R(0.8, 1.2), shadow: false }); } }
+        for (let d = 0; d < L; d += 7) { const s = at(d); if (Math.random() > 0.2 * dens) continue; for (const side of [1, -1]) { const p = T.pathAt(d, side * (wallOf(s, side) + R(8, 13)), 0); if (free(p.x, p.z, 7)) bushes.push({ x: p.x, z: p.z, y: ground(p.x, p.z) - 0.05, size: R(0.8, 1.2), shadow: false }); } }
         SC.plantTrees(ctx, trees, [['round', 0.54], ['slim', 0.34], ['bush_a', 0.12]]);
         SC.plantTrees(ctx, palms, [['palm', 1]]);
         const before = group.children.length;
