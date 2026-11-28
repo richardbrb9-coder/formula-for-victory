@@ -26,6 +26,7 @@
     const REST = [
         { id: 'grand_tour', name: 'World tour', how: 'Win a race on every circuit.', shape: 'cup', metal: 'gold', sign: '🌍' },
         { id: 'champion', name: 'Champion', how: 'Win the championship.', shape: 'cup', metal: 'gold', sign: '👑' },
+        { id: 'extreme_champion', name: 'Extreme champion', how: 'Win the Extreme championship: 10 laps on every circuit.', shape: 'cup', metal: 'gold', sign: '🔥' },
         { id: 'pole', name: 'Pole position', how: 'Set the quickest lap in qualifying.', shape: 'medal', metal: 'silver', sign: '⏱' },
         { id: 'pit_fast', name: 'Lightning crew', how: 'Do a pit stop in under 3 seconds.', shape: 'star', metal: 'gold', sign: '🔧' },
         { id: 'clean', name: 'Clean racer', how: 'Finish a race without a crash.', shape: 'star', metal: 'silver', sign: '✨' },

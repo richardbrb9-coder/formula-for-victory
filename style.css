@@ -894,3 +894,32 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
     animation: wf-wave .62s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -.11s); }
 @keyframes wf-wave { from { transform: translateY(calc(var(--i) * -.012em - .02em)); } to { transform: translateY(calc(var(--i) * .012em + .02em)); } }
 @media (prefers-reduced-motion: reduce) { .win-flag .wf-s { animation: none; } }
+
+/* ---------- Stage 8: the two championships, and the Extreme one's badge and colour ---------- */
+:root { --xt: #B455FF; --xt-2: #FF2A6D; }
+.x-badge { display: inline-block; vertical-align: middle; font-family: var(--display); font-weight: 900; font-size: .72rem; letter-spacing: .14em; line-height: 1.5; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); background: linear-gradient(90deg, #7B2CFF, var(--xt-2)); padding: 3px 12px 2px; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); white-space: nowrap; }
+.champ-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.pick-card { display: flex; flex-direction: column; border-top: 4px solid var(--red); }
+.pick-card h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 0; }
+.pick-card .pick-what { margin: 4px 0 10px; color: #d5dae2; line-height: 1.45; }
+.pick-status { margin: 0; padding: 10px 12px; background: rgba(35,40,49,.6); border: 1px solid var(--line); border-left: 4px solid var(--line-2); line-height: 1.45; }
+.pick-status small { display: block; color: var(--muted); margin-top: 3px; }
+.pick-card .rr-actions { margin-top: 14px; } .pick-card .rr-actions .big-btn { font-size: 1.05rem; padding: 15px 28px; }
+.pick-card .pick-best { margin: 12px 0 0; padding-top: 0; }
+.pick-card.extreme { border-top-color: var(--xt); background-image: linear-gradient(160deg, rgba(123,44,255,.2), rgba(255,42,109,.07) 55%, transparent), linear-gradient(180deg, var(--panel), var(--bg-2)); }
+.pick-card.extreme .big-btn:not(.gold), #champ.extreme .big-btn:not(.gold) { background: linear-gradient(90deg, #7B2CFF, var(--xt-2)); }
+.pick-card.extreme .pick-status { border-left-color: var(--xt); }
+#champ.extreme .kicker { color: var(--xt); }
+#champ.extreme .cal li.next { border-color: var(--xt); border-left-color: var(--xt); background: rgba(123,44,255,.16); } #champ.extreme .cal-next { background: var(--xt); }
+#champ.extreme .champ-final.won { border-color: var(--xt); background: radial-gradient(ellipse at 30% 40%, rgba(180,85,255,.3), transparent 65%); }
+#champ.extreme .trophy { filter: drop-shadow(0 10px 24px rgba(180,85,255,.55)); }
+.opt.x-laps { cursor: default; background: linear-gradient(90deg, #7B2CFF, var(--xt-2)); border-color: var(--xt); }
+/* "Start again?": the question is asked plainly, and the safe answer is the big button */
+.champ-sure { margin-top: 12px; padding: 12px 14px; border: 2px solid var(--amber); background: rgba(255,179,0,.1); }
+.champ-sure p { margin: 0; } .champ-sure .rr-actions { margin-top: 10px; }
+.champ-foot .champ-sure { text-align: center; } .champ-foot .champ-sure .rr-actions { justify-content: center; }
+/* the racing screen in an extreme race: a small badge under the lap count */
+.hud-x { display: inline-block; margin-top: 4px; font-size: .62rem; font-weight: 900; letter-spacing: .14em; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); background: linear-gradient(90deg, #7B2CFF, var(--xt-2)); padding: 3px 10px 2px 8px; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+@media (max-width: 760px) { .champ-pick { grid-template-columns: 1fr; } }
+@media (max-height: 500px) { .hud-x { margin-top: 1px; font-size: .52rem; padding: 2px 8px 1px 6px; } }   /* (a phone on its side: the badge fits between the lap count and the little map) */
+@media (max-height: 500px) and (min-width: 641px) { .pick-card .pick-what { margin: 2px 0 8px; font-size: .9rem; } .pick-card .rr-actions { margin-top: 10px; } .pick-card .rr-actions .big-btn { padding: 12px 22px; font-size: .95rem; } }

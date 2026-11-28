@@ -1,6 +1,6 @@
 // Formula for Victory: the records board. For every circuit: your best lap, your best race time (kept separately for
-// 3-lap and 5-lap races) and your best qualifying lap, each with the day it was set. Kept on this device only, under
-// 'ffv_records', as { v, c: { monza: { lap: { t, at }, race3: { t, at }, race5: { t, at }, quali: { t, at } }, ... } }
+// 3-lap and 5-lap races, and for the Extreme championship's 10-lap races) and your best qualifying lap, each with the day it was set. Kept on this device only, under
+// 'ffv_records', as { v, c: { monza: { lap: { t, at }, race3: { t, at }, race5: { t, at }, race10: { t, at }, quali: { t, at } }, ... } }
 // (t: seconds; at: when, as the clock's milliseconds, or null if it is not known).
 //
 // The best LAP is also the lap your time-trial ghost drives (see onPlayerLap in race.js), so only a proper flying lap
@@ -12,7 +12,7 @@
 'use strict';
 (function () {
     const FFV = window.FFV = window.FFV || {}, KEY = 'ffv_records';
-    const KINDS = [['lap', 'Best lap'], ['race3', 'Best race: 3 laps'], ['race5', 'Best race: 5 laps'], ['quali', 'Best qualifying lap']];
+    const KINDS = [['lap', 'Best lap'], ['race3', 'Best race: 3 laps'], ['race5', 'Best race: 5 laps'], ['race10', 'Best race: 10 laps 🔥'], ['quali', 'Best qualifying lap']];
     const okTime = t => typeof t === 'number' && Number.isFinite(t) && t > 3 && t < 86400, okId = id => typeof id === 'string' && /^[a-z0-9_-]{1,24}$/.test(id);
     // read what is saved, keeping only what makes sense (anything else is simply left out)
     function read() {
@@ -28,13 +28,13 @@
     function write(all) { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, c: all })); return true; } catch (e) { return false; } }
     // the best lap kept by older versions of the game
     function oldLap(id) { try { const t = JSON.parse(localStorage.getItem('ffv_raceBest_' + id)); return okTime(t) ? t : null; } catch (e) { return null; } }
-    // one circuit's records: { lap, race3, race5, quali }, each { t, at } or missing
+    // one circuit's records: { lap, race3, race5, race10, quali }, each { t, at } or missing
     function get(id) {
         const r = read()[id] || {}, old = oldLap(id);
         if (old != null && (!r.lap || old < r.lap.t)) r.lap = { t: old, at: null };
         return r;
     }
-    // A time has been set. kind: 'lap', 'race3', 'race5' or 'quali'. Returns true if it is a new record (the first
+    // A time has been set. kind: 'lap', 'race3', 'race5', 'race10' or 'quali'. Returns true if it is a new record (the first
     // time ever set counts as one).
     function set(id, kind, t) {
         if (!okId(id) || !KINDS.some(k => k[0] === kind) || !okTime(t)) return false;
@@ -44,7 +44,7 @@
         if (kind === 'lap') { try { localStorage.setItem('ffv_raceBest_' + id, JSON.stringify(t)); } catch (e) { /* storage unavailable */ } }   // (the racing screen's "Best" reads this)
         return true;
     }
-    const raceKind = laps => laps === 3 ? 'race3' : laps === 5 ? 'race5' : null;   // (a 2-lap championship race has no board of its own)
+    const raceKind = laps => laps === 3 ? 'race3' : laps === 5 ? 'race5' : laps === 10 ? 'race10' : null;   // (10 laps: a race in the Extreme championship. A 2-lap championship race has no board of its own)
     const dateText = at => { if (!at) return ''; try { return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
     FFV.records = { KEY, KINDS, get, set, raceKind, dateText, clear() { try { localStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ } } };
 

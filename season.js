@@ -1,6 +1,6 @@
 // Formula for Victory: the championship's rules and record-keeping (no screens here: see championship.js for those).
 //
-// A season is one race on each circuit (six of them now). Points go to the top ten in each race (nothing for 11th). The same eleven teams and drivers
+// A season is one race on each of six circuits (ROUNDS). Points go to the top ten in each race (nothing for 11th). The same eleven teams and drivers
 // (teams.js) race all season; you drive for one of them. The season is saved on the device after every race under
 // 'ffv_champ', so you can stop and carry on another day.
 //
@@ -10,9 +10,16 @@
 // after qualifying, or part-way through that race, does not lose your place; it is dropped once the race is recorded). The points and the tables are never saved: they are always worked out again from the
 // finishing orders, so they cannot get out of step. A race only counts once its finishing order has been recorded (at
 // the chequered flag); a race you leave part-way was never recorded, so it simply starts again.
+//
+// THE EXTREME CHAMPIONSHIP is a second, longer season with rules of its own: a race on EVERY circuit in the game (the
+// list in circuits/index.js, handed over by app.js with setCircuits: add a circuit there and every NEW extreme season
+// has it) and ten laps in every race. It is saved apart, under 'ffv_champX', as the same kind of record with
+// extreme: true, so a normal season and an extreme one can both be in progress. Like a normal season it keeps the
+// races it was begun with. load(), clear() and so on take the kind, 'normal' (if left out) or 'extreme'; save(s) puts
+// a season back where it belongs. A normal season's record, and its key, are exactly as they always were.
 'use strict';
 (function () {
-    const FFV = window.FFV, VERSION = 1, KEY = 'ffv_champ';
+    const FFV = window.FFV, VERSION = 1, KEY = 'ffv_champ', KEY_X = 'ffv_champX', X_LAPS = 10;
     const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
     // The order of the season: the fastest, simplest circuit first, a night race by the sea in the middle, the tight
     // streets later, and the night race through the city of lights to finish.
@@ -25,21 +32,33 @@
     ];
     const LAPS = [2, 3, 5], DIFFICULTIES = ['easy', 'medium', 'hard'];
     const ids = () => FFV.TEAMS.map(t => t.id);
+    // every circuit in the game (ids), once app.js has loaded the list; until then, only the ones named above are known
+    let allCircuits = null;
+    const okId = id => typeof id === 'string' && /^[a-z0-9_-]{1,24}$/.test(id);
+    function setCircuits(list) { const got = (Array.isArray(list) ? list : []).filter(c => c && !c.soon && okId(c.id)).map(c => c.id); if (got.length) allCircuits = got; }
+    // an extreme season's races: the normal season's, in its order, then every other circuit in the game, in the list's order
+    const extremeRounds = () => { const usual = ROUNDS.map(r => r.circuit), all = allCircuits || usual; return [...usual.filter(c => all.includes(c)), ...all.filter(c => !usual.includes(c))]; };
+    const kindOf = s => s && s.extreme === true ? 'extreme' : 'normal', keyOf = kind => kind === 'extreme' ? KEY_X : KEY;
 
-    function newSeason({ team, laps, difficulty, quali }) {
-        return { v: VERSION, team: ids().includes(team) ? team : ids()[0], laps: LAPS.includes(laps) ? laps : 3, difficulty: DIFFICULTIES.includes(difficulty) ? difficulty : 'easy',
+    function newSeason({ team, laps, difficulty, quali, extreme }) {
+        const s = { v: VERSION, team: ids().includes(team) ? team : ids()[0], laps: extreme ? X_LAPS : LAPS.includes(laps) ? laps : 3, difficulty: DIFFICULTIES.includes(difficulty) ? difficulty : 'easy',
             quali: quali === true,   // (a season saved before qualifying existed has none: every race starts from the back, as it always did)
-            rounds: ROUNDS.map(r => r.circuit), results: [], started: Date.now() };
+            rounds: extreme ? extremeRounds() : ROUNDS.map(r => r.circuit), results: [], started: Date.now() };
+        if (extreme) s.extreme = true;   // (a normal season's record has no such line: it is saved exactly as before)
+        return s;
     }
     // Check a saved season, and mend it if it can be mended. Anything that is not a season at all gives null; a season
     // from an older version, or with a damaged race in it, keeps every good race up to the first bad one.
-    function check(s) {
+    function check(s, kind = 'normal') {
         if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
+        const extreme = kind === 'extreme';
         const all = ids(), team = Number.isInteger(s.team) && FFV.TEAMS[s.team] ? FFV.TEAMS[s.team].id : s.team;   // (a number: the team's place in the list)
         if (!all.includes(team)) return null;
-        const out = newSeason({ team, laps: +s.laps, difficulty: s.difficulty, quali: s.quali });
+        const out = newSeason({ team, laps: +s.laps, difficulty: s.difficulty, quali: s.quali, extreme });
         if (Number.isFinite(s.started)) out.started = s.started;
-        const circuits = ROUNDS.map(r => r.circuit);
+        // (an extreme season may race on any circuit in the game; before the list of circuits has loaded, its own races
+        // are taken on trust, so that a circuit the list would have named is never dropped from a saved season)
+        const usual = ROUNDS.map(r => r.circuit), circuits = !extreme ? usual : allCircuits ? [...new Set([...usual, ...allCircuits])] : Array.isArray(s.rounds) ? s.rounds.filter(okId) : usual;
         // (a saved season keeps its own list of races, in its own order: one begun when there were five circuits is still
         // five races long. Only circuits we still have count; a save with no list at all gets today's full season.)
         if (Array.isArray(s.rounds)) { const kept = s.rounds.filter((c, i) => circuits.includes(c) && s.rounds.indexOf(c) === i); if (kept.length) out.rounds = kept; }
@@ -58,9 +77,9 @@
             out.grid = { round: g.round, order: g.order.slice(), time: Number.isFinite(g.time) ? g.time : null, skipped: g.skipped === true };
         return out;
     }
-    function load() { try { return check(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return null; } }
-    function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { return false; } }
-    function clear() { try { localStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ } }
+    function load(kind = 'normal') { try { return check(JSON.parse(localStorage.getItem(keyOf(kind))), kind); } catch (e) { return null; } }
+    function save(s) { try { localStorage.setItem(keyOf(kindOf(s)), JSON.stringify(s)); return true; } catch (e) { return false; } }
+    function clear(kind = 'normal') { try { localStorage.removeItem(keyOf(kind)); } catch (e) { /* storage unavailable */ } }
 
     const finished = s => s.results.length >= s.rounds.length;
     const roundInfo = (s, i) => ROUNDS.find(r => r.circuit === s.rounds[i]) || null;
@@ -114,5 +133,5 @@
         s.grid = { round, order: order.slice(), time: Number.isFinite(extra.time) ? extra.time : null, skipped: extra.skipped === true };
         return true;
     }
-    FFV.season = { VERSION, KEY, POINTS, ROUNDS, LAPS, DIFFICULTIES, newSeason, check, load, save, clear, finished, roundInfo, pointsFor, record, standings, standingsWithMoves, grid, setGrid };
+    FFV.season = { VERSION, KEY, KEY_X, X_LAPS, POINTS, ROUNDS, LAPS, DIFFICULTIES, setCircuits, extremeRounds, kindOf, newSeason, check, load, save, clear, finished, roundInfo, pointsFor, record, standings, standingsWithMoves, grid, setGrid };
 })();

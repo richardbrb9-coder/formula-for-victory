@@ -416,7 +416,7 @@ function qualiOrder() {
     return rows.sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
 }
 function qualiPanel() {
-    const el = document.getElementById('race-result'), Q = quali, kick = `Qualifying · ${escapeHtml(TRACK.name)}${champ ? ` · round ${champ.round} of ${champ.of}` : ''}`;
+    const el = document.getElementById('race-result'), Q = quali, kick = `${champ && champ.extreme ? '🔥 Extreme · ' : ''}Qualifying · ${escapeHtml(TRACK.name)}${champ ? ` · round ${champ.round} of ${champ.of}` : ''}`;
     el.className = 'race-panel'; el.classList.remove('has-podium', 'podium');
     if (race.phase === 'qintro') {
         el.innerHTML = `<div class="rr-box quali-box"><span class="kicker">${kick}</span><h2>One flying lap</h2>
@@ -1073,7 +1073,7 @@ function finishRace() {
     if (C && C.onFinish && !race.reported) { race.reported = true; try { C.onFinish(race.results.map(row => ({ team: row.teamIdx, total: row.total, best: row.best }))); } catch (e) { console.error(e); } }
     const el = document.getElementById('race-result'); el.className = 'race-panel';
     const laps = `${raceLaps()} lap${raceLaps() === 1 ? "" : "s"}`, gained = C && C.points ? C.points[pos - 1] || 0 : 0;
-    const kicker = C ? `Round ${C.round} of ${C.of} · ${TRACK.name} · ${laps}` : `${TRACK.name} · ${laps} · ${difficulty}`, title = pos === 1 ? `<span class="win-title">${winFlag()}<span>You win!</span>${winFlag(true)}</span>` : `You finished ${ordinal(pos)}`;
+    const kicker = C ? `${C.extreme ? '🔥 Extreme · ' : ''}Round ${C.round} of ${C.of} · ${TRACK.name} · ${laps}` : `${TRACK.name} · ${laps} · ${difficulty}`, title = pos === 1 ? `<span class="win-title">${winFlag()}<span>You win!</span>${winFlag(true)}</span>` : `You finished ${ordinal(pos)}`;
     const actions = C ? '<button class="big-btn" data-race="next">🏆 Standings</button><button class="act-btn" data-race="replay">🎬 Watch replay</button>'
         : '<button class="big-btn" data-race="again">Race again</button><button class="act-btn" data-race="replay">🎬 Watch replay</button><button class="act-btn ghost" data-race="menu">Menu</button>';
     const extra = (medal ? `<p class="rr-medal">${medal}</p>` : '') + (C ? `<p class="rr-points">${gained ? `+${gained} point${gained === 1 ? '' : 's'}` : 'No points this time'}</p>` : '')
@@ -1194,7 +1194,9 @@ function podiumScene() {
     document.getElementById('race-hud').innerHTML = ''; lastHud = '';
 }
 function lapRows(row) {
-    return `<table class="pod-laps">${row.laps.map((t, i) => `<tr><td>Lap ${i + 1}</td><td>${fmtTime(t)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td>${fmtTime(row.total)}</td></tr></table>`;
+    // (a long race, like the Extreme championship's ten laps: the best lap and the total, so the cards stay small enough to see the podium over)
+    const laps = row.laps.length > 5 ? `<tr><td>Laps</td><td>${row.laps.length}</td></tr><tr><td>Best lap</td><td>${fmtTime(row.best)}</td></tr>` : row.laps.map((t, i) => `<tr><td>Lap ${i + 1}</td><td>${fmtTime(t)}</td></tr>`).join('');
+    return `<table class="pod-laps">${laps}<tr class="tot"><td>Total</td><td>${fmtTime(row.total)}</td></tr></table>`;
 }
 function startPodium() {
     const rows = race.results, top = rows.slice(0, 3).filter(row => row.total != null), you = rows.findIndex(row => row.k === 0);
@@ -1539,7 +1541,7 @@ function hud() {
     const lapShown = Math.max(1, Math.min(laps, player.lap + 1));
     const pos = mode === 'race' && tower ? tower.order.indexOf(player) + 1 : 1;   // (the steadied order: see THE POSITION TOWER)
     const left = mode === 'race'
-        ? `<div class="hud-pos"><b>P${pos}</b><span>/${rivals.length + 1}</span></div><div class="hud-lap">LAP ${lapShown}/${laps}</div>`
+        ? `<div class="hud-pos"><b>P${pos}</b><span>/${rivals.length + 1}</span></div><div class="hud-lap">LAP ${lapShown}/${laps}</div>${champ && champ.extreme ? '<div class="hud-x">🔥 EXTREME</div>' : ''}`
         : mode === 'quali' ? `<div class="hud-pos"><b>QUALI</b></div><div class="hud-lap">${player.lap < 0 ? 'DRIVE TO THE LINE' : 'FLYING LAP'}${quali && quali.tries ? ' · GO 2' : ''}</div>`
         : `<div class="hud-pos"><b>TIME</b></div><div class="hud-lap">TRIAL · LAP ${Math.max(1, player.lap + 1)}</div>`;
     // This lap's clock. It starts running at the green light (not when you first reach the line): in a race the first
@@ -2138,6 +2140,7 @@ function init() {
 // A race can begin with qualifying (quali: true); onGrid(order, { pos, time, skipped }) is then told the grid (team
 // numbers, pole first) as soon as it is set. Or it can be given a grid that is already known (grid: [...]).
 // onExit(finished) is called on leaving: finished is true after the chequered flag, false if the race was given up.
+// (champ.extreme: a race in the Extreme championship, which says so on the racing screen and the results.)
 // A championship race also passes champ: { round, of, field (the ten rivals' team numbers, front of the grid first),
 // points (for 1st, 2nd, ...), onFinish(rows) }: onFinish gets [{ team, total, best }] in finishing order, at the flag.
 // Returns false if this device can't show 3D.

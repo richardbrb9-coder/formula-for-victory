@@ -68,7 +68,7 @@ function show(name, extra) {
     if (name === 'title') renderTitle();
     if (name === 'circuits') renderCircuits();
     if (name === 'setup') renderSetup();
-    if (name === 'champ') renderChamp(extra);
+    if (name === 'champ') renderChamp(extra || 'pick');   // (from the menu: the first screen, with both championships on it)
     if (name === 'help') renderHelp();
     if (name === 'trophies') loadCircuits().then(renderTrophies, renderTrophies);   // (the cabinet: see trophies.js; the list of circuits says which "win at ..." trophies there are)
     if (name === 'records') renderRecords();     // (your best times: see records.js)
@@ -91,8 +91,9 @@ document.querySelector('.menu-cards').addEventListener('click', e => {
 });
 // the Championship button says where your season has got to
 function renderTitle() {
-    const el = document.getElementById('mc-champ'), S = FFV.season, s = S.load();
-    el.textContent = !s ? `${['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][S.ROUNDS.length] || S.ROUNDS.length} races. One champion.` : S.finished(s) ? 'Season finished: see the final table.' : s.results.length ? `Carry on: race ${s.results.length + 1} of ${s.rounds.length} is next.` : 'Your season is ready: race 1 is next.';
+    const el = document.getElementById('mc-champ'), S = FFV.season, s = S.load(), x = S.load('extreme');
+    el.textContent = (!s ? `${['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][S.ROUNDS.length] || S.ROUNDS.length} races. One champion.` : S.finished(s) ? 'Season finished: see the final table.' : s.results.length ? `Carry on: race ${s.results.length + 1} of ${s.rounds.length} is next.` : 'Your season is ready: race 1 is next.')
+        + (x && !S.finished(x) ? ` 🔥 Extreme: race ${x.results.length + 1} of ${x.rounds.length} is next.` : '');   // (an extreme season in progress is mentioned too)
     const chip = document.getElementById('chip-trophies'); if (chip) chip.textContent = ` ${FFV.trophies.count()}/${FFV.trophies.total()}`;
     drawTitleArt();
 }
@@ -102,7 +103,7 @@ function renderTitle() {
 // =====================================================================
 let circuitList = null, chosen = null;          // chosen: { info (from the list), data (the loaded circuit) }
 const loaded = {};
-function loadCircuits() { return circuitList ? Promise.resolve(circuitList) : import('./circuits/index.js').then(m => { circuitList = m.CIRCUITS; FFV.trophies.setCircuits(circuitList); return circuitList; }); }   // (each circuit in the list has a trophy of its own: see trophies.js)
+function loadCircuits() { return circuitList ? Promise.resolve(circuitList) : import('./circuits/index.js').then(m => { circuitList = m.CIRCUITS; FFV.trophies.setCircuits(circuitList); FFV.season.setCircuits(circuitList); return circuitList; }); }   // (each circuit in the list has a trophy of its own: see trophies.js; and an extreme season races on every one of them: see season.js)
 function loadCircuit(info) { return loaded[info.id] ? Promise.resolve(loaded[info.id]) : info.load().then(c => (loaded[info.id] = c)); }
 // a circuit's outline, drawn from its centre line (north at the top). crossover: for a track that crosses over itself,
 // which part is the bridge (it is drawn again on top, with a gap in the road beneath it, so you can see which goes over)
@@ -278,6 +279,7 @@ function renderHelp() {
                 <p>The first ten home score points:</p>
                 <div class="points-row">${pts.map((p, i) => `<span class="pt ${i < 3 ? 'p' + (i + 1) : ''}"><small>${i + 1}${['st', 'nd', 'rd'][i] || 'th'}</small><b>${p}</b></span>`).join('')}</div>
                 <p>After each race you see who scored what and how the table has changed: <b class="up">▲</b> means a driver has moved up, <b class="down">▼</b> means down. Most points after the last race wins the trophy.</p>
+                <p>🔥 <b>The Extreme championship</b> is the big one: a race on <b>every circuit in the game</b>, and every race is <b>${window.FFV.season.X_LAPS} laps</b>, with pit stops. It is saved on its own, so you can have a normal season and an extreme one on the go at the same time.</p>
                 <p class="small">Your season is saved after every race, so you can stop and carry on another day. If you leave in the middle of a race, that race starts again from the grid.</p></div>
         </div>
         <div class="help-go"><button class="big-btn" data-screen="title">Got it</button></div>`;
