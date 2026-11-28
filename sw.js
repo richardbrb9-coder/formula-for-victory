@@ -58,6 +58,12 @@ const CORE_FILES = [
     './circuits/jeddah.js',
     './circuits/jeddah.geo.js',
     './circuits/jeddah-scenery.js',
+    './circuits/singapore.js',
+    './circuits/singapore.geo.js',
+    './circuits/singapore-scenery.js',
+    './circuits/spa.js',
+    './circuits/spa.geo.js',
+    './circuits/spa-scenery.js',
     './lib/three.module.min.js',
     './lib/three.core.min.js',
     './lib/three-LICENSE.txt',
@@ -136,7 +142,7 @@ self.addEventListener('activate', (event) => {
 const NETWORK_FIRST = ['index.html', 'manifest.json', 'teams.js', 'circuits/index.js', 'circuits/monza.js', 'circuits/monza.geo.js',
     'circuits/silverstone.js', 'circuits/silverstone.geo.js', 'circuits/monaco.js', 'circuits/monaco.geo.js',
     'circuits/suzuka.js', 'circuits/suzuka.geo.js', 'circuits/lasvegas.js', 'circuits/lasvegas.geo.js',
-    'circuits/jeddah.js', 'circuits/jeddah.geo.js'];
+    'circuits/jeddah.js', 'circuits/jeddah.geo.js', 'circuits/singapore.js', 'circuits/singapore.geo.js', 'circuits/spa.js', 'circuits/spa.geo.js'];
 const NETWORK_TIMEOUT_MS = 4000;
 const ownCache = () => caches.open(CACHE_NAME);   // (never another app's cache)
 

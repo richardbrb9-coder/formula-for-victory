@@ -13,7 +13,11 @@ export const CIRCUITS = [
     { id: 'lasvegas', name: 'Las Vegas', country: 'USA', flag: '🇺🇸', km: 6.201, time: 'night', blurb: 'A night race through a city of lights: walls at the edge of the road, a giant glowing globe, and flat out down the famous Strip.',
       load: () => import('./lasvegas.js').then(m => m.LASVEGAS) },
     { id: 'jeddah', name: 'Jeddah', country: 'Saudi Arabia', flag: '🇸🇦', km: 6.174, time: 'night', blurb: 'The fastest street circuit of all, at night beside the Red Sea: sweeping curves between the walls, a lagoon full of boats, and a giant fountain on the skyline.',
-      load: () => import('./jeddah.js').then(m => m.JEDDAH) }
+      load: () => import('./jeddah.js').then(m => m.JEDDAH) },
+    { id: 'singapore', name: 'Singapore', country: 'Singapore', flag: '🇸🇬', km: 4.94, time: 'night', blurb: 'A hot night race through the city: tight streets between the walls, two bridges, towers full of lights, and a giant wheel turning beside the bay.',
+      load: () => import('./singapore.js').then(m => m.SINGAPORE) },
+    { id: 'spa', name: 'Spa', country: 'Belgium', flag: '🇧🇪', km: 7.004, blurb: 'The longest lap of all, through the pine forests of the hills: round the La Source hairpin, down and up the steep climb of Eau Rouge, and flat out along the Kemmel Straight.',
+      load: () => import('./spa.js').then(m => m.SPA) }
 ];
 // a small picture of a circuit's shape for the menus (only for circuits that are ready)
 export const OUTLINES = {};
