@@ -20,8 +20,9 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Stage 9 (this version):** two more circuits, Singapore (a night race through the city, beside the bay) and Spa
-(the longest lap, up and down the pine-covered hills), which join every new Extreme championship; and a far more
+**Stage 9 (this version):** four more circuits, which join every new Extreme championship: Singapore (a night race
+through the city, beside the bay), Spa (the longest lap, up and down the pine-covered hills), São Paulo (a hilly bowl
+on the edge of a giant city, with lakes in the middle) and Australia (park roads round a big lake); and a far more
 detailed view from the driver's seat: a proper racing steering wheel, gloves and sleeves.
 **Stage 8:** an Extreme championship (ten laps on every circuit in the game, saved apart from the
 normal one), the little tower of names moved under the map with cards that slide past each other when places change,
@@ -34,10 +35,11 @@ trophy cabinet, a records board for every circuit, and a marshal waving the cheq
 its team's colours, a race can begin with optional qualifying, and there is a new card game, Driver Cards.
 **Phase 4:** a championship season across all the circuits, a main menu with Championship, Quick
 race and Time trial, a How to play screen, Settings (with a volume control), and a crowd, countdown and fanfare made in
-code. The eight circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
+code. The ten circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
 bridge), Las Vegas (a street circuit, always raced at night), Jeddah (the fastest street circuit, by the sea, also
-always at night), Singapore (a night race through the city) and Spa (seven kilometres through the hills). The normal
-championship is still six races; the Extreme championship has all eight.
+always at night), Singapore (a night race through the city), Spa (seven kilometres through the hills), São Paulo (a
+short, hilly lap in a bowl, raced anticlockwise) and Australia (flat and fast round a lake in a park). The normal
+championship is still six races; the Extreme championship has all ten.
 
 ## How it fits together
 
@@ -69,6 +71,8 @@ championship is still six races; the Extreme championship has all eight.
 | `circuits/jeddah*.js` | Jeddah: the same three files. A night street circuit by the sea: floodlights, sand, palm trees, a lagoon with a marina, the giant fountain on the skyline |
 | `circuits/singapore*.js` | Singapore: the same three files. A night street circuit: a river and a bay, two bridges, towers full of lights, rain trees and palms, a giant wheel by the pits, three towers with a deck across their tops |
 | `circuits/spa*.js` | Spa: the same three files. Seven kilometres through steep wooded hills: real climbs and drops, thick spruce forest, the pits inside the La Source hairpin |
+| `circuits/saopaulo*.js` | São Paulo: the same three files. A hilly bowl on the edge of a giant city: real climbs and drops, lakes in the infield, tower blocks, hillsides of little painted houses, palms |
+| `circuits/australia*.js` | Australia: the same three files. Flat park roads round a big lake: sailing boats, rows of palms, gum trees, a wall of glass towers across the park |
 | `circuits/common.js` | Scenery parts the newer circuits share: grandstand lists, boards, a pit lane ribbon, the podium stand |
 | `backdrop.js` | The far distance: each circuit's photographed sky, painted horizon, haze, light and colour grade |
 | `tools/bake_sky.py` | Turns a Poly Haven sky photo (.hdr) into the two small pictures the game uses |
@@ -212,6 +216,11 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
   only wiped when the new one is actually started on the set-up screen. The same question replaces the old "tap
   again" on the season's own screen (two quick taps in the same place could wipe a season by accident). The Back
   button on a season's screens goes to the first screen ("‹ Championships"), and from there to the menu.
+- **Ten races on a tablet.** The season's table has a column for every race. From nine races up its screens are marked
+  `long` (`longSeason` in `championship.js`): on a screen up to 1180 px wide the table gets more of the width, so the
+  driver's name and the YOU tag always fit, and under 900 px the list of races goes above the table. The circuit
+  picker (`.circuit-grid` in `style.css`) shows the ten circuits five across on a laptop; where only four or three fit,
+  the cards left over on the last row sit in the middle of it.
 - It looks different so nobody mixes the two up: a purple-to-pink 🔥 EXTREME badge on its screens, on the racing
   screen (under the lap count) and on the results; its own gold trophy in the cabinet, **Extreme champion**
   (`extreme_champion`; winning it also gives **Champion** if you have not got it); your best finish at each level
@@ -411,13 +420,13 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
    and which way round the lap runs (clockwise or anticlockwise), to check against the real circuit.
    (The map file can be a list of ways, like Monza and Silverstone, or one 'circuit' relation, like Monaco. If the
    relation does not list its ways in order, `lap_joined` joins them end to end by position from the way you name:
-   Singapore is 99 short pieces of street, Spa 30. It stops if any way is left over.)
+   Singapore is 99 short pieces of street, Spa 30, São Paulo 25, Australia 30. It stops if any way is left over.)
 3. Write `circuits/<id>.js` (copy `monza.js`): widths, run-off zones, corner names, and `elevation` if the circuit has
    hills or crosses itself on a bridge (see `monaco.js`: heights in metres at points round the lap, joined by slopes and
    rounded off). A street circuit also sets `tightWalls` (keeps the camera between the walls) and lists its `tunnels`.
 4. Write its scenery file, switch it on in `circuits/index.js` (with `time: 'night'` if it is a night race), and add its files to `sw.js` (both lists). That
    is enough for it to join every NEW Extreme championship. (The normal season stays the six in `ROUNDS` in `season.js`:
-   Singapore and Spa were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
+   Singapore, Spa, São Paulo and Australia were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
    the list. Say where its pit box goes with `pit: { side, at }` (see Pit stops), and check it is on a straight.
    The marshal with the chequered flag places itself from the start line and the pit's side (see The chequered flag).
 5. Give it a `backdrop` (see `monaco.js` and the notes at the top of `backdrop.js`): which sky photo, the colour of the
@@ -517,6 +526,42 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
 - **Grandstands only stand where the road is nearly level** (a stand is built level). Weather is offered as usual;
   it never changes grip.
 
+## São Paulo: the bowl, the lakes and the city (`saopaulo-scenery.js`)
+
+- **The lap** is 25 OpenStreetMap ways joined by position, **anticlockwise**, 4298 m in the game against 4309 m in
+  real life. The pits are on the driver's left.
+- **The heights are set by hand** (`elevation` in `saopaulo.js`): the map has none. They follow the circuit's
+  well-known profile, about 43 m from top to bottom: the start straight is at the top, the S drops away downhill, the
+  road keeps falling to the lake, and from Junção it climbs for a whole kilometre, curving left, back to the line.
+  They are close, not surveyed. The ground is made the same way as Spa's (`land()`).
+- **The lakes** (`LAKES`: three ovals in the infield, set by hand) are hollows in the ground's mesh with a sheet of
+  water in each. The water stands just below the lowest point of its own shore, so a lake on sloping ground never
+  spills. Trees are kept back from them so the water shows from the road.
+- **The city** stands only outside the whole circuit (`beyond`: outside the smallest dent-free outline round the lap),
+  never in the pockets between two parts of the track. Tower blocks (one repeating picture of a window) and three
+  hillsides of little houses (`SLOPES`), each house a box in brick or bright paint with a tin roof, many with a second
+  built on top. Both kinds are cut up by area (`chunked`) so far-off ones are not drawn. Nothing is named.
+- **Names:** the corners keep their real names, except the S after the start, which is really named after a racing
+  driver: here it is 'The S'. The circuit goes by its other real name, Autódromo de Interlagos, for the same reason.
+- Weather is offered as usual (the real place is famous for sudden rain); it never changes grip.
+
+## Australia: the park and the lake (`australia-scenery.js`)
+
+- **The lap** is 30 OpenStreetMap ways joined by position, clockwise, 5300 m in the game against 5278 m in real life
+  (today's layout, 14 corners). It is flat: no `elevation`.
+- **The lake** fills the middle of the lap. Its shore is not drawn by hand: `SHORE` says how far the water lies from
+  each part of the road (36 m along Lakeside Drive, further everywhere else), and the ground's mesh dips wherever a
+  spot is inside the lap and further than that from the road (`lakeGrid`). One sheet of water lies under the whole
+  park and shows only in the hollow.
+- **The boats** are sailing boats (a hull, a cabin, a mast and two sails each), all baked into one piece with the boat
+  sheds and the teams' trucks. They do not move.
+- **Trees:** rows of palms along the park's roads and gum trees over the grass, both painted in code (`paintPalms`,
+  `paintGums` in `scenery.js`, made the same way as Spa's spruce). **The city:** two rows of glass towers along the far
+  side of Lakeside Drive, lower ones beyond the park's other edges, and the tall towers of the middle of town painted
+  on the horizon to the north.
+- **Names:** nearly every corner is really named after a racing driver, so the corners go by their numbers (as they
+  also do in real life); only Aughtie Drive, Lakeside Drive and Marina, which belong to the park, are named.
+
 ## The view from the driver's seat (`formulaCockpit` in `cockpit.js`)
 
 - The car itself (nose, wheels, halo, mirrors' shells) is the ordinary car model; the cockpit adds what is right in
@@ -553,4 +598,4 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
 
 Circuit maps © OpenStreetMap contributors (ODbL). three.js (MIT). Fonts under the SIL Open Font Licence. Textures, skies
 and tree models from Poly Haven (CC0). Skies: Kloofendal 43d Clear, Farm Field, Qwantani Late Afternoon and Kloofendal
-Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka and Spa share Farm Field; Las Vegas, Jeddah and Singapore use the older night sky). Spa's spruce trees, Singapore's trees and buildings, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one).
+Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa and Australia share Farm Field; São Paulo shares Monaco's Kloofendal; Las Vegas, Jeddah and Singapore use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one).

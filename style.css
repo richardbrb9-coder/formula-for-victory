@@ -253,7 +253,12 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 22px 40px; padding-left:
 .big-btn.gold { background: linear-gradient(180deg, #ffd75e, #f0a90b); color: #15171b; }
 
 /* circuit cards */
-.circuit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+/* Ten circuits: five across on a laptop (two full rows). Where only four fit (a tablet) the last two sit in the middle
+   of their row, and where only three fit (a phone on its side) the last one does: the widths below are the ones at
+   which a 212px card with a 14px gap fits four across, and three. An older browser simply leaves them at the left. */
+.circuit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 14px; container-type: inline-size; }
+@container (min-width: 890px) and (max-width: 1115.9px) { .circuit-card:nth-last-child(2):nth-child(4n+1) { grid-column-start: 2; } }
+@container (min-width: 664px) and (max-width: 889.9px) { .circuit-card:last-child:nth-child(3n+1) { grid-column-start: 2; } }
 .circuit-card { position: relative; text-align: left; background: linear-gradient(180deg, var(--panel), var(--bg-2)); border: 1px solid var(--line); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; min-height: 250px;
                 clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
 .circuit-card:not(.soon):hover { border-color: var(--red-2); }
@@ -441,6 +446,15 @@ kbd { display: inline-grid; place-items: center; min-width: 32px; height: 34px; 
 }
 @media (max-width: 760px) {
     .champ-grid { grid-template-columns: minmax(0, 1fr); }
+}
+/* A long season (nine races or more: the Extreme championship with every circuit) has a column in its table for every
+   race. On a tablet the table gets more of the screen, so that the driver's name and the YOU tag always fit (the
+   team's name beside them is what gets shortened). Narrower still, the list of races goes above the table. */
+@media (max-width: 1180px) {
+    .champ-grid.long { grid-template-columns: minmax(280px, .8fr) minmax(0, 1.6fr); }
+}
+@media (max-width: 900px) {
+    .champ-grid.long { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
     .topbar { gap: 6px; padding-left: 10px; padding-right: 10px; }

@@ -41,6 +41,8 @@ function moveCell(r, show) {
     if (!show || !r.move) return `<td class="mv">${show ? '<span class="same" aria-label="no change">–</span>' : ''}</td>`;
     return r.move > 0 ? `<td class="mv"><span class="up" aria-label="up ${r.move}">▲${r.move}</span></td>` : `<td class="mv"><span class="down" aria-label="down ${-r.move}">▼${-r.move}</span></td>`;
 }
+// a season of more than eight races has a wide table (a column for every race): its screens make more room for it (see 'long' in style.css)
+const longSeason = s => s.rounds.length > 8 ? ' long' : '';
 function standingsTable(s, kind, { moves = false } = {}) {
     const rows = S.standingsWithMoves(s), n = s.results.length, showMoves = moves && n > 1;
     const head = kind === 'teams' ? 'Team' : 'Driver';
@@ -168,7 +170,7 @@ function renderChampHub(el, s) {
         <div class="champ-head"><div><h1><span class="kicker">${isX() ? X_BADGE + ' ' : ''}${champKicker()} · the season so far</span>Race ${n + 1} of ${s.rounds.length}: ${c.flag} ${escapeHtml(c.name)}</h1>
             <p class="subtitle">${standingLine(s)} ${s.laps} laps a race, ${s.difficulty} rivals, driving for ${escapeHtml(FFV.teamById(s.team).team)}.${qnote}</p></div>
             <div class="champ-go"><button class="big-btn" data-champ="race">${go}</button></div></div>
-        <div class="champ-grid">
+        <div class="champ-grid${longSeason(s)}">
             <div class="panel"><h2>The ${numWord(s.rounds.length)} races</h2>${calendar(s)}<h2 class="gap">Points for each race</h2>${pointsKey()}</div>
             ${tablesPanel(s, { moves: false })}
         </div>
@@ -182,7 +184,7 @@ function renderChampAfter(el, s) {
         <div class="champ-head"><div><h1><span class="kicker">${isX() ? X_BADGE + ' ' : ''}Race ${n} of ${s.rounds.length} · ${c.flag} ${escapeHtml(c.name)}</span>${mine === 1 ? 'You won the race!' : `You finished ${ordinalWord(mine)}`} <span class="gain-badge">${pts ? '+' + pts : '0'} point${pts === 1 ? '' : 's'}</span></h1>
             <p class="subtitle">${standingLine(s)}</p></div>
             <div class="champ-go">${done ? '<button class="big-btn gold" data-champ="final">🏆 See the champion</button>' : `<button class="big-btn" data-champ="race">${s.quali ? 'Next: qualifying at' : 'Next race:'} ${escapeHtml(nextC.name)} ›</button><button class="act-btn ghost" data-champ="hub">Season so far</button>`}</div></div>
-        <div class="champ-grid">
+        <div class="champ-grid${longSeason(s)}">
             <div class="panel"><h2>Race result</h2><table class="champ-table season-table"><thead><tr><th></th><th>Driver</th><th class="pt">Points</th></tr></thead><tbody>${result}</tbody></table></div>
             ${tablesPanel(s, { moves: true })}
         </div>`;
@@ -198,7 +200,7 @@ function renderChampFinal(el, s, celebrate) {
                 <div class="rr-actions"><button class="big-btn" data-champ="new-now">🏁 Start a new season</button><button class="act-btn ghost" data-champ="party">🎉 Celebrate again</button></div>
             </div>
         </div>
-        <div class="champ-grid">
+        <div class="champ-grid${longSeason(s)}">
             <div class="panel"><h2>Your season</h2>${calendar(s)}</div>
             ${tablesPanel(s, { moves: false })}
         </div>`;

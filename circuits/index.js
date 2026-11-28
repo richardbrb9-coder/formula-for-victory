@@ -17,7 +17,11 @@ export const CIRCUITS = [
     { id: 'singapore', name: 'Singapore', country: 'Singapore', flag: '🇸🇬', km: 4.94, time: 'night', blurb: 'A hot night race through the city: tight streets between the walls, two bridges, towers full of lights, and a giant wheel turning beside the bay.',
       load: () => import('./singapore.js').then(m => m.SINGAPORE) },
     { id: 'spa', name: 'Spa', country: 'Belgium', flag: '🇧🇪', km: 7.004, blurb: 'The longest lap of all, through the pine forests of the hills: round the La Source hairpin, down and up the steep climb of Eau Rouge, and flat out along the Kemmel Straight.',
-      load: () => import('./spa.js').then(m => m.SPA) }
+      load: () => import('./spa.js').then(m => m.SPA) },
+    { id: 'saopaulo', name: 'São Paulo', country: 'Brazil', flag: '🇧🇷', km: 4.309, blurb: 'A short, hilly lap in a bowl on the edge of a giant city: downhill through the S, down to the lake, and all the way back up the long curving climb to the line.',
+      load: () => import('./saopaulo.js').then(m => m.SAOPAULO) },
+    { id: 'australia', name: 'Australia', country: 'Australia', flag: '🇦🇺', km: 5.278, blurb: 'Fast and flowing through a city park, right round a big lake: palms and gum trees, sailing boats on the water, and the city\'s towers across the park.',
+      load: () => import('./australia.js').then(m => m.AUSTRALIA) }
 ];
 // a small picture of a circuit's shape for the menus (only for circuits that are ready)
 export const OUTLINES = {};
