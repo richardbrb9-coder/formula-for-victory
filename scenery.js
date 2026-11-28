@@ -224,8 +224,34 @@ export function ground(ctx, color) {
 const TREE_TYPES = {
     fir_a: { frame: 9.214, bottom: 0.184, grow: 1.3 }, fir_b: { frame: 8.245, bottom: 0.165, grow: 1.35 },
     round: { frame: 6.149, bottom: 0.123, grow: 2.0 }, slim: { frame: 6.052, bottom: 0.121, grow: 1.7 },
-    bush_a: { frame: 5.25, bottom: 0.105, grow: 0.8 }, bush_b: { frame: 3.718, bottom: 0.074, grow: 0.9 }
+    bush_a: { frame: 5.25, bottom: 0.105, grow: 0.8 }, bush_b: { frame: 3.718, bottom: 0.074, grow: 0.9 },
+    // a tall forest spruce, painted here in code (no file to load): see paintPines. Spa's woods are made of these.
+    pine: { frame: 13, bottom: 0.13, grow: 1, paint: paintPines }
 };
+// The spruce's picture: eight trees side by side (four across, two down), one for each direction you can look from,
+// each a little different. A straight trunk, and tier on tier of drooping branches, darker underneath and inside.
+function paintPines(x, W, H) {
+    let seed = 20261128; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };   // (its own dice, so the trees are the same every time)
+    const cw = W / 4, ch = H / 2, green = (light, sun) => `rgb(${Math.round((24 + 50 * light) * sun)},${Math.round((46 + 68 * light) * sun)},${Math.round((34 + 42 * light) * sun)})`;
+    for (let k = 0; k < 8; k++) {
+        const x0 = (k % 4) * cw, cx = x0 + cw / 2, y0 = Math.floor(k / 4) * ch, base = y0 + ch * 0.985, top = y0 + ch * (0.03 + rnd() * 0.03), tall = base - top, wide = cw * (0.2 + rnd() * 0.05);
+        x.save(); x.beginPath(); x.rect(x0 + 1, y0 + 1, cw - 2, ch - 2); x.clip();                                    // (each tree stays inside its own part of the picture)
+        x.fillStyle = '#4a3a2c'; x.fillRect(cx - cw * 0.018, base - tall * 0.22, cw * 0.036, tall * 0.22);            // the bare foot of the trunk
+        x.fillStyle = green(0.12, 0.9); x.beginPath(); x.moveTo(cx, top + tall * 0.03); x.lineTo(cx + wide * 0.8, base - tall * 0.17); x.lineTo(cx - wide * 0.8, base - tall * 0.17); x.closePath(); x.fill();   // the dark heart of the tree
+        const tiers = 17 + Math.floor(rnd() * 4);
+        for (let t = 0; t < tiers; t++) {                                                                            // from the bottom tier up, so each overlaps the one below
+            const f = t / (tiers - 1), yc = base - tall * (0.2 + 0.8 * f), half = wide * Math.pow(1 - f, 0.82) + cw * 0.012, drop = tall * 0.07 * (1 - f * 0.5);
+            const sprays = Math.max(3, Math.round(half / 3.4));
+            for (let pass = 0; pass < 3; pass++) for (let j = 0; j < sprays; j++) {
+                const u = (j + rnd()) / sprays * 2 - 1, bx = cx + u * half * (0.75 + rnd() * 0.3), by = yc + Math.abs(u) * drop * (0.7 + rnd() * 0.6), w = (4 + rnd() * 6) * (1 - f * 0.45) * (pass === 2 ? 0.55 : 1), h = drop * (0.7 + rnd() * 0.7) * (pass === 2 ? 0.6 : 1);
+                const light = pass === 0 ? 0.2 + rnd() * 0.25 : pass === 1 ? 0.45 + rnd() * 0.35 : 0.8 + rnd() * 0.3, sun = 0.8 + 0.2 * u;   // (first the dark inside, then the boughs, then the lit tips; a little brighter on the sunny side)
+                x.fillStyle = green(light, sun);
+                x.beginPath(); x.moveTo(bx, by - h * 0.55); x.quadraticCurveTo(bx + w * 0.9, by - h * 0.1, bx + w, by + h * 0.3); x.lineTo(bx + w * 0.3, by + h * 0.5); x.lineTo(bx - w * 0.3, by + h * 0.5); x.lineTo(bx - w, by + h * 0.3); x.quadraticCurveTo(bx - w * 0.9, by - h * 0.1, bx, by - h * 0.55); x.fill();
+            }
+        }
+        x.restore();
+    }
+}
 // which trees grow where, and how often
 export const TREE_MIX = {
     forest: [['fir_a', 0.3], ['fir_b', 0.28], ['round', 0.12], ['slim', 0.14], ['bush_a', 0.08], ['bush_b', 0.08]],
@@ -239,7 +265,9 @@ const treeMats = {};
 let treeTint = new THREE.Color(1, 1, 1);
 function treeMaterial(name) {
     if (treeMats[name]) return treeMats[name];
-    const map = loader.load(`trees/${name}.webp`); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    const paint = TREE_TYPES[name].paint;   // (a tree painted in code has no file to load)
+    const map = paint ? new THREE.CanvasTexture(Object.assign(document.createElement('canvas'), { width: 1024, height: 1024 })) : loader.load(`trees/${name}.webp`); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    if (paint) { const x = map.image.getContext('2d'); x.clearRect(0, 0, 1024, 1024); paint(x, 1024, 1024); }
     const mat = new THREE.MeshBasicMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, toneMapped: false, color: treeTint });
     mat.onBeforeCompile = sh => {
         // soft shade under the leaves, at no cost: every tree darkens towards the ground, so a wood looks deep and solid
@@ -290,7 +318,7 @@ export function plantTrees(ctx, spots, mix, shadowsToo = true) {
             const S = T.frame * T.grow * sp.size;
             m.makeScale(S, S, S).setPosition(sp.x, (sp.y || 0) - T.bottom * T.grow * sp.size - S * 0.025, sp.z); mesh.setMatrixAt(i, m);   // (sunk a touch, so the roots are in the ground)
             mesh.setColorAt(i, col.setHSL(0.28, 0.1, rand(0.42, 0.55)).multiplyScalar(1.9 * (sp.shade ?? 1)));   // a little variety in shade (shade: darker, for trees deep inside a wood)
-            if (sp.shadow !== false) shadows.push([sp.x, sp.z, S * (name.startsWith('fir') ? 0.32 : 0.42), sp.y || 0]);
+            if (sp.shadow !== false) shadows.push([sp.x, sp.z, S * (name.startsWith('fir') ? 0.32 : name === 'pine' ? 0.24 : 0.42), sp.y || 0]);
         });
         mesh.computeBoundingSphere(); mesh.raycast = () => {}; ctx.group.add(mesh);
     }
