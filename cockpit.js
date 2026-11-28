@@ -197,7 +197,8 @@ export function buildCockpit(design, units = 'mph') {
 // mirrors' glass. Nothing on it is copied from a real car, and it carries no maker's name.
 // Kept cheap, because it is on screen the whole time you are in this view: about a dozen things to draw, small
 // pictures made here in code (no files to load), and only the little screen is ever redrawn.
-const armUp = new THREE.Vector3(0, 1, 0), armDir = new THREE.Vector3(), handAt = new THREE.Vector3();
+const armUp = new THREE.Vector3(0, 1, 0), armDir = new THREE.Vector3(), handAt = new THREE.Vector3(), elbowAt = new THREE.Vector3();
+const ELBOW_OUT = [0.02, 0.1, 0.07];   // (how far an elbow moves, in metres, when its hand is at the top of the wheel: forwards, up, outwards)
 const NEAR_SHARP = 8;   // (how sharp a picture stays when seen at a slant, close to your eyes: 'anisotropy'. The device's own limit caps it.)
 // a picture that repeats (weaves, rubber, stitching)
 function tileTex(w, h, draw, rx = 1, ry = 1) { const t = canvasTex(w, h, draw); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = NEAR_SHARP; return t; }
@@ -209,11 +210,12 @@ function paintWeave(x, w, h, cell, lo = 16, hi = 52) {
         x.fillStyle = g; x.fillRect(i * cell, j * cell, cell, cell);
     }
 }
-// several shapes joined into one thing to draw, each with its own plain colour
-function joinColoured(parts) {
+// several shapes joined into one thing to draw, each with its own plain colour (rounded: keep each shape's own smooth
+// shading, for soft things like gloves, instead of giving every little face its own flat shade)
+function joinColoured(parts, rounded = false) {
     const pos = [], nor = [], uv = [], col = [], c = new THREE.Color();
     for (const [g0, colour] of parts) {
-        const g = g0.index ? g0.toNonIndexed() : g0; g.computeVertexNormals();
+        const g = g0.index ? g0.toNonIndexed() : g0; if (!rounded || !g.attributes.normal) g.computeVertexNormals();
         const P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv; c.set(colour);
         for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(Nn.getX(i), Nn.getY(i), Nn.getZ(i)); uv.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0); col.push(c.r, c.g, c.b); }
         g0.dispose(); if (g !== g0) g.dispose();
@@ -347,32 +349,36 @@ function formulaCockpit(design, units) {
     const screen = { c, x: c.getContext('2d'), tex, last: '', t: 1 };
 
     // ---------- gloves on the grips (they turn with the wheel) ----------
-    // Each hand is a fist round its grip: the back of the hand on the outside, four fingers curling round the far side,
-    // the thumb lying up the near side, padded knuckles, and a panel in the team's colour.
-    const hands = [], gloveParts = [];
+    // Each hand is a fist round its grip, every part of it rounded: the back of the hand on the outside with a panel in
+    // the team's colour, four fingers that curl right round the far side of the grip and come back into view on the
+    // inside, the thumb lying up the near side, and one moulded pad across the knuckles. (The strap round the wrist and
+    // its fastening are on the end of the forearm: see the sleeve's picture below.)
+    const hands = [], gloveParts = [], blob = (rx, ry, rz, x, y, z, across = 14, down = 9) => new THREE.SphereGeometry(1, across, down).scale(rx, ry, rz).translate(x, y, z);
     for (const sd of [1, -1]) {
         const zg = sd * W.grip, Z = o => zg + sd * o;                     // (o: metres outwards from the middle of the grip)
-        gloveParts.push([roundBox(0.074, 0.088, 0.03, 0.011).translate(-0.012, -0.002, Z(0.031)), GLOVE]);                 // the back of the hand
-        gloveParts.push([roundBox(0.046, 0.058, 0.008, 0.003).translate(-0.006, 0, Z(0.046)), team]);                      // a padded panel on it, in the team's colour
-        gloveParts.push([roundBox(0.05, 0.008, 0.024, 0.003).translate(-0.008, 0.041, Z(0.031)), team]);                   // ... which wraps over the top, where you see it
-        gloveParts.push([ballGeo(0.026, -0.052, -0.002, Z(0.029), 1.1, 1.2, 0.95), GLOVE]);                                 // the wrist
+        gloveParts.push([blob(0.04, 0.047, 0.0178, -0.012, -0.002, Z(0.03), 16, 10), GLOVE]);                              // the back of the hand
+        gloveParts.push([blob(0.025, 0.03, 0.0062, -0.009, -0.001, Z(0.0452), 12, 8), team]);                              // a padded panel on it, in the team's colour
+        gloveParts.push([new THREE.CapsuleGeometry(0.0062, 0.034, 3, 8).rotateZ(Math.PI / 2).translate(-0.009, 0.0425, Z(0.031)), team]);   // ... and a roll of it over the top, where you see it
+        gloveParts.push([blob(0.029, 0.031, 0.0245, -0.052, -0.002, Z(0.029), 12, 9), GLOVE]);                             // the wrist
+        gloveParts.push([new THREE.CapsuleGeometry(0.0122, 0.06, 4, 10).scale(1, 1, 0.82).translate(0.0235, -0.001, Z(0.0362)), '#15161a']);   // the pad across the knuckles
+        gloveParts.push([new THREE.CapsuleGeometry(0.0042, 0.052, 3, 7).translate(0.0305, -0.001, Z(0.0432)), accent]);    // ... with a raised rib along it
         for (let k = 0; k < 4; k++) {
             const y = 0.031 - k * 0.0215, r = k === 3 ? 0.0098 : 0.0108;
-            gloveParts.push([tubeGeo([[0.012, y, Z(0.036)], [0.034, y, Z(0.026)], [0.042, y, Z(0.002)], [0.032, y - 0.001, Z(-0.02)], [0.016, y - 0.002, Z(-0.027)]], r), k % 2 ? '#2b2e36' : GLOVE]);
-            gloveParts.push([ballGeo(r, 0.016, y - 0.002, Z(-0.027)), '#474c57']);                                             // the fingertip
-            gloveParts.push([ballGeo(0.0115, 0.026, y, Z(0.035), 1, 0.9, 1), accent]);                                     // a padded knuckle
+            gloveParts.push([tubeGeo([[0.012, y, Z(0.036)], [0.033, y, Z(0.027)], [0.042, y, Z(0.003)], [0.034, y - 0.001, Z(-0.02)], [0.016, y - 0.002, Z(-0.03)], [0.0, y - 0.002, Z(-0.031)], [-0.011, y - 0.002, Z(-0.025)]], r, 12, 9), k % 2 ? '#30343d' : GLOVE]);
+            gloveParts.push([ballGeo(r, -0.011, y - 0.002, Z(-0.025)), '#474c57']);                                         // the fingertip, a paler grip patch
         }
-        gloveParts.push([tubeGeo([[-0.03, -0.01, Z(0.022)], [-0.036, 0.008, Z(0.011)], [-0.034, 0.026, Z(0.001)], [-0.03, 0.039, Z(-0.006)]], 0.0126), GLOVE]);   // the thumb, lying up the near side of the grip
-        gloveParts.push([ballGeo(0.0126, -0.03, 0.039, Z(-0.006)), '#474c57']);
-        gloveParts.push([ballGeo(0.0135, -0.031, -0.012, Z(0.02), 1.1, 1.3, 1), GLOVE]);
+        gloveParts.push([tubeGeo([[-0.03, -0.012, Z(0.023)], [-0.0365, 0.006, Z(0.012)], [-0.035, 0.024, Z(0.002)], [-0.031, 0.039, Z(-0.006)]], 0.0128, 10, 9), GLOVE]);   // the thumb, lying up the near side of the grip
+        gloveParts.push([ballGeo(0.0128, -0.031, 0.039, Z(-0.006)), '#474c57']);
+        gloveParts.push([blob(0.0155, 0.019, 0.0145, -0.031, -0.013, Z(0.021), 10, 8), GLOVE]);                            // the ball of the thumb
         const wrist = new THREE.Object3D(); wrist.position.set(-0.058, -0.004, Z(0.029)); spin.add(wrist);
         // the forearm: a sleeve in the team's colour with a ribbed cuff, and the glove's long cuff over the wrist
         const elbow = V3(eye.x - 0.03, eye.y - 0.34, sd * 0.215);
-        hands.push({ wrist, elbow, arm: null });
+        hands.push({ wrist, elbow, arm: null, sd, restY: 0 });
     }
-    put(joinColoured(gloveParts), mats.glove);
+    put(joinColoured(gloveParts, true), mats.glove);
     {
-        const prof = [[0.045, 0], [0.043, 0.3], [0.039, 0.6], [0.0355, 0.74], [0.0375, 0.752], [0.0375, 0.806], [0.0345, 0.814], [0.037, 0.83], [0.036, 0.9], [0.032, 0.965], [0.025, 1]];
+        // (the forearm's outline from the elbow to the wrist: the sleeve, its ribbed cuff, the glove's cuff, and the strap round the wrist standing a little proud)
+        const prof = [[0.045, 0], [0.043, 0.3], [0.039, 0.6], [0.0355, 0.74], [0.0375, 0.752], [0.0375, 0.806], [0.0345, 0.814], [0.037, 0.83], [0.0362, 0.893], [0.0381, 0.898], [0.0375, 0.953], [0.0346, 0.959], [0.0312, 0.974], [0.025, 1]];
         const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 18, Math.PI * 0.5), U = geo.attributes.uv, P = geo.attributes.position;
         for (let i = 0; i < P.count; i++) U.setY(i, P.getY(i));   // (the picture runs from the elbow, at the bottom, to the wrist)
         const sleeve = canvasTex(128, 512, (x, w, h) => {
@@ -384,7 +390,13 @@ function formulaCockpit(design, units) {
             for (const v of [0.08, 0.2, 0.31, 0.45, 0.56, 0.68]) { const gr = x.createLinearGradient(0, Yv(v) - 9, 0, Yv(v) + 9); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.45, 'rgba(0,0,0,0.26)'); gr.addColorStop(0.62, 'rgba(255,255,255,0.14)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, Yv(v) - 9, w, 18); }
             band(0.752, 0.81, cuff); x.fillStyle = 'rgba(0,0,0,0.3)'; for (let i = 0; i < w; i += 6) x.fillRect(i, Yv(0.81), 2.5, Yv(0.752) - Yv(0.81));      // the ribbed cuff, a darker shade of the sleeve
             x.fillStyle = accent; x.fillRect(0, Yv(0.81), w, 3); x.fillRect(0, Yv(0.752) - 3, w, 3);                                                         // with a thin line of the car's second colour each side of it
-            band(0.81, 1, GLOVE); x.fillStyle = '#d6d9df'; x.fillRect(0, Yv(0.845), w, 3); x.fillStyle = team; x.fillRect(w * 0.18, Yv(0.985), w * 0.24, Yv(0.87) - Yv(0.985));   // the glove's cuff: a pale hem, and a panel in the team's colour on the back of the wrist
+            band(0.81, 1, GLOVE); x.fillStyle = '#d6d9df'; x.fillRect(0, Yv(0.845), w, 3);                                                                      // the glove's cuff, with a pale hem
+            // the strap round the wrist: a dark band with a line of stitching along each edge, and its fastening tab on the
+            // back of the wrist (fuzzy grey, with a pull-end in the team's colour)
+            band(0.898, 0.953, '#121317'); x.strokeStyle = 'rgba(214,217,223,0.55)'; x.lineWidth = 1.2; x.setLineDash([4, 3]); for (const v of [0.905, 0.946]) { x.beginPath(); x.moveTo(0, Yv(v)); x.lineTo(w, Yv(v)); x.stroke(); } x.setLineDash([]);
+            for (const mirror of [false, true]) { const tw = w * 0.36, tx = mirror ? w * 0.52 : w * 0.12, ty = Yv(0.962), th = Yv(0.889) - ty;   // (one on each side of the picture: each arm shows a different side of it) x.fillStyle = '#545a66'; x.beginPath(); x.roundRect(tx, ty, tw, th, 5); x.fill();
+              x.fillStyle = 'rgba(0,0,0,0.28)'; for (let i = 0; i < 90; i++) x.fillRect(tx + 2 + Math.random() * (tw - 4), ty + 2 + Math.random() * (th - 4), 1.3, 1.3); x.fillStyle = 'rgba(255,255,255,0.16)'; for (let i = 0; i < 60; i++) x.fillRect(tx + 2 + Math.random() * (tw - 4), ty + 2 + Math.random() * (th - 4), 1.2, 1.2);
+              x.fillStyle = team; x.beginPath(); if (mirror) x.roundRect(tx, ty, 11, th, [5, 0, 0, 5]); else x.roundRect(tx + tw - 11, ty, 11, th, [0, 5, 5, 0]); x.fill(); x.strokeStyle = 'rgba(0,0,0,0.45)'; x.lineWidth = 1.5; x.beginPath(); x.roundRect(tx + 0.75, ty + 0.75, tw - 1.5, th - 1.5, 5); x.stroke(); }
             x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(0, Yv(0.752) - 2, w, 3); x.fillRect(0, Yv(0.81) - 2, w, 3);
         }, true);
         sleeve.anisotropy = NEAR_SHARP;
@@ -425,6 +437,7 @@ function formulaCockpit(design, units) {
         g.add(new THREE.Mesh(joinColoured(glass), mats.mirror)); g.add(new THREE.Mesh(joinColoured(rims), mats.bits));
     }
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+    g.updateMatrixWorld(true); for (const h of hands) h.restY = g.worldToLocal(h.wrist.getWorldPosition(handAt)).y;   // (how high each wrist is with the wheel straight)
 
     const LEDS = 15, LED_COLOURS = ['#3df07f', '#3df07f', '#3df07f', '#3df07f', '#3df07f', '#ff3b24', '#ff3b24', '#ff3b24', '#ff3b24', '#ff3b24', '#4aa8ff', '#4aa8ff', '#4aa8ff', '#4aa8ff', '#4aa8ff'];
     function drawScreen(info) {
@@ -446,11 +459,16 @@ function formulaCockpit(design, units) {
     }
     function update(info, dt) {
         spin.rotation.x = -info.steer * 2.2;   // (the car steers less the faster it goes: about 80 degrees of wheel at a crawl, 30 in a quick corner, so your arms never cross the screen)
-        // each forearm stretches from its elbow to its wrist, wherever the wheel has taken it
+        // Each forearm stretches from its elbow to its wrist, wherever the wheel has taken it. As a hand climbs towards
+        // the top of the wheel its elbow lifts and swings out, as a driver's does: the forearm then comes in from the
+        // side, above the wheel, instead of lying across its face and hiding the screen.
         g.updateMatrixWorld(true);
         for (const h of hands) {
-            g.worldToLocal(h.wrist.getWorldPosition(handAt)); armDir.subVectors(handAt, h.elbow);
-            const len = armDir.length(); h.arm.position.copy(h.elbow); h.arm.scale.y = len; h.arm.quaternion.setFromUnitVectors(armUp, armDir.divideScalar(len));
+            g.worldToLocal(h.wrist.getWorldPosition(handAt));
+            const t = Math.max(0, Math.min(1, (handAt.y - h.restY) / 0.13)), lift = t * t * (3 - 2 * t), E = ELBOW_OUT;
+            elbowAt.set(h.elbow.x + E[0] * lift, h.elbow.y + E[1] * lift, h.elbow.z + h.sd * E[2] * lift);
+            armDir.subVectors(handAt, elbowAt);
+            const len = armDir.length(); h.arm.position.copy(elbowAt); h.arm.scale.y = len; h.arm.quaternion.setFromUnitVectors(armUp, armDir.divideScalar(len));
         }
         screen.t += dt; if (screen.t < 0.08) return; screen.t = 0;
         drawScreen(info);

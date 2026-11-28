@@ -571,8 +571,14 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
   the printing round each control), rubber grips, and buttons, dials, paddles and the hub joined into one piece. Its
   screen is the only picture redrawn while racing (about 12 times a second, and only when something on it changes):
   fifteen rev lights, gear, speed, your place and the lap. Every label is made up; there is no maker's name.
-- **Hands and arms:** each glove is a fist built round its grip and turns with the wheel; each forearm is stretched
-  from a fixed elbow to its wrist every frame. The sleeve's picture is the team's colour with a ribbed cuff.
+- **Hands and arms:** each glove is a fist built round its grip and turns with the wheel: rounded fingers that curl
+  right round the grip, a thumb, one moulded pad across the knuckles and a panel in the team's colour, all smoothly
+  shaded (`joinColoured(parts, true)` keeps each shape's own soft shading). Each forearm is stretched from its elbow
+  to its wrist every frame. The sleeve's picture is the team's colour with a ribbed cuff, then the glove's cuff with
+  a strap round the wrist and its fuzzy fastening tab.
+- **The elbows move.** As a hand climbs towards the top of the wheel its elbow lifts and swings out a little
+  (`ELBOW_OUT`), as a driver's does. On full lock at a crawl (the wheel turns about 80 degrees) the forearm then comes
+  in from the side instead of lying across the wheel's face, so the screen and the dials stay in view.
 - **Mirrors** show the view behind on Medium and High (a small picture refreshed every third frame, in `race.js`);
   on Low they keep a dark, glassy stand-in.
 - All its pictures are made in code and stay sharp at a slant close to your eyes (`NEAR_SHARP`). Nothing was
