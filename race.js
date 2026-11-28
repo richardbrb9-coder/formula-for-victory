@@ -1322,6 +1322,10 @@ function stopReplay() {
 // where the cars were at replay time t (smoothly between the tape's samples). Each sample keeps the moment it was taken,
 // and between two samples the car follows a smooth curve that leaves and arrives along its heading at its own speed, so
 // it glides through corners instead of moving in short straight lines that kink ten times a second.
+// (each sample is one small block of 32-bit numbers, TAPE_W for each car: x, z, heading, steer, speed, place on the lap,
+// brake light, boost. A ten-lap Extreme race is about 10,000 samples: some 3.5 MB this way, against 14 MB or more as
+// ordinary lists, which matters on a tablet)
+const TAPE_W = 8;
 function tapeAt(t) {
     const T = race.tapeTimes, rt = T[0] + t; let lo = 0, hi = T.length - 1;
     if (rt >= T[hi]) return [hi - 1, 1];
@@ -1332,7 +1336,8 @@ function replayPose(t) {
     const tape = race.tape, [i, u] = tapeAt(t), A = tape[i], B = tape[i + 1], h = race.tapeTimes[i + 1] - race.tapeTimes[i];
     const u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
     [player, ...rivals].forEach((c, k) => {
-        const a = A[k], b = B[k]; if (!a || !b) return;
+        const o = k * TAPE_W; if (o + TAPE_W > A.length || o + TAPE_W > B.length) return;
+        const a = A.subarray(o, o + TAPE_W), b = B.subarray(o, o + TAPE_W);
         const jump = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 > 400;   // (a car put back on the road jumps: no curve across that)
         if (jump) { c.x = a[0] + (b[0] - a[0]) * u; c.z = a[1] + (b[1] - a[1]) * u; }
         else {
@@ -1885,7 +1890,7 @@ function frame(now) {
     // the replay tape: every car, ten times a second, from the start until a few seconds after you finish
     if (mode === 'race' && (race.phase === 'go' || race.phase === 'done') && (race.tapeEnd == null || race.raceTime < race.tapeEnd)) {
         race.tapeT = (race.tapeT || 0) + dt;
-        if (race.tapeT >= 0.1) { race.tapeT -= 0.1; race.tape.push([player, ...rivals].map(c => [c.x, c.z, c.heading, c.steer, c.v, c.idx, takeLamp(c), c.boostOn ? 1 : 0])); race.tapeTimes.push(race.raceTime); }   // (with the exact moment of each sample: frames don't land exactly on the tenths, and playing them back as if they did made the cars judder; the place on the lap, so a car on a bridge stays on it; and the brake light)
+        if (race.tapeT >= 0.1) { race.tapeT -= 0.1; const cars = [player, ...rivals], f = new Float32Array(cars.length * TAPE_W); cars.forEach((c, k) => f.set([c.x, c.z, c.heading, c.steer, c.v, c.idx, takeLamp(c), c.boostOn ? 1 : 0], k * TAPE_W)); race.tape.push(f); race.tapeTimes.push(race.raceTime); }   // (with the exact moment of each sample: frames don't land exactly on the tenths, and playing them back as if they did made the cars judder; the place on the lap, so a car on a bridge stays on it; and the brake light)
     }
     // every lap you drive is recorded (twenty times a second), in case it turns out to be your best: then it is your ghost
     if (race.phase === 'go' && player.lap >= 0) {
