@@ -772,7 +772,10 @@ function driveRival(r, dt) {
     // or two: never grip (its corner speeds and its braking are exactly as before), never a jump, and only that one car.
     // Nothing below a gap of CHASE_FROM seconds; all of it (CHASE: 3% on Medium, 5% on Hard) from CHASE_FULL seconds.
     let chaseTo = 0;
-    if (race.chaser === r && go && CHASE[difficulty] && r.finished == null && player.finished == null && !window.__noJeopardy) {   // (__noJeopardy: testing only)
+    // (and none at all while either of you is at a pit stop: the rival slowing for its bay, standing in it or pulling out,
+    // or you standing in your box. A pit stop already costs you time; it should not also wake the chaser up.)
+    const atPits = race.pit || (r.ps && (r.ps.state || race.raceTime < r.ps.out));
+    if (race.chaser === r && go && CHASE[difficulty] && r.finished == null && player.finished == null && !atPits && !window.__noJeopardy) {   // (__noJeopardy: testing only)
         const x = Math.max(0, Math.min(1, ((progressOf(player) - progressOf(r)) / Math.max(30, (player.v + r.v) / 2) - CHASE_FROM) / (CHASE_FULL - CHASE_FROM)));
         chaseTo = x * x * (3 - 2 * x);
     }
