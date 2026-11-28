@@ -1496,7 +1496,7 @@ function drawMap() {
 //  second: two cars side by side, swapping the lead every frame, no longer make the cards (or your big "P2") flicker.
 //  The same look also tells the rivals who is second behind you (see JEOPARDY in driveRival).
 // =====================================================================
-const TOWER_EVERY = 0.1, TOWER_HOLD = 0.25;
+const TOWER_EVERY = 0.1, TOWER_HOLD = 0.25, TOWER_NUM_AT = 150;   // (ms: half of the cards' 0.3 s slide in style.css)
 let tower = null;   // { el, rows: [{ el, num, slot, n }], order: [cars, leader first], since: when each pair first swapped, next }
 function buildTower() {
     const el = document.getElementById('race-tower'); if (!el) { tower = null; return; }
@@ -1510,7 +1510,7 @@ function buildTower() {
         if (!solo || me) el.appendChild(row);
         return { el: row, num: row.querySelector('i'), slot: null, n: 0 };
     });
-    tower = { el, rows, order: solo ? [player] : raceOrder(), since: new Float64Array(cars.length * cars.length), next: 0 };
+    tower = { el, rows, order: solo ? [player] : raceOrder(), since: new Float64Array(cars.length * cars.length), next: 0, due: false, calm: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) };
     if (race) race.chaser = null;
     layoutTower();
 }
@@ -1519,12 +1519,21 @@ function layoutTower() {
     const W = tower, o = W.order, k0 = Math.max(0, Math.min(o.length - 3, o.indexOf(player) - 1));
     for (let i = 0; i < o.length; i++) {
         const row = W.rows[o[i].tk], slot = i < k0 ? -1 : i > k0 + 2 ? 3 : i - k0;
+        const was = row.slot;
         if (row.slot !== slot) { row.slot = slot; row.el.style.setProperty('--s', slot); row.el.classList.toggle('on', slot >= 0 && slot <= 2); }
-        if (row.num && row.n !== i + 1) { row.n = i + 1; row.num.textContent = i + 1; }
+        // (a card that stays on show gets its new number halfway through the slide, as the two cards pass each other,
+        // not the moment it starts to move; one coming in or going out, or with reduced motion, gets it at once)
+        if (row.num && row.n !== i + 1) {
+            row.n = i + 1;
+            if (W.calm || was == null || was < 0 || was > 2 || slot < 0 || slot > 2) { row.num.textContent = row.n; row.numAt = 0; }
+            else { row.numAt = performance.now() + TOWER_NUM_AT; W.due = true; }
+        }
     }
 }
 function orderTick() {
-    const W = tower; if (!W || mode !== 'race' || race.t < W.next) return;
+    const W = tower;
+    if (W && W.due) { const now = performance.now(); W.due = false; for (const row of W.rows) if (row.numAt) { if (now >= row.numAt) { row.numAt = 0; row.num.textContent = row.n; } else W.due = true; } }
+    if (!W || mode !== 'race' || race.t < W.next) return;
     W.next = race.t + TOWER_EVERY;
     const raw = raceOrder(), n = raw.length, o = W.order, now = race.t + 1, since = W.since;   // (+1: a time of 0 means "not swapped")
     for (let i = 0; i < n; i++) raw[i].rank = i;
