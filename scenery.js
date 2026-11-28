@@ -226,8 +226,78 @@ const TREE_TYPES = {
     round: { frame: 6.149, bottom: 0.123, grow: 2.0 }, slim: { frame: 6.052, bottom: 0.121, grow: 1.7 },
     bush_a: { frame: 5.25, bottom: 0.105, grow: 0.8 }, bush_b: { frame: 3.718, bottom: 0.074, grow: 0.9 },
     // a tall forest spruce, painted here in code (no file to load): see paintPines. Spa's woods are made of these.
-    pine: { frame: 13, bottom: 0.13, grow: 1, paint: paintPines }
+    pine: { frame: 13, bottom: 0.13, grow: 1, paint: paintPines },
+    // a tall palm and a gum tree (a eucalyptus), painted in code the same way: see paintPalms and paintGums. São Paulo
+    // has the palms; Australia's park has both.
+    palm: { frame: 11, bottom: 0.11, grow: 1, paint: paintPalms },
+    gum: { frame: 15, bottom: 0.15, grow: 1, paint: paintGums }
 };
+// Shared by the two painters below: each of the picture's eight parts (four across, two down) is one tree seen from
+// one direction. 'draw' is given a brush that works in metres, with the foot of the tree at (0, 0) and up as +y.
+function paintEight(x, W, H, frame, seed, draw) {
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };   // (its own dice, so the trees are the same every time)
+    const cw = W / 4, ch = H / 2;
+    for (let k = 0; k < 8; k++) {
+        const x0 = (k % 4) * cw, y0 = Math.floor(k / 4) * ch;
+        x.save(); x.beginPath(); x.rect(x0 + 1, y0 + 1, cw - 2, ch - 2); x.clip();                 // (each tree stays inside its own part of the picture)
+        x.translate(x0 + cw / 2, y0 + ch * 0.99); x.scale(cw / frame, -ch / frame); x.lineCap = 'round'; x.lineJoin = 'round';
+        draw(x, rnd, k);
+        x.restore();
+    }
+}
+// The palm's picture: a slim, slightly leaning trunk with rings, and a crown of long drooping fronds, the ones behind
+// darker than the ones in front.
+function paintPalms(x, W, H) {
+    paintEight(x, W, H, 11, 20261129, (x, rnd) => {
+        const tall = 6.6 + rnd() * 1.8, lean = (rnd() - 0.5) * 1.3, tx = t => lean * t * t, w0 = 0.26, w1 = 0.17;
+        // the trunk, widest at the foot
+        x.fillStyle = '#7b6a55'; x.beginPath(); x.moveTo(-w0 * 1.5, 0);
+        for (let t = 0; t <= 1.001; t += 0.1) x.lineTo(tx(t) - (w0 + (w1 - w0) * t), tall * t);
+        for (let t = 1; t >= -0.001; t -= 0.1) x.lineTo(tx(t) + (w0 + (w1 - w0) * t), tall * t);
+        x.lineTo(w0 * 1.5, 0); x.closePath(); x.fill();
+        x.strokeStyle = '#5c4d3d'; x.lineWidth = 0.05; for (let t = 0.04; t < 1; t += 0.045) { const w = w0 + (w1 - w0) * t; x.beginPath(); x.moveTo(tx(t) - w, tall * t); x.lineTo(tx(t) + w, tall * t + 0.05); x.stroke(); }
+        x.fillStyle = 'rgba(255,240,210,0.16)'; x.beginPath(); x.moveTo(tx(0) + 0.05, 0); x.lineTo(tx(1) + 0.03, tall); x.lineTo(tx(1) + w1, tall); x.lineTo(tx(0) + w0, 0); x.fill();   // (the sunny side)
+        // the fronds: each a long leaf that arches out from the top and droops at its tip
+        const cx = tx(1), cy = tall, n = 19 + Math.floor(rnd() * 5), list = [];
+        for (let i = 0; i < n; i++) list.push({ a: -0.5 + (i + rnd() * 0.8) / n * (Math.PI + 1.0), len: 2.5 + rnd() * 1.1, back: rnd() < 0.4 });
+        list.sort((p, q) => (q.back ? 1 : 0) - (p.back ? 1 : 0));
+        for (const f of list) {
+            const up = Math.sin(f.a), out = Math.cos(f.a), ex = cx + out * f.len, ey = cy + up * f.len * 0.55 - (0.9 + rnd() * 0.9) * (1 - Math.max(0, up) * 0.6), mx = cx + out * f.len * 0.5, my = cy + up * f.len * 0.75 + 0.45;
+            const P = t => [(1 - t) * (1 - t) * cx + 2 * t * (1 - t) * mx + t * t * ex, (1 - t) * (1 - t) * cy + 2 * t * (1 - t) * my + t * t * ey], light = f.back ? 0.25 + rnd() * 0.2 : 0.55 + rnd() * 0.45;
+            x.fillStyle = `rgb(${Math.round(38 + 62 * light)},${Math.round(70 + 84 * light)},${Math.round(34 + 30 * light)})`;
+            x.beginPath(); x.moveTo(cx, cy);
+            for (let t = 0.05; t <= 1.001; t += 0.05) { const [px, py] = P(t), wd = 0.1 + 0.46 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.06)), 0.7), saw = (Math.round(t * 20) % 2 ? 0.82 : 1); x.lineTo(px - up * wd * 0.35 * saw, py + wd * saw * 0.7); }
+            for (let t = 1; t >= 0.049; t -= 0.05) { const [px, py] = P(t), wd = 0.1 + 0.46 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.06)), 0.7), saw = (Math.round(t * 20) % 2 ? 0.8 : 1); x.lineTo(px + up * wd * 0.35 * saw, py - wd * saw); }
+            x.closePath(); x.fill();
+            x.strokeStyle = f.back ? 'rgba(30,50,26,0.55)' : 'rgba(196,214,128,0.6)'; x.lineWidth = 0.045; x.beginPath(); x.moveTo(cx, cy); x.quadraticCurveTo(mx, my, ex, ey); x.stroke();
+        }
+        x.fillStyle = '#4c5a2c'; x.beginPath(); x.ellipse(cx, cy - 0.05, 0.36, 0.42, 0, 0, 7); x.fill();   // the heart of the crown
+    });
+}
+// The gum tree's picture: a pale, smooth trunk that forks into a few long limbs, with loose bunches of grey-green
+// leaves hanging at the ends, so you can see sky and branches through the crown.
+function paintGums(x, W, H) {
+    paintEight(x, W, H, 15, 20261130, (x, rnd) => {
+        const limbs = [], bunches = [], fork = 3.4 + rnd() * 1.6, sway = (rnd() - 0.5) * 0.8;
+        const limb = (x0, y0, x1, y1, w0, w1, depth) => {
+            const mx = (x0 + x1) / 2 + (rnd() - 0.5) * 0.7, my = (y0 + y1) / 2 + 0.3;
+            limbs.push([x0, y0, mx, my, x1, y1, w0, w1]);
+            if (depth > 0) for (let i = 0, n = 2 + (rnd() < 0.5 ? 1 : 0); i < n; i++) { const a = (i / (n - 1) - 0.5) * (1.5 + rnd() * 0.5) + (rnd() - 0.5) * 0.4, len = (2.6 + rnd() * 1.6) * (depth === 2 ? 1 : 0.72); limb(x1, y1, x1 + Math.sin(a) * len, y1 + Math.cos(a) * len * 0.95, w1, w1 * 0.55, depth - 1); }
+            else for (let i = 0; i < 3; i++) bunches.push([x1 + (rnd() - 0.5) * 1.8, y1 + (rnd() - 0.3) * 1.3, 1.0 + rnd() * 0.9]);
+            if (depth === 1) bunches.push([mx + (rnd() - 0.5) * 1.2, my + rnd() * 0.8, 0.8 + rnd() * 0.6]);
+        };
+        limb(0, 0, sway, fork, 0.34, 0.24, 2);
+        const leaves = (list, tones, drop) => { for (const [bx, by, r] of list) for (let i = 0, n = Math.round(26 * r); i < n; i++) {
+            const a = rnd() * 6.283, d = Math.sqrt(rnd()) * r, lx = bx + Math.cos(a) * d * 1.25, ly = by + Math.sin(a) * d * 0.72 - drop, t = tones[Math.floor(rnd() * tones.length)], sun = 0.84 + 0.16 * (ly - by + r) / (2 * r) + 0.06 * (lx - bx) / r;
+            x.fillStyle = `rgb(${Math.round(t[0] * sun)},${Math.round(t[1] * sun)},${Math.round(t[2] * sun)})`; x.beginPath(); x.ellipse(lx, ly, 0.26 + rnd() * 0.2, 0.34 + rnd() * 0.3, (rnd() - 0.5) * 0.6, 0, 7); x.fill(); } };
+        leaves(bunches.filter((b, i) => i % 3 === 0), [[52, 76, 58], [62, 88, 66]], 0.25);          // the leaves behind the branches
+        for (const [x0, y0, mx, my, x1, y1, w0, w1] of limbs) {                                 // the trunk and limbs: pale, with a grey shaded side
+            for (const [col, off, k] of [['#b9b1a0', 0, 1], ['#e6dfcc', 0.25, 0.55]]) { x.strokeStyle = col; const steps = 8; for (let i = 0; i < steps; i++) { const t0 = i / steps, t1 = (i + 1) / steps, q = t => [(1 - t) * (1 - t) * x0 + 2 * t * (1 - t) * mx + t * t * x1, (1 - t) * (1 - t) * y0 + 2 * t * (1 - t) * my + t * t * y1], a = q(t0), b = q(t1), w = (w0 + (w1 - w0) * t0) * 2 * k; x.lineWidth = w; x.beginPath(); x.moveTo(a[0] + w0 * off, a[1]); x.lineTo(b[0] + w0 * off, b[1]); x.stroke(); } }
+        }
+        leaves(bunches, [[78, 106, 80], [96, 124, 90], [118, 142, 100], [70, 98, 76]], 0);      // the bunches of leaves
+        leaves(bunches.filter((b, i) => i % 2 === 0).map(([bx, by, r]) => [bx + 0.2, by + r * 0.35, r * 0.5]), [[150, 170, 122], [134, 156, 112]], 0);   // lit tips
+    });
+}
 // The spruce's picture: eight trees side by side (four across, two down), one for each direction you can look from,
 // each a little different. A straight trunk, and tier on tier of drooping branches, darker underneath and inside.
 function paintPines(x, W, H) {
@@ -318,7 +388,7 @@ export function plantTrees(ctx, spots, mix, shadowsToo = true) {
             const S = T.frame * T.grow * sp.size;
             m.makeScale(S, S, S).setPosition(sp.x, (sp.y || 0) - T.bottom * T.grow * sp.size - S * 0.025, sp.z); mesh.setMatrixAt(i, m);   // (sunk a touch, so the roots are in the ground)
             mesh.setColorAt(i, col.setHSL(0.28, 0.1, rand(0.42, 0.55)).multiplyScalar(1.9 * (sp.shade ?? 1)));   // a little variety in shade (shade: darker, for trees deep inside a wood)
-            if (sp.shadow !== false) shadows.push([sp.x, sp.z, S * (name.startsWith('fir') ? 0.32 : name === 'pine' ? 0.24 : 0.42), sp.y || 0]);
+            if (sp.shadow !== false) shadows.push([sp.x, sp.z, S * (name.startsWith('fir') ? 0.32 : name === 'pine' ? 0.24 : name === 'palm' ? 0.2 : name === 'gum' ? 0.3 : 0.42), sp.y || 0]);
         });
         mesh.computeBoundingSphere(); mesh.raycast = () => {}; ctx.group.add(mesh);
     }
