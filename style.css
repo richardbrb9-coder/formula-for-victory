@@ -95,7 +95,7 @@ body.racing .topbar { display: none; }
 }
 @keyframes race-count-still { 0%, 85% { opacity: 1; transform: translate(-50%, -50%) scale(calc(var(--start) * .6)); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(calc(var(--start) * .6)); } }
 @media (prefers-reduced-motion: reduce) { .race-count.run { animation-name: race-count-still; } }
-.race-top { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.race-top { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .race-top .opt { background: rgba(17,19,23,.7); padding: 8px 10px; font-size: .8rem; min-width: 44px; min-height: 44px; }   /* (at least 44 px each way: a finger-sized target) */
 .race-top .opt.active { background: rgba(225,6,0,.85); }
 .pad { position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); display: flex; gap: 14px; }
