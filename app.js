@@ -334,7 +334,7 @@ function renderSettings() {
         line('Graphics', 'quality', opts.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Auto picks for you. Choose Low if the racing feels jerky. A two-player race runs one step lower.') +
         line('Controller shake', 'rumble', !window.FFVPad || FFVPad.rumbleOn, [[true, 'On'], [false, 'Off']], 'A game controller shakes gently on walls and kerbs.') +
         line('Two-player screen', 'split', opts.split, [['side', '◧ Side by side'], ['stack', '⬒ Top and bottom']], 'How the screen is split when two people race.') +
-        line('TV layout', 'tv', window.FFVPad ? FFVPad.tvSetting() : 'auto', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], 'Bigger words, kept away from the edges of the screen. Auto: on a big screen with no touch.') +
+        line('TV layout', 'tv', window.FFVPad ? FFVPad.tvSetting() : 'auto', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], 'Bigger words, kept away from the edges of the screen. Auto: on a TV, or a big screen with no touch and no mouse.') +
         `<div class="set-row"><div class="set-label"><b>My teams</b><small>Give the teams your own names, colours and logos. They stay on this device only.</small></div><div class="opts"><button class="act-btn" data-screen="teams">🎨 My teams</button></div></div>`;
 }
 document.getElementById('settings').addEventListener('click', e => {

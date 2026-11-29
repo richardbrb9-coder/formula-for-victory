@@ -477,8 +477,9 @@ maker's name or logo is shown anywhere: the buttons are drawn as plain shapes (â
   short and mild, only on controllers that can, and Settings has "Controller shake" to turn it off (`ffv_rumble`).
 - **The TV layout** (`tv` on `<html>`): on a big screen on its side with no touch, words grow with the height of the
   screen (half as big again at 1080 lines) and everything keeps 5% away from the edges, which a TV may cut off (the
-  racing screen's dials too: `--sl`, `--sr`, `--st`, `--sb` in `style.css`). It switches itself on when the device has
-  no touch and no mouse, or once a controller is used on a screen with no touch. Settings has "TV layout": Auto, On
+  racing screen's dials too: `--sl`, `--sr`, `--st`, `--sb` in `style.css`). It switches itself on when the device says it
+  is a TV (Android TV, a SHIELD and so on), or on a big screen with no touch and no mouse. Not on a laptop with a
+  controller plugged in (its mouse says it is not a TV). Settings has "TV layout": Auto, On
   or Off (`ffv_tv`); adding `?tv` to the address forces it, for testing.
 - **Sound may need one real press first.** Browsers only start sound after a key, a click or a tap, and some do not
   count a game controller's buttons. In a plain browser on a TV, press OK on the remote once if the game is silent.
@@ -501,7 +502,7 @@ and what the game does about each:
   Nothing that can be pressed sits in that corner anyway.
 - **Nothing else is needed from the wrapper.** The game does not use the full-screen API, and the Install button
   only appears if the browser offers an install (a WebView never does). The TV layout switches itself on from the
-  device's name (it says it is a TV) or from having no touch, and "TV layout: On" in Settings forces it. Offline
+  device's name (it says it is a TV) or from having no touch and no mouse, and "TV layout: On" in Settings forces it. Offline
   saving (`sw.js`) is skipped where the WebView has no service workers; the app's own files are inside it anyway.
 
 ## Two players (`race.js`, `app.js`)

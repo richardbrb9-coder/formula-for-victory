@@ -47,7 +47,9 @@
         document.dispatchEvent(new CustomEvent('ffv-pad', { detail: { controller: k, connected: false } }));
     }
     window.addEventListener('gamepadconnected', e => adopt(e.gamepad));
-    window.addEventListener('gamepaddisconnected', e => drop(e.gamepad.index));
+    window.addEventListener('gamepaddisconnected', e => { if (e.gamepad) drop(e.gamepad.index); });
+    // (a browser that never says "connected", which some WebViews don't: a look once a second, while nothing else is looking)
+    setInterval(() => { if (looping || document.hidden) return; for (const g of pads()) if (g && g.connected && g.mapping === 'standard' && !slots.includes(g.index)) adopt(g); }, 1000);
 
     // what a controller's driving controls say right now (race.js asks every frame): steer is 1 for fully left,
     // gas and brake say how far the trigger is pressed (a shoulder button is all or nothing)
@@ -107,9 +109,7 @@
     //  'tv' (on <html>): a big screen on its side with no touch: bigger words, and nothing within 5% of the edges
     //  (a TV can cut the edges of the picture off). Settings can force it on or off (ffv_tv: 'auto', 'on', 'off').
     // =====================================================================
-    let padSeen = false;
     function used(on) {
-        if (on) padSeen = true;
         if (root.classList.contains('pad-on') === on) return;
         root.classList.toggle('pad-on', on); tvCheck();
         document.dispatchEvent(new CustomEvent('ffv-pad', { detail: { inUse: on } }));
@@ -118,8 +118,11 @@
     function tvCheck() {
         // (touch: how many fingers the screen can feel. An Android TV box says none, though its browser still knows about touch events.)
         const want = store('tv', 'auto'), touch = navigator.maxTouchPoints != null ? navigator.maxTouchPoints > 0 : 'ontouchstart' in window, wide = innerWidth >= 900 && innerWidth > innerHeight * 1.2;
-        const tvBox = /\b(Android TV|GoogleTV|SHIELD|BRAVIA|AFT[A-Z])/i.test(navigator.userAgent);   // (the device says it is a TV)
-        const tv = /[?&]tv\b/.test(location.search) || want === 'on' || (want !== 'off' && wide && (tvBox || (!touch && ((noPointer && noPointer.matches) || padSeen))));
+        const ua = navigator.userAgent, tvBox = /\b(Android TV|GoogleTV|BRAVIA|AFT[A-Z])/i.test(ua) || (/\bSHIELD\b/.test(ua) && !/Tablet/i.test(ua));   // (the device says it is a TV; not the old SHIELD tablet)
+        // (Auto: only a device that is a TV, or a big screen with no touch and no mouse at all. Not a laptop that has a
+        // controller plugged in: its screen is close by, and a laptop's mouse means it isn't a TV. A TV box is always on
+        // its side, and some report a picture a little under 900 wide, so for one that says it is a TV the size doesn't matter.)
+        const tv = /[?&]tv\b/.test(location.search) || want === 'on' || (want !== 'off' && (tvBox || (wide && !touch && noPointer && noPointer.matches)));
         if (root.classList.contains('tv') !== tv) { root.classList.toggle('tv', tv); window.dispatchEvent(new Event('resize')); }
     }
     window.addEventListener('resize', tvCheck); if (noPointer && noPointer.addEventListener) noPointer.addEventListener('change', tvCheck);
