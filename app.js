@@ -475,8 +475,9 @@ document.addEventListener('ffv-teams', () => { if (racing()) return; if (current
     const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (isApple) btn.hidden = false;
     btn.addEventListener('click', async () => {
-        // (a browser only lets a tap, a click or a key start the install: pressed with a game controller, it says how instead)
-        if (installPrompt) { try { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; btn.hidden = true; } catch (e) { toast("To install: use your browser's menu, or tap this button with a finger or the mouse.", 5000); } }
+        // (a browser only lets a tap, a click or a key start the install: pressed with a game controller, it says how instead.
+        // prompt() refuses by rejecting its promise, not by throwing, so it is awaited for the catch to see it)
+        if (installPrompt) { try { await installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; btn.hidden = true; } catch (e) { toast("To install: use your browser's menu, or tap this button with a finger or the mouse.", 5000); } }
         else if (isApple) toast('Tap the Share button ⬆️ then "Add to Home Screen"', 5000);
     });
 })();
