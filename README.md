@@ -342,7 +342,11 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
   choice. Press GO again before the box and you are racing again. (Only at a crawl, under about 18 mph in the box,
   `PIT_CATCH`, is a car caught with GO held.) The help changes speed and steering only, never the grip. From full
   speed, letting go 60 m before the box still stops inside it; later than that the car runs through, and the banner
-  says "Missed it! Pit again next lap".
+  says "Missed it! Pit again next lap". The crew only step in when a stop would do you some good (your first stop, or
+  a boost to win back): otherwise lifting off in the lane is just lifting off. Nor do they grab a car that is
+  already in the box going too fast to stop in it (that is braking for the first corner, not pitting). And
+  "Missed it!" only shows if you let go of GO for the box: hold GO all the way through, or press it again before
+  the box, and the banner says nothing, because driving on was your choice.
 - **The PIT banner** (`pitHint` in `race.js`, `.race-pit-hint` in `style.css`) is a small strip just under the buttons
   along the top of the screen, never in the middle where you are looking at the road. It comes up 430 m before the
   box while a stop would do you some good, and says what to do at each moment: "Yellow lane on the right", "Steer

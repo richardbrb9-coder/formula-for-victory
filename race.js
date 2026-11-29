@@ -365,7 +365,7 @@ function setupRace() {
     // boosts and pit stops: everyone starts with a full set of boosts; in a 5-lap race each rival plans one stop, on
     // its second, third or fourth lap, shared out so that they don't all come in together
     const pits = pitsOpen(), span = Math.max(1, raceLaps() - 2), turn = rivals.map((_, i) => i).sort(() => Math.random() - 0.5);
-    Object.assign(player, { boosts: mode === 'race' ? BOOSTS : 0, boostT: 0, boostsUsed: 0, boostOn: false, pitStops: 0, pitLap: -1, pitAt: null, pitTry: null, pitMiss: -9, lapBoosted: false, lapPitted: false });
+    Object.assign(player, { boosts: mode === 'race' ? BOOSTS : 0, boostT: 0, boostsUsed: 0, boostOn: false, pitStops: 0, pitLap: -1, pitAt: null, pitHeld: false, pitTry: null, pitLift: null, pitMiss: -9, lapBoosted: false, lapPitted: false });
     rivals.forEach((r, i) => Object.assign(r, { boosts: RIVAL_BOOSTS[difficulty] || 0, boostT: 0, boostOn: false, boostWait: 8 + Math.random() * 14, chase: 0,   // (chase: how hard it is chasing you, 0 to 1: see JEOPARDY)
        
         ps: pits ? { plan: 1 + turn[i] % span, hold: 2.6 + Math.random() * 1.8, state: null, bay: -1, target: 0, until: 0, out: 0, done: false } : null }));
@@ -661,17 +661,25 @@ function drivePlayer(dt) {
 // leave it alone, so driving straight through is always your choice (except at a crawl: under PIT_CATCH in the box
 // they catch it anyway). Press GO again at any time before the box and you are racing again.
 function pitGuide(r, s, lat, gas, allowed) {
-    r.pitAt = null;
+    const had = r.pitHeld; r.pitAt = null; r.pitHeld = false;
     if (r.finished != null || r.v < 0) return null;
     const here = s.d + (r.x - s.p.x) * s.t.x + (r.z - s.p.z) * s.t.z;
     let along = (here - PIT.from) % trackLen; if (along > trackLen / 2) along -= trackLen; else if (along < -trackLen / 2) along += trackLen;
     if (along < -PIT.lane || along > PIT.len) return null;
-    const lap = here > PIT.to ? r.lap + 1 : r.lap, open = lap >= 1 && lap < raceLaps() - 1 && r.pitLap !== lap;
+    // (useful: a stop would do you some good, the first one or with a boost to win back. Otherwise lifting off in the
+    // lane is just lifting off: the crew leave you alone, and the banner says nothing)
+    const lap = here > PIT.to ? r.lap + 1 : r.lap, lapOk = lap >= 1 && lap < raceLaps() - 1 && r.pitLap !== lap, open = lapOk && (r.pitStops === 0 || r.boosts < BOOSTS);
     const inLane = Math.abs(lat - PIT.lat) < PIT.w / 2 + 0.6, inBox = inLane && along >= 0;
-    const at = r.pitAt = { along, lap, open, inLane, inBox, held: false };
+    // (late: already in the box, and even braking as hard as the crew can the car would not stop before its far end.
+    // Letting go then is braking for the first corner, not pitting: the crew leave it alone, and no "Missed it!".
+    // Once they have the car they keep it.)
+    const P = r.perf, late = !had && along >= 0 && r.v * r.v > 2 * P.brake * PIT_HARD * Math.max(0, PIT.len - 1 - along);
+    const at = r.pitAt = { along, lap, lapOk, open, inLane, inBox, late, held: false };
+    if (had && gas && along < 0) r.pitLift = null;   // (GO pressed again before the box: you changed your mind, so no "Missed it!" either)
     if (!open || !inLane || !allowed || (gas && !(inBox && r.v < PIT_CATCH))) return null;
-    at.held = true;
-    const P = r.perf, aim = pathAt(here + 8 + r.v * 0.25, PIT.lat, 0);
+    if (late) return null;
+    at.held = r.pitHeld = true; r.pitLift = lap;   // (pitLift: you let go of GO for this lap's box, so a miss is worth telling you about)
+    const aim = pathAt(here + 8 + r.v * 0.25, PIT.lat, 0);
     // (before the box: no faster than lets the car stop, on PIT_EASE of the crew's braking, 6 m into the box. In the box: stop.)
     const cap = along >= 0 ? 0 : Math.sqrt(2 * P.brake * PIT_HARD * PIT_EASE * (6 - along));
     return { slow: r.v > cap, push: r.v < cap - 3, steer: Math.max(-0.6, Math.min(0.6, wrapAngle(Math.atan2(-(aim.z - r.z), aim.x - r.x) - r.heading) * 2.5)) };
@@ -682,14 +690,14 @@ function pitCheck(r) {
     const first = inBox && !r.inBox; r.inBox = inBox;
     if (inBox && at.open) r.pitTry = at.lap;
     else if (r.pitTry != null) {
-        // (it was in the box on a lap when it could have stopped, and has left without stopping: the banner says so,
-        // unless there was nothing to gain from a stop)
-        if (r.pitLap !== r.pitTry && r.finished == null && (r.pitStops === 0 || r.boosts < BOOSTS)) r.pitMiss = race.raceTime;
+        // (it was in the box on a lap when it could have stopped, and has left without stopping: if you had let go of
+        // GO for it, the banner says you missed it. Held GO all the way through: you chose to drive on, so it says nothing)
+        if (r.pitLap !== r.pitTry && r.finished == null && r.pitLift === r.pitTry) r.pitMiss = race.raceTime;
         r.pitTry = null;
     }
     if (!inBox || r.finished != null || r.v < 0) return;
     if (!at.open) {
-        if (first && r.v < 45 && r.pitLap !== at.lap) flash(at.lap < 1 ? 'The pit box opens on lap 2' : 'Last lap: no time for a pit stop. Go, go, go!', 1600);   // (nobody pits on the last lap: the PIT banner is off by then, and the rivals don't either)
+        if (first && r.v < 45 && r.pitLap !== at.lap && !at.lapOk) flash(at.lap < 1 ? 'The pit box opens on lap 2' : 'Last lap: no time for a pit stop. Go, go, go!', 1600);   // (nobody pits on the last lap: the PIT banner is off by then, and the rivals don't either)
         return;
     }
     if (at.held && r.v < 1.2) startPit(at);
@@ -762,7 +770,8 @@ function pitHint() {
     if (PIT && pitsOpen() && race.phase === 'go' && !race.pit && r.finished == null) {
         const at = r.pitAt, useful = r.pitStops === 0 || r.boosts < BOOSTS;
         if (race.raceTime < r.pitMiss + 2.6) state = r.lap + 1 < raceLaps() - 1 ? 'miss' : 'gone';
-        else if (at && at.open && (at.inLane || useful)) { toBox = Math.max(0, -at.along); state = !at.inLane ? (toBox ? 'steer' : 'box') : at.inBox ? (!at.held ? 'stop' : r.v * r.v / (2 * r.perf.brake * PIT_HARD) > PIT.len - at.along ? 'fast' : 'hold') : at.held ? 'guide' : 'lift'; }
+        else if (at && at.open) { toBox = Math.max(0, -at.along); state = !at.inLane ? (toBox ? 'steer' : 'box') : at.held ? (!at.inBox ? 'guide' : r.v * r.v / (2 * r.perf.brake * PIT_HARD) > PIT.len - at.along ? 'fast' : 'hold')
+            : at.late ? '' : at.inBox ? 'stop' : 'lift'; }   // (in the box too fast to stop in it: it says nothing, as you are driving on)
         else if (useful && !at) {
             const here = samples[r.idx].d, lap = here > PIT.to ? r.lap + 1 : r.lap, ahead = (((PIT.from - here) % trackLen) + trackLen) % trackLen;
             if (lap >= 1 && lap < raceLaps() - 1 && r.pitLap !== lap && ahead < 430) state = 'far';
