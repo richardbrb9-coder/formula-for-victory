@@ -22,7 +22,11 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Stage 11 (this version):** game controllers, a TV, and two players. Drive with a controller's triggers and stick
+**Stage 12 (this version):** the overtake boost is now **DRS**, and much stronger: the flap on the rear wing opens for
+seven seconds and takes you past the car in front on a straight. A **thumb stick** steers on phones and tablets (slide
+a little to steer a little). And every circuit is dressed like a race on television, with banners, boards and painted
+logos for twelve **made-up** sponsors, a different title partner at each race.
+**Stage 11:** game controllers, a TV, and two players. Drive with a controller's triggers and stick
 (half a squeeze is half the push), get round every menu with the D-pad and a big yellow ring, and race a friend on a
 split screen: two cars, two cameras, two sets of dials, nine rivals.
 **Stage 10:** pit stops made easy to see and easy to do. The pit box is four times as long, a yellow
@@ -38,7 +42,7 @@ normal one), the little tower of names moved under the map with cards that slide
 and a little more jeopardy on Medium and Hard: lead the race and the driver in second stays closer.
 **Stage 7:** a sixth circuit, Jeddah (a very fast street circuit by the Red Sea, always raced at
 night), deep glossy paint on the cars, and proper racing helmets for the drivers.
-**Stage 6:** pit stops with a wheel-changing game in 5-lap races, three overtake boosts a race, a
+**Stage 6:** pit stops with a wheel-changing game in 5-lap races, three overtake boosts a race (now DRS), a
 trophy cabinet, a records board for every circuit, and a marshal waving the chequered flag at the finish.
 **Stage 5:** every driver is shown by name (yours with a small YOU tag), every helmet is painted in
 its team's colours, a race can begin with optional qualifying, and there is a new card game, Driver Cards.
@@ -84,6 +88,7 @@ championship is still six races; the Extreme championship has all ten.
 | `circuits/saopaulo*.js` | São Paulo: the same three files. A hilly bowl on the edge of a giant city: real climbs and drops, lakes in the infield, tower blocks, hillsides of little painted houses, palms |
 | `circuits/australia*.js` | Australia: the same three files. Flat park roads round a big lake: sailing boats, rows of palms, gum trees, a wall of glass towers across the park |
 | `circuits/common.js` | Scenery parts the newer circuits share: grandstand lists, boards, a pit lane ribbon, the podium stand |
+| `sponsors.js`, `circuits/dressing.js` | The twelve made-up trackside sponsors (names, colours, marks, who sponsors which race, the one picture they share), and where their banners, boards and painted logos go round a circuit |
 | `backdrop.js` | The far distance: each circuit's photographed sky, painted horizon, haze, light and colour grade |
 | `tools/bake_sky.py` | Turns a Poly Haven sky photo (.hdr) into the two small pictures the game uses |
 | `formula.js`, `carmodel.js`, `cockpit.js`, `suspension.js`, `damage.js`, `effects.js`, `post.js`, `reflections.js`, `soundfx.js`, `weather.js`, `scenery.js`, `trackdetail.js`, `standdata.js` | Carried over from Supercar Legends (some trimmed) |
@@ -279,28 +284,55 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 - Your own team's card also shows what you have done in this game (`ffv_stats`: races, wins, podiums, poles, titles).
 - `window.__cardRand` (testing) makes the shuffle repeatable.
 
-## Overtake boosts (`race.js`)
+## DRS (`race.js`)
 
-- Three a race (`BOOSTS`). Each gives about three seconds of a higher top speed and a stronger push (`BOOST_TOP`,
-  `BOOST_PUSH`): worth two or three car lengths. **Speed only: a boost never changes grip, steering or braking**, and
-  the driving help still slows the car for corners.
-- The big ⚡ button sits above BRAKE, under the right thumb, and shows how many are left. On a laptop it is **B** (Space
-  is already the brake). Races only: not in qualifying or a time trial.
-- On Medium the rivals have two and on Hard three (none on Easy). They use one now and then on a straight, with a car
-  close ahead. Every boosting car trails the same glowing streak (one shape and one picture, shared), a replay shows
-  the streaks again, and the whoosh is made in code.
+DRS is what the overtake boost of Stage 6 became in Stage 12 (in the code its numbers are still called `BOOST_...`,
+and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" any more.
+
+- Three a race (`BOOSTS`), and a pit stop gives all three back. Each opens the flap on the rear wing for **seven
+  seconds** (`BOOST_TIME`; it was three). While it is open the car has less air drag (`DRS_DRAG`: 60% of it is left), a
+  higher top speed (`BOOST_TOP`) and a stronger push (`BOOST_PUSH`). **Speed only: DRS never changes grip, steering or
+  braking**, the driving help still slows the car for corners, and off the road it does nothing.
+- **The tow:** with DRS open, a car close in front helps more. Within 25 m (`DRS_TOW_NEAR`) it is worth another 4% of
+  top speed and takes 30% off the drag that is left (`DRS_TOW_TOP`, `DRS_TOW_DRAG`), fading to nothing at 45 m
+  (`DRS_TOW_FAR`). The ordinary slipstream (within 22 m, DRS or not) is as it always was.
+- **Why seven seconds, and why this strong:** the old boost only raised the limit the engine pushes towards, and the
+  air drag still held the car at about 306 km/h flat out, so pressing it at speed behind a rival gained 12 to 24 m:
+  never a pass. Measured on the start straight at Monza, a 700 m straight at Las Vegas and the Kemmel straight at Spa,
+  starting 0.4, 0.5 and 0.6 seconds behind a rival with the same top speed and pressing as the straight begins: the old
+  boost completed **0 of 9** passes before the braking point (ending 12 to 33 m behind at Monza, level at best
+  elsewhere); DRS completes **9 of 9** (ending 5 to 29 m ahead), reaching about 340 km/h on a long straight, 320 to
+  335 on a shorter one. Pressed late, already near top speed, it still completes the pass at Monza from 0.5 s back, but a
+  700 m straight is too short for that: press it as the straight begins.
+- The big ⚡ DRS button sits above BRAKE, under the right thumb, and shows how many are left. On a laptop it is **B**
+  (Space is already the brake); on a controller ✕ or □. Races only: not in qualifying or a time trial. While it is
+  open, **DRS OPEN** (or **DRS OPEN + TOW**) shows above the speed, the flap on your own car's rear wing swings open
+  (`setDrsFlap` in `formula.js`: the one part of your car kept apart for it) and the car trails a glowing streak.
+  The sound (`'drs'` in `sound.js`: the flap's click and clunk, then the rush of air) is made in code.
+- **The rivals** have two on Medium and three on Hard (none on Easy), used now and then on a straight with a car
+  close ahead. **Theirs is exactly what it was** (`RIVAL_BOOST_TIME` 3 s, +6% top speed, +35% push): a rival's top
+  speed has no air drag to fight, so your numbers would do far more for it. Even one second more was too much: with 4 s,
+  a test driver who leans on the driving help (holds GO, lets the help brake, presses DRS when close behind a car at
+  speed) finished last at Monza on Medium in 4 races of 7, stuck in the pack; with 3 s it won 4 of 4, as it did before.
+- **Whole races, before and after** (the same test driver and the same seed, three laps, from the back of the grid;
+  place and the gap to the next car, or to the winner): Monza Easy 1st by 14.9 s, now 1st by 26.5 s; Medium 1st by 5.0 s,
+  now 1st by 5.0 s; Hard last, 8.1 s behind, now last, 8.3 s behind. Silverstone Easy 1st by 48.4 s, now 47.2 s; Medium
+  1st by 35.0 s, now 31.2 s; Hard 1st by 8.2 s, now 16.8 s. (This driver follows the racing line and never steers round
+  a car, so it gets the least out of DRS that anyone could.) Without DRS nothing moved: a seeded time-trial lap and a
+  seeded Easy race with DRS never pressed came out the same as before to a hundredth of a second (Monza 98.05 s and
+  215.9 s, Spa 130.7 s and 275.35 s).
 
 ## Jeopardy when you lead (`driveRival` in `race.js`)
 
 - **Medium and Hard only; Easy is untouched.** While you are leading, the driver in second place (only that one car)
   tries a little harder the further ahead you get: nothing while your lead is under 1.5 seconds (`CHASE_FROM`), rising
   smoothly to all of it at 4 seconds (`CHASE_FULL`). All of it is +3% top speed on Medium and +5% on Hard (`CHASE`),
-  and a stronger push out of the corners (`CHASE_PUSH`: up to +15% on Medium, +25% on Hard; its own boost is +35%).
+  and a stronger push out of the corners (`CHASE_PUSH`: up to +15% on Medium, +25% on Hard; its own DRS is +35%).
 - **Top speed and push only, never grip.** Its corner speeds and its braking are worked out from the same grip as
-  before, so it corners, brakes and crashes exactly as it always did. Weather and boosts do not change grip, and
+  before, so it corners, brakes and crashes exactly as it always did. Weather and DRS do not change grip, and
   neither does this.
 - It eases in and out over a second or two (`CHASE_EASE`), so there is no surge and nothing jumps. If the chasing car
-  fires one of its own boosts, the bigger of the two counts: they do not add up, so its top speed never goes past the
+  opens its own DRS, the bigger of the two counts: they do not add up, so its top speed never goes past the
   cap. It stops the moment you are no longer leading, or either of you has finished.
 - Who is second is looked at ten times a second, with the position tower (`orderTick`). Testing:
   `window.__noJeopardy = true` switches it off, `__autoPace` (say 1.05) makes the test driver quicker or slower through
@@ -309,8 +341,8 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 ## The position tower (`buildTower`, `orderTick` in `race.js`)
 
 - The three cards that show the car ahead, you and the car behind (when you lead: the top three) sit **directly under
-  the little map**: bottom right on a tablet or a laptop, above the boost button; top left on a phone on its side,
-  above the steering buttons. On an upright phone there is no room under the map, so they keep to the left edge. The
+  the little map**: bottom right on a tablet or a laptop, above the DRS button; top left on a phone on its side,
+  above the thumb stick (or the steering buttons). On an upright phone there is no room under the map, so they keep to the left edge. The
   map moves up by exactly the height of the cards (`--tw-n`, `--tw-rh` and `--tw-at` in `style.css`).
 - **Each driver has one card, made once for the race and never rebuilt.** A card is moved with a transform and faded
   with opacity, so two drivers swapping places slide past each other in 0.3 seconds; one coming into the three slides
@@ -349,7 +381,7 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
   `PIT_CATCH`, is a car caught with GO held.) The help changes speed and steering only, never the grip. From full
   speed, letting go 60 m before the box still stops inside it; later than that the car runs through, and the banner
   says "Missed it! Pit again next lap". The crew only step in when a stop would do you some good (your first stop, or
-  a boost to win back): otherwise lifting off in the lane is just lifting off. Nor do they grab a car that is
+  a go of DRS to win back): otherwise lifting off in the lane is just lifting off. Nor do they grab a car that is
   already in the box going too fast to stop in it (that is braking for the first corner, not pitting). And
   "Missed it!" only shows if you let go of GO for the box: hold GO all the way through, or press it again before
   the box, and the banner says nothing, because driving on was your choice.
@@ -362,14 +394,14 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 - Each of the four wheels takes two taps (old one off, new one on), or keys 1 to 4. The clock runs from the moment
   you stop to the last wheel; the race clock never stops, so the rivals keep racing. Half a second after the last wheel
   the car is let go, and the stop time stays up as you drive off (`PIT_SHOW`).
-- The reward: all three boosts back, and a car that looks like new (crash damage only ever changed its looks).
+- The reward: all three goes of DRS back, and a car that looks like new (crash damage only ever changed its looks).
 - Each rival stops once, on its second, third or fourth lap (shared out so they do not all come in together), for
   2.6 to 4.4 seconds, in the furthest free bay. If every bay is taken it tries again next lap; nobody pits on the last
   lap. Cars still racing go round a car standing in the pits (or your car, while your crew are slowing it into its
   box), and on an open circuit a car close behind one slowing into the pits (or pulling out) waits until it can get
   round, instead of driving through it.
 - Balance: a rival's stop costs it about 10 seconds; a child's stop, with the wheels changed in about four seconds,
-  costs about the same, so pitting keeps your place among the rivals and gives you three boosts. (Measured with the
+  costs about the same, so pitting keeps your place among the rivals and gives you your DRS back. (Measured with the
   long box and the crew's help, against the short box before Stage 10: Monza 10.0 s, was 10.5; Monaco 8.3, was 8.3;
   Spa 8.7, was 8.7; Singapore 8.6, was 8.8.) Driving on without
   stopping is allowed and gains those 10 seconds: a choice, never a punishment.
@@ -423,8 +455,8 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
   (kept apart), and best qualifying lap, each with its date. Kept under `ffv_records`. Shown on the Records screen, on each circuit's card, on the set-up screen,
   and as "New record!" on the results.
 - **The best lap is the lap your ghost drives.** Only a proper flying lap counts for it: from the line to the line (a
-  race's first lap starts from the grid, so it does not), with no boost and no pit stop in it. That keeps the time
-  trial fair: a lap you could only do with a boost would be a ghost you could never catch.
+  race's first lap starts from the grid, so it does not), with no DRS and no pit stop in it. That keeps the time
+  trial fair: a lap you could only do with DRS would be a ghost you could never catch.
 - Every lap you drive is recorded, twenty times a second. When a lap is a new best, in a time trial, in qualifying or
   in a race, its recording becomes the ghost (`ffv_ghost_<circuit>`), exactly as the time trial always kept it.
 - Best laps from before the records board (`ffv_raceBest_<circuit>`) are carried over without a date, and that key is
@@ -441,7 +473,7 @@ maker's name or logo is shown anywhere: the buttons are drawn as plain shapes (�
 | Right trigger (R2), or R1 above it | GO: the trigger works by how far you squeeze it | |
 | Left trigger (L2), or L1 above it | BRAKE: the same | |
 | Left stick, or the D-pad | Steer (the stick by how far you push it) | Move the yellow ring |
-| ✕ cross (or □ square while driving) | Overtake boost | Choose |
+| ✕ cross (or □ square while driving) | DRS | Choose |
 | △ triangle | Change the camera | |
 | ☰ options | Pause, and carry on | |
 | ○ circle | Carry on (when paused); close a replay | Back |
@@ -449,7 +481,7 @@ maker's name or logo is shown anywhere: the buttons are drawn as plain shapes (�
 
 - **How far, not just on or off.** A key or a touch button is all or nothing. A trigger says how far it is squeezed,
   so half a squeeze is half the push or half the braking (`gasK`, `brakeK` in `drivePlayer`). **Only the push and the
-  braking change: never the grip, the steering limit or the top speed.** Weather and boosts never change grip either.
+  braking change: never the grip, the steering limit or the top speed.** Weather and DRS never change grip either.
   The stick has a small dead zone in the middle (`DEAD`, 0.12) and is gentle at first, so a nudge is a small turn.
 - **Controller 1 and controller 2.** The first controller to be used is number 1 and the next is number 2; a little
   message says "Controller 1 connected". On your own, either one drives. Unplug one that was driving (or let its
@@ -465,14 +497,14 @@ maker's name or logo is shown anywhere: the buttons are drawn as plain shapes (�
   (`FFVPad.targets()` lists them). Nothing needs a hover or a long press. A box for words (My teams) gets the TV's own
   on-screen keyboard; a drop-down list steps to its next choice each time it is pressed.
 - **A panel that has only just appeared in a race can't be pressed for half a second**, so the thumb that was on the
-  boost button at the flag cannot choose "Race again" by accident.
+  DRS button at the flag cannot choose "Race again" by accident.
 - **The pit stop:** the ring starts on the front left wheel. ✕ twice on each wheel (old one off, new one on); it
   steps to the next wheel by itself, so four wheels are eight presses. The D-pad moves it by hand, and down from the
   rear wheels is "Drive on".
 - **Hints.** While a controller is in use (`pad-on` on `<html>`): How to play puts the controller's card first, the
   pause box shows what each button does, a small bar in the corner of the menus says ✕ Choose and ○ Back, and the
-  pit banner says "Let go of R2!" instead of "Let go of GO!". **The touch buttons step aside** (the boost button stays
-  in the corner as the count of boosts left); one touch of the screen brings them back.
+  pit banner says "Let go of R2!" instead of "Let go of GO!". **The touch buttons step aside** (the DRS button stays
+  in the corner as the count of how many are left); one touch of the screen brings them back.
 - **A gentle shake** (`rumble`, "dual-rumble") on barriers, on bumps with another car and, very lightly, on kerbs:
   short and mild, only on controllers that can, and Settings has "Controller shake" to turn it off (`ffv_rumble`).
 - **The TV layout** (`tv` on `<html>`): on a big screen on its side with no touch, words grow with the height of the
@@ -505,6 +537,78 @@ and what the game does about each:
   device's name (it says it is a TV) or from having no touch and no mouse, and "TV layout: On" in Settings forces it. Offline
   saving (`sw.js`) is skipped where the WebView has no service workers; the app's own files are inside it anyway.
 
+## The thumb stick (`bindStick` in `race.js`)
+
+- **Settings: Steering: Stick or Buttons** (`ffv_steer`). Stick is what a device with a touch screen starts with; the
+  two arrow buttons of before are still there under Buttons, exactly as they were.
+- **Touch anywhere in the bottom left of the picture** (`.stick-zone`: 46% of the width, 68% of the height) and the
+  stick's base appears under your thumb; the knob follows it. Until then the base waits, faint, where the arrow buttons
+  used to be, clear of the edges of a phone with a notch (the safe-area insets).
+- **How far the thumb is to the left or right of where it landed is how much steering you get**: nothing in a small
+  dead zone (`STICK_DEAD`, a tenth of the way), then gently at first (`STICK_CURVE`) up to full lock at the rim. Up and
+  down do nothing. Slide past the rim and the base comes along, so full lock the other way is never far. Let go and it
+  centres over about a tenth of a second (`STICK_BACK`).
+- It goes into the driving exactly where a controller's stick does (`input.stick` beside `input.steer`: a number from
+  -1 to 1), so the same driving help, the same steering limit and the same grip apply.
+- **Each finger is its own:** the stick holds on to the finger that touched it, and GO, BRAKE and DRS each hold their
+  own, so all of them work at once. The zone refuses scrolling, zooming and the long-press menu like the buttons do.
+  It steps aside with the buttons when a controller is driving, in a two-player race, at a pit stop and in a replay.
+- Tested with real touches from the test browser at 844 x 390 (a phone on its side) and 1280 x 800 (a tablet): a
+  slide of 20 px gives 39% of the steering on the phone and 23% on the tablet; the stick, GO and DRS together; and the
+  page never scrolls or zooms.
+
+## Trackside sponsors (`sponsors.js`, `circuits/dressing.js`)
+
+**Every sponsor is made up for this game.** The names, colours and little marks were invented here, drawn with the
+canvas's own shapes and the three fonts the app already carries. Nothing is downloaded and no real company's name,
+lettering, colours or logo is copied or imitated. (There is no way to load your own sponsor pictures: My teams is the
+only place for a family's own names and logos.)
+
+| Sponsor | What it "sells" | Board, lettering, mark colours | Its mark |
+| --- | --- | --- | --- |
+| QUILLON | watches | `#0E1B3D` `#F3EBDD` `#8FD3FF` | a six-sided watch face with two hands |
+| DASHADOO | express parcels | `#00897B` `#FFFFFF` `#D4FF3A` | three arrow-heads |
+| TREADNAUT | racing tyres | `#15171B` `#C6FF00` `#F4F6F8` | a tyre with tread blocks |
+| SKYWHISK | airways | `#2D7FF9` `#FFFFFF` `#FFE14D` | a paper aeroplane |
+| CUMULOO | cloud computers | `#5B3DF5` `#FFFFFF` `#7CF5C8` | three stacked slabs |
+| OTTERLINE | shipping | `#F4F1EA` `#14275A` `#FF5A4E` | a ship with three boxes |
+| ZOOMANE | race fuel | `#FF7A1A` `#1A1440` `#FFF3C4` | a square on its corner, a smaller one inside |
+| FROSKA 0.0 | sparkling drink, no alcohol | `#E8F6FF` `#1247C4` `#19B8D0` | three bubbles |
+| MOLEHILL | bank | `#4A1942` `#FFC9A8` `#FFFFFF` | a coin with a little hill on it |
+| KAZOOBA | orange fizz | `#FFD21F` `#3A1466` `#FF7A1A` | half an orange |
+| BOUNDA | sportswear | `#111111` `#FF2E88` `#FFFFFF` | a ball above its bounce |
+| PIXLARK | cameras | `#20242C` `#19D3E0` `#F4F6F8` | a camera's iris |
+
+- **To change one**, change its line in `SPONSORS` at the top of `sponsors.js` (name, the small line under it, three
+  colours, one of three lettering styles, one of the marks). **Who sponsors which race** is `CIRCUIT_SPONSORS` just
+  below: each circuit has a title partner, which names the race on the start gantry and the footbridges ("QUILLON
+  MONZA GRAND PRIX") and has the most boards, and three partners seen next most; everyone else fills the gaps.
+  Monza: Quillon. Silverstone: Molehill. Monaco: Otterline. Suzuka: Dashadoo. Las Vegas: Zoomane. Jeddah: Skywhisk.
+  Singapore: Pixlark. Spa: Cumuloo. São Paulo: Kazooba. Australia: Treadnaut.
+- **One picture for all of it:** `atlasFor` draws sixteen boards (the twelve sponsors, the game's own, and three for
+  the circuit's title partner) into one canvas, 2048 px square on High and 1024 on Medium and Low, with mipmaps and
+  anisotropic filtering so they read from far off. It is drawn once and kept; only the title partner's three boards
+  are drawn again for each circuit.
+- **Where they go** (`dress` in `circuits/dressing.js`, called by `boards` in `circuits/common.js`):
+  - **banners on the track side of the barriers** in runs of five of one sponsor: the whole start straight, every
+    braking zone (from 330 m before the corner), in front of every grandstand, along the pit wall and other concrete
+    walls, and on a street circuit three runs in four all the way round. They hang a few centimetres in front of the
+    wall, inside it, so nothing behind can clash with them, and they are never on the road, the kerbs or the apex of a
+    tight corner. **Tyre walls get covers**: a run of covers, then a run of bare tyres.
+  - **taller boards behind the barrier** in runs of three, at the spots each circuit had already cleared for boards
+    (its `skip` rule: not at the pits, a grandstand, a bridge or a building), on both sides.
+  - **big logos painted on the asphalt run-off** of the corners that have one (never on grass, gravel or the road),
+    written to be read from the track side, the title partner's among them.
+  - **hoardings on posts** just past the end of a few grandstands, and the race's name on the **start gantry** and on
+    the **footbridges** (Monza, Silverstone).
+- **Night races** (Las Vegas, Jeddah, Singapore): the boards are lit from inside. Their picture is also their glow,
+  which the race turns up in the dark as it does for lit windows.
+- **It is five things to draw**, however many boards there are (about 1,500 to 3,100 a circuit, some 3,000 to 6,400
+  triangles): the lit faces, their dark backs and posts, the painted logos, and the 300/200/100 boards with their
+  backs. The old boards were three, so a circuit costs two more (one more where no corner has an asphalt run-off). **Low graphics** has the smaller atlas, banners only on the start straight
+  and in the braking zones (every other run), boards on one side only, half the painted logos and no hoardings.
+- Not done: banners on the pit buildings themselves (the pit wall has them).
+
 ## Two players (`race.js`, `app.js`)
 
 - Choose **2 players** when setting up a **Quick race** or a **Time trial**. Each player picks a team; player 2 cannot
@@ -513,14 +617,14 @@ and what the game does about each:
 - **The grid is the two of you and nine rivals**, eleven cars as ever. You both start at the back, in the last two
   boxes, and take turns at who has the one in front. In a time trial you start side by side with no rivals.
 - **The screen splits in two, side by side:** each half has its own camera (and choice of the four views), place,
-  lap, clock, speed, boosts, little map, three position cards, cockpit steering wheel and pit banner. "Two-player
+  lap, clock, speed, DRS, little map, three position cards, cockpit steering wheel and pit banner. "Two-player
   screen" in Settings (or on the set-up screen) changes it to top and bottom (`ffv_split`).
   Measured on a 16:9 screen: side by side, each view is 8:9 and sees about 65 degrees across (the whole screen sees
   about 90); top and bottom, each is 32:9 and sees about 104 degrees across, but is only half as tall, so less of the
   road ahead fits in. Both are comfortable to race in. Side by side is the usual one because each player's half is
   on their own side of the sofa. The angle of view is adjusted for each shape (`viewFov`).
 - **Player 1 has controller 1 and player 2 has controller 2.** Sharing a laptop's keyboard instead: player 1 has the
-  arrow keys (Space to brake, B to boost, C for the camera) and player 2 has W A S D (Shift to boost, Q for the
+  arrow keys (Space to brake, B for DRS, C for the camera) and player 2 has W A S D (Shift for DRS, Q for the
   camera; at a pit stop W A S D moves the ring and Shift presses). Either player can pause; it pauses both.
 - **One picture, drawn twice.** There is one renderer and one scene. Each frame the cars are driven once (in the same
   small steps as always), then the scene is drawn twice, once from each camera into its own part of the screen (two
@@ -542,7 +646,7 @@ and what the game does about each:
   **P2** tags, and the podium and the replay fill the whole screen. The replay follows whichever of you did better.
   **The chequered-flag shot** by the marshal is for whichever of you wins, in that player's half; if a rival wins,
   nobody gets it.
-- **Pit stops, boosts and damage are each player's own:** three boosts each, a pit stop each (in a 5-lap race) with
+- **Pit stops, DRS and damage are each player's own:** three goes of DRS each, a pit stop each (in a 5-lap race) with
   its own wheel-changing panel in that player's half, and the rivals steer round either of you standing in the box.
   You can slipstream each other. Straight nose to tail, the one behind is slowed to the speed of the one in front, who
   gets a small shove, so the one behind steers round (as behind a rival). Only as much as they are nose to tail:
@@ -571,6 +675,7 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
 | `ffv_names`, and the databases `ffv_teams` and `ffv_cards` | My teams: names and colours, logos, and the cards' pictures |
 | `ffv_laps`, `ffv_difficulty`, `ffv_quali`, `ffv_team`, `ffv_units`, `ffv_raceCam`, `ffv_raceHelp`, `ffv_raceSound`, `ffv_raceEngine`, `ffv_volume`, `ffv_raceQuality`, `ffv_autoLevel` | Your choices on the menus and the racing screen |
 | `ffv_team2`, `ffv_raceCam2`, `ffv_split`, `ffv_rumble`, `ffv_tv` | Player 2's team and camera, how the screen splits, the controller's shake, the TV layout (new in Stage 11) |
+| `ffv_steer` | Touch steering: `stick` or `buttons` (new in Stage 12) |
 
 ## Sound
 
@@ -759,7 +864,7 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
 
 ## Rules for this game
 
-- Made-up teams, drivers and sponsors only (all in `teams.js`). No real series, team, sponsor, hotel or company names or logos. Real place
+- Made-up teams, drivers and sponsors only (the teams and drivers in `teams.js`, the trackside sponsors in `sponsors.js`). No real series, team, sponsor, hotel or company names or logos. Real place
   names are fine. A real corner that is named after a sponsor gets a plain name here instead (see `suzuka.js`).
 - Crash damage changes how a car looks, never how it drives. Weather never changes grip.
 - Everything saved on the device starts with `ffv_` (the owner's other apps share the same web address), and so does
