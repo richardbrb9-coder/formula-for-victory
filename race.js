@@ -2365,6 +2365,9 @@ function listen() {
     window.addEventListener('keydown', onKeyDown, o);
     window.addEventListener('keyup', e => { const k = keyFor(e.code); if (k) k[0].input[k[1]] = false; }, o);
     window.addEventListener('blur', () => { clearInput(); }, o);
+    // (the screen turned round mid-drag: where the thumb landed means nothing now, so the stick lets go; touch it again)
+    window.addEventListener('orientationchange', () => stickLetGo(), o);
+    if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', () => stickLetGo(), o);
     if (window.FFVPad) { window.FFVPad.onRace = onPad; window.FFVPad.onLost = onPadLost; }
 }
 function unlisten() {
