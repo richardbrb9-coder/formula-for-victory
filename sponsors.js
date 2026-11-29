@@ -13,11 +13,11 @@ export const SPONSORS = [
     { id: 'quillon',   name: 'QUILLON',   line: 'WATCHES',          bg: '#0E1B3D', fg: '#F3EBDD', accent: '#8FD3FF', font: 'wide',  mark: 'hexclock' },
     { id: 'dashadoo',  name: 'DASHADOO',  line: 'EXPRESS PARCELS',  bg: '#00897B', fg: '#FFFFFF', accent: '#D4FF3A', font: 'slant', mark: 'chevrons' },
     { id: 'treadnaut', name: 'TREADNAUT', line: 'RACING TYRES',     bg: '#15171B', fg: '#C6FF00', accent: '#F4F6F8', font: 'block', mark: 'tyre' },
-    { id: 'skywhisk',  name: 'SKYWHISK',  line: 'AIRWAYS',          bg: '#2D7FF9', fg: '#FFFFFF', accent: '#FFE14D', font: 'slant', mark: 'plane' },
+    { id: 'skywhisk',  name: 'SKYWHISK',  line: 'AIRWAYS',          bg: '#1B2A6B', fg: '#FFE14D', accent: '#FF8FA3', font: 'slant', mark: 'plane' },
     { id: 'cumuloo',   name: 'CUMULOO',   line: 'CLOUD COMPUTERS',  bg: '#5B3DF5', fg: '#FFFFFF', accent: '#7CF5C8', font: 'wide',  mark: 'stack' },
     { id: 'otterline', name: 'OTTERLINE', line: 'SHIPPING',         bg: '#F4F1EA', fg: '#14275A', accent: '#FF5A4E', font: 'block', mark: 'ship' },
     { id: 'zoomane',   name: 'ZOOMANE',   line: 'RACE FUEL',        bg: '#FF7A1A', fg: '#1A1440', accent: '#FFF3C4', font: 'block', mark: 'flame' },
-    { id: 'froska',    name: 'FROSKA 0.0', line: 'SPARKLING, NO ALCOHOL', bg: '#E8F6FF', fg: '#1247C4', accent: '#19B8D0', font: 'slant', mark: 'bubbles' },
+    { id: 'froska',    name: 'FROSKA',    line: 'SPARKLING WATER',  bg: '#E8F6FF', fg: '#1247C4', accent: '#19B8D0', font: 'slant', mark: 'bubbles' },
     { id: 'molehill', name: 'MOLEHILL', line: 'BANK',             bg: '#4A1942', fg: '#FFC9A8', accent: '#FFFFFF', font: 'wide',  mark: 'coin' },
     { id: 'kazooba',  name: 'KAZOOBA',  line: 'ORANGE FIZZ',      bg: '#FFD21F', fg: '#3A1466', accent: '#FF7A1A', font: 'block', mark: 'slice' },
     { id: 'bounda',    name: 'BOUNDA',    line: 'SPORTSWEAR',       bg: '#111111', fg: '#FF2E88', accent: '#FFFFFF', font: 'slant', mark: 'bounce' },
@@ -51,7 +51,7 @@ export function sponsorsFor(circuitId) {
     return { title, partners, order: order.map(cellOf) };
 }
 // the race's name, after its title partner: "QUILLON MONZA GRAND PRIX"
-export const raceName = circuit => `${sponsorsFor(circuit.id).title.name.replace(/ 0\.0$/, '')} ${String(circuit.name || '').toUpperCase()} GRAND PRIX`;
+export const raceName = circuit => `${sponsorsFor(circuit.id).title.name} ${String(circuit.name || '').toUpperCase()} GRAND PRIX`;
 
 // ---------------------------------------------------------------------
 //  The marks: each is drawn inside a square (centre cx, cy; half-size r) with the canvas's own shapes
@@ -89,10 +89,13 @@ const MARKS = {
         [s.accent, s.fg, s.accent].forEach((c, i) => { x.fillStyle = c; x.fillRect(cx - r * 0.62 + i * r * 0.4, cy - r * 0.42, r * 0.34, r * 0.4); });
         x.strokeStyle = s.accent; x.lineWidth = r * 0.11; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx - r * 0.9, cy + r * 0.8); x.quadraticCurveTo(cx - r * 0.45, cy + r * 0.6, cx, cy + r * 0.8); x.quadraticCurveTo(cx + r * 0.45, cy + r, cx + r * 0.9, cy + r * 0.8); x.stroke();
     },
-    // a square on its corner with a smaller one inside it, like a flame in a lamp
+    // a flame: a round-bottomed drop, licking up to a point that leans to one side, with a smaller one inside it
     flame(x, cx, cy, r, s) {
-        x.fillStyle = s.fg; poly(x, [[cx, cy - r * 0.92], [cx + r * 0.72, cy], [cx, cy + r * 0.92], [cx - r * 0.72, cy]]); x.fill();
-        x.fillStyle = s.accent; poly(x, [[cx, cy - r * 0.2], [cx + r * 0.36, cy + r * 0.3], [cx, cy + r * 0.74], [cx - r * 0.36, cy + r * 0.3]]); x.fill();
+        const drop = (k, c) => { x.fillStyle = c; x.beginPath(); x.moveTo(cx + r * 0.18 * k, cy - r * 0.95 * k);
+            x.bezierCurveTo(cx + r * 0.75 * k, cy - r * 0.35 * k, cx + r * 0.78 * k, cy + r * 0.2 * k, cx + r * 0.62 * k, cy + r * 0.48 * k);
+            x.arc(cx, cy + r * 0.3 * k, r * 0.64 * k, Math.atan2(0.18, 0.62), Math.PI - Math.atan2(0.18, 0.62));
+            x.bezierCurveTo(cx - r * 0.85 * k, cy - r * 0.1 * k, cx - r * 0.2 * k, cy - r * 0.35 * k, cx + r * 0.18 * k, cy - r * 0.95 * k); x.fill(); };
+        drop(1, s.fg); x.save(); x.translate(0, r * 0.32); drop(0.55, s.accent); x.restore();
     },
     // three bubbles rising
     bubbles(x, cx, cy, r, s) {
@@ -176,7 +179,7 @@ export function atlasFor(circuit, size = 2048) {
     const x = canvas.getContext('2d'), { title } = sponsorsFor(circuit.id);
     x.setTransform(size / 2048, 0, 0, size / 2048, 0, 0);
     // the race's name: the title partner's colours, its mark, and the name over two lines
-    drawBoard(x, { ...title, name: title.name.replace(/ 0\.0$/, '') + ' ' + String(circuit.name || '').toUpperCase() }, 1024, 6 * 256, 1024, 256, { line: 'GRAND PRIX' });
+    drawBoard(x, { ...title, name: title.name + ' ' + String(circuit.name || '').toUpperCase() }, 1024, 6 * 256, 1024, 256, { line: 'GRAND PRIX' });
     drawBoard(x, title, 0, 7 * 256, 1024, 256, { swap: true });
     drawBoard(x, title, 1024, 7 * 256, 1024, 256, { line: 'OFFICIAL PARTNER OF THE GRAND PRIX' });
     return canvas;

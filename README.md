@@ -569,11 +569,11 @@ only place for a family's own names and logos.)
 | QUILLON | watches | `#0E1B3D` `#F3EBDD` `#8FD3FF` | a six-sided watch face with two hands |
 | DASHADOO | express parcels | `#00897B` `#FFFFFF` `#D4FF3A` | three arrow-heads |
 | TREADNAUT | racing tyres | `#15171B` `#C6FF00` `#F4F6F8` | a tyre with tread blocks |
-| SKYWHISK | airways | `#2D7FF9` `#FFFFFF` `#FFE14D` | a paper aeroplane |
+| SKYWHISK | airways | `#1B2A6B` `#FFE14D` `#FF8FA3` | a yellow paper aeroplane on deep indigo |
 | CUMULOO | cloud computers | `#5B3DF5` `#FFFFFF` `#7CF5C8` | three stacked slabs |
 | OTTERLINE | shipping | `#F4F1EA` `#14275A` `#FF5A4E` | a ship with three boxes |
-| ZOOMANE | race fuel | `#FF7A1A` `#1A1440` `#FFF3C4` | a square on its corner, a smaller one inside |
-| FROSKA 0.0 | sparkling drink, no alcohol | `#E8F6FF` `#1247C4` `#19B8D0` | three bubbles |
+| ZOOMANE | race fuel | `#FF7A1A` `#1A1440` `#FFF3C4` | a flame, a smaller one inside |
+| FROSKA | sparkling water | `#E8F6FF` `#1247C4` `#19B8D0` | three bubbles |
 | MOLEHILL | bank | `#4A1942` `#FFC9A8` `#FFFFFF` | a coin with a little hill on it |
 | KAZOOBA | orange fizz | `#FFD21F` `#3A1466` `#FF7A1A` | half an orange |
 | BOUNDA | sportswear | `#111111` `#FF2E88` `#FFFFFF` | a ball above its bounce |
