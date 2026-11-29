@@ -1485,7 +1485,7 @@ function podiumScene() {
     const P = race.podium, at = pathAt(PODIUM_D, 0, 0), c = Math.cos(at.heading), sn = Math.sin(at.heading);
     podium.group.position.set(at.x, at.y, at.z); podium.group.rotation.y = at.heading; podium.group.visible = true;
     P.x = at.x; P.y = at.y; P.z = at.z; P.heading = at.heading;
-    for (const r of field) { r.holder.visible = false; r.v = 0; showDetail(r, true); r.boostOn = false; if (r.trail) { r.trail.visible = false; r.trailK = 0; } }
+    for (const r of field) { r.holder.visible = false; r.v = 0; showDetail(r, true); r.boostOn = false; if (r.trail) { r.trail.visible = false; r.trailK = 0; } if (r.flapK) { r.flapK = 0; setDrsFlap(r.model.group, 0); } }   // (and the DRS flap shut: the podium has no frames of driving to close it)
     P.top.forEach((row, i) => {
         const r = row.c, [, z, h, turn] = STEPS[i];
         r.x = at.x + z * sn; r.z = at.z + z * c; r.heading = at.heading + turn; r.v = 0; r.steer = turn ? Math.sign(turn) * 0.3 : 0.22;
