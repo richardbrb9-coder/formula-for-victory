@@ -2,6 +2,7 @@
 // copies in monza-scenery.js). Everything here follows the road's own height, so it works on a hilly circuit too.
 import * as THREE from '../lib/three.module.min.js';
 import * as SC from '../scenery.js';
+import { dress } from './dressing.js';
 
 export const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // The height of a ground mesh made as a grid (nx by nz cells of 'cell' metres from x0, z0; 'pos' its corners, x y z,
@@ -54,6 +55,7 @@ export class Quads {
 // Neighbouring stands (within 'reach' metres round the lap of each other) are baked together and drawn as one.
 export function buildStands(ctx, STANDS, roof = 0x1E3A8A, far = 950, reach = 420) {
     const { T, group } = ctx, L = T.trackLen, stands = [];
+    ctx.standList = STANDS;   // (the sponsors' banners and hoardings want to know where the stands are: see dressing.js)
     for (const [d, side, len, rows, gap, colour] of STANDS) {
         const s = T.sampleAt(d);
         const st = SC.grandstand(ctx, d, side * ((side > 0 ? s.wl : s.wr) + gap), len, rows, colour || roof);
@@ -89,10 +91,10 @@ export function shareMaterials(objs) {
 // is this spot (which side of the track, how far round, how far beyond the wall) taken up by a grandstand?
 export const onStand = (STANDS, L, d, side, clear) => STANDS.some(([sd, ss, len, rows, gap]) => side === ss && Math.abs(wrapD(d - sd, L)) < len / 2 + 8 && clear < gap + rows * 0.9 + 9);
 
-// Advertising boards for made-up brands behind the barrier on the straights, and 300/200/100 boards before the big stops.
-// skip(d, side): leave a board out here. All the boards are three drawings (faces, backs, numbers).
-export function boards(ctx, { skip = () => false, braking = [], every = 78, gap = 0.9, maxBend = 0.003 }) {
-    const { T, group } = ctx, L = T.trackLen, faces = new Quads(), backs = new Quads(), nums = new Quads(), NB = SC.BRANDS.length;
+// The sponsors' boards (made-up brands: see sponsors.js and dressing.js) and the 300/200/100 boards before the big stops.
+// skip(d, side): leave a board behind the barrier out here.
+export function boards(ctx, { skip = () => false, braking = [], every = 78, gap = 0.9, maxBend = 0.003, stands = null }) {
+    const { T, group } = ctx, L = T.trackLen, backs = new Quads(), nums = new Quads();
     const wallAt = (s, side) => side > 0 ? s.wl : s.wr;
     const board = (q, d, lat, w, y0, y1, uv, backToo = true) => {
         const c = T.pathAt(d, lat, 0), ax = Math.cos(c.heading) * w / 2, az = -Math.sin(c.heading) * w / 2, sg = Math.sign(lat);
@@ -100,23 +102,8 @@ export function boards(ctx, { skip = () => false, braking = [], every = 78, gap 
         q.add(p(-1, y0), p(1, y0), p(-1, y1), p(1, y1), uv || [0, 0, 1, 0, 0, 1, 1, 1]);
         if (backToo) { const n = T.sampleAt(d).n, o = 0.07 * sg, b = (k, y) => [c.x + ax * k * sg + n.x * o, c.y + y, c.z + az * k * sg + n.z * o]; backs.add(b(1, y0 - 0.7), b(-1, y0 - 0.7), b(1, y1 + 0.05), b(-1, y1 + 0.05)); }
     };
-    let k = 0;
-    for (let d = 40; d < L - 20; d += every) {
-        const s = T.sampleAt(d); if (Math.abs(s.ks) > maxBend) continue;
-        const side = k % 2 ? 1 : -1; k++;
-        if (skip(d, side)) continue;
-        const b = k % NB, v0 = 1 - (b + 1) / NB, v1 = 1 - b / NB;
-        board(faces, d, side * (wallAt(s, side) + gap), 7, 0.75, 2.05, [0, v0, 1, v0, 0, v1, 1, v1]);
-    }
-    if (!faces.empty) {
-        const fm = faces.mesh(new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide, map: SC.canvasTex(512, 96 * NB, (x, w) => {
-            SC.BRANDS.forEach(([text, bg, fg], i) => {
-                const y = i * 96; x.fillStyle = bg; x.fillRect(0, y, w, 96); x.fillStyle = fg; x.font = '900 54px Arial Black, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
-                const tw = x.measureText(text).width; if (tw > w - 24) x.font = `900 ${Math.floor(54 * (w - 24) / tw)}px Arial Black, Arial`; x.fillText(text, w / 2, y + 48 + 3);
-            });
-        }, false) }));
-        fm.castShadow = true; group.add(fm);
-    }
+    // the sponsors' boards, banners and painted logos (all made-up brands): see dressing.js
+    dress(ctx, { skip, braking, every, gap, maxBend, stands: stands || ctx.standList || [] });
     for (const at of braking) [300, 200, 100].forEach((m, j) => {
         const d = at - m, s = T.sampleAt(d);
         for (const side of [1, -1]) board(nums, d, side * (wallAt(s, side) + Math.min(0.7, gap)), 1.5, 0.9, 2.5, [j / 3, 0, (j + 1) / 3, 0, j / 3, 1, (j + 1) / 3, 1]);

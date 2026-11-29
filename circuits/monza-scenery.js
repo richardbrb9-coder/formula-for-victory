@@ -4,6 +4,7 @@
 // crossing over the track on its bridge, advertising boards for made-up brands, and braking boards before the chicanes.
 import * as THREE from '../lib/three.module.min.js';
 import * as SC from '../scenery.js';
+import { boards } from './common.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const wrapAngle = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
@@ -103,49 +104,13 @@ export function monzaScenery(ctx) {
     // --- a footbridge with a banner, on the run down to the first chicane ---
     {
         const bd = 395, s = T.sampleAt(bd), span = s.wl + s.wr + 6, bridge = new THREE.Group();
-        SC.footbridge(bridge, span, 'FORMULA FOR VICTORY');
+        SC.footbridge(bridge, span, SC.raceBanner(ctx.circuit));
         const bp = T.pathAt(bd, (s.wl - s.wr) / 2, 0); bridge.position.set(bp.x, 0, bp.z); bridge.rotation.y = bp.heading + Math.PI / 2; group.add(bridge);
         group.add(SC.mergeStatic([bridge]));
     }
 
-    // --- advertising boards for made-up brands, behind the barrier on the straights; braking boards before the big stops ---
-    {
-        const faces = new Quads(), backs = new Quads(), nums = new Quads(), NB = SC.BRANDS.length;
-        const board = (q, d, lat, w, y0, y1, uv, backToo = true) => {
-            const c = T.pathAt(d, lat, 0), ax = Math.cos(c.heading) * w / 2, az = -Math.sin(c.heading) * w / 2, sg = Math.sign(lat);
-            // (written so the picture reads the right way round from the track)
-            const p = (k, y) => [c.x + ax * k * sg, y, c.z + az * k * sg];
-            q.add(p(-1, y0), p(1, y0), p(-1, y1), p(1, y1), uv || [0, 0, 1, 0, 0, 1, 1, 1]);
-            if (backToo) { const n = T.sampleAt(d).n, o = 0.07 * sg, b = (k, y) => [c.x + ax * k * sg + n.x * o, y, c.z + az * k * sg + n.z * o]; backs.add(b(1, y0 - 0.7), b(-1, y0 - 0.7), b(1, y1 + 0.05), b(-1, y1 + 0.05)); }
-        };
-        let k = 0;
-        for (let d = 40; d < L - 20; d += 78) {
-            const s = T.sampleAt(d); if (Math.abs(s.ks) > 0.003) continue;
-            const side = k % 2 ? 1 : -1; k++;
-            if (inZone(d, 5200, 600) || STANDS.some(([sd, ss, len]) => ss === side && Math.abs(wrapD(d - sd, L)) < len / 2 + 12)) continue;
-            if (side < 0 && inZone(d, 3270, 3350) || side > 0 && inZone(d, 3270, 3350)) continue;
-            const b = k % NB, v0 = 1 - (b + 1) / NB, v1 = 1 - b / NB;   // (every brand's picture is one strip of the same picture)
-            board(faces, d, side * (wallAt(s, side) + 0.9), 7, 0.75, 2.05, [0, v0, 1, v0, 0, v1, 1, v1]);
-        }
-        const fm = faces.mesh(new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide, map: SC.canvasTex(512, 96 * NB, (x, w) => {
-            SC.BRANDS.forEach(([text, bg, fg], i) => {
-                const y = i * 96; x.fillStyle = bg; x.fillRect(0, y, w, 96); x.fillStyle = fg; x.font = '900 54px Arial Black, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
-                const tw = x.measureText(text).width; if (tw > w - 24) x.font = `900 ${Math.floor(54 * (w - 24) / tw)}px Arial Black, Arial`; x.fillText(text, w / 2, y + 48 + 3);
-            });
-        }, false) }));
-        fm.castShadow = true; group.add(fm);
-        // braking boards: 300, 200, 100
-        for (const at of BRAKING) [300, 200, 100].forEach((m, j) => {
-            const d = at - m, s = T.sampleAt(d);
-            for (const side of [1, -1]) board(nums, d, side * (wallAt(s, side) + 0.7), 1.5, 0.9, 2.5, [j / 3, 0, (j + 1) / 3, 0, j / 3, 1, (j + 1) / 3, 1]);
-        });
-        const nm = nums.mesh(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: SC.canvasTex(384, 128, (x, w, h) => {
-            x.fillStyle = '#f4f4f0'; x.fillRect(0, 0, w, h);
-            ['300', '200', '100'].forEach((t, j) => { x.fillStyle = '#111'; x.fillRect(j * 128, 0, 4, h); x.font = '900 60px Arial Black, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, j * 128 + 66, h / 2 + 4); });
-        }, false) }));
-        group.add(nm);
-        const bm = backs.mesh(new THREE.MeshStandardMaterial({ color: 0x2a2f39, roughness: 0.8, side: THREE.DoubleSide })); bm.castShadow = true; group.add(bm);
-    }
+    // --- the sponsors' boards, banners and painted logos (made-up brands: see dressing.js), and braking boards before the big stops ---
+    boards(ctx, { braking: BRAKING, stands: STANDS, skip: (d, side) => inZone(d, 5200, 600) || inZone(d, 3270, 3350) || STANDS.some(([sd, ss, len]) => ss === side && Math.abs(wrapD(d - sd, L)) < len / 2 + 12) });
 
     // --- the park: tall trees close round the track, thinning out further away ---
     {

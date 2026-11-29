@@ -8,6 +8,7 @@
 import * as THREE from './lib/three.module.min.js';
 import * as SC from './scenery.js';
 import { streakTexture, kerbTextures, steelTexture, blockTexture, wireTexture } from './trackdetail.js';
+import { raceName, sponsorsFor } from './sponsors.js';
 
 export const KERB_KS = 0.004;     // corners sharper than this get kerbs
 export const KERB_W = 1.3;        // how wide a kerb is (metres)
@@ -339,9 +340,11 @@ export function buildTrackMeshes(T, GRID) {
         for (const x0 of [0, w - 144]) for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? '#14171c' : '#f4f6f8'; x.fillRect(x0 + i * 24, j * 24, 24, 24); }
         x.fillStyle = '#e10600'; x.fillRect(144, 0, 10, h); x.fillRect(w - 154, 0, 10, h);
         x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#f4f6f8';
-        const name = String(C.name || '').toUpperCase(); let px = 58; x.font = `900 ${px}px Orbitron, 'Arial Black', sans-serif`;
-        while (px > 26 && x.measureText(name + '  ·  GRAND PRIX').width > w - 360) { px -= 2; x.font = `900 ${px}px Orbitron, 'Arial Black', sans-serif`; }
-        x.fillText(name + '  ·  GRAND PRIX', w / 2, h / 2 + 3);
+        // (the race is named after its title partner, a made-up sponsor: see sponsors.js)
+        const name = raceName(C), partner = sponsorsFor(C.id).title; let px = 58; x.font = `900 ${px}px Orbitron, 'Arial Black', sans-serif`;
+        x.fillStyle = partner.bg; x.fillRect(154, 0, 12, h); x.fillRect(w - 166, 0, 12, h); x.fillStyle = partner.fg; x.fillRect(166, 0, 5, h); x.fillRect(w - 171, 0, 5, h); x.fillStyle = '#f4f6f8';
+        while (px > 26 && x.measureText(name).width > w - 380) { px -= 2; x.font = `900 ${px}px Orbitron, 'Arial Black', sans-serif`; }
+        x.fillText(name, w / 2, h / 2 + 3);
     }, false);
     const SW = Math.min(span - 1.5, 17), board = new THREE.Mesh(new THREE.BoxGeometry(0.16, SW * 96 / 1024, SW), new THREE.MeshStandardMaterial({ map: sign, emissiveMap: sign, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.6 }));
     board.position.set(0, TOP + 0.12 + SW * 48 / 1024, mid); board.castShadow = true; gantry.add(board);

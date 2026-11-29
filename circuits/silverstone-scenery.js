@@ -102,7 +102,7 @@ export function silverstoneScenery(ctx) {
     // --- a footbridge over the Wellington Straight ---
     {
         const bd = 1520, s = T.sampleAt(bd), span = s.wl + s.wr + 6, bridge = new THREE.Group();
-        SC.footbridge(bridge, span, 'FORMULA FOR VICTORY');
+        SC.footbridge(bridge, span, SC.raceBanner(ctx.circuit));
         const bp = T.pathAt(bd, (s.wl - s.wr) / 2, 0); bridge.position.set(bp.x, 0, bp.z); bridge.rotation.y = bp.heading + Math.PI / 2; group.add(bridge);
         group.add(SC.mergeStatic([bridge]));
     }

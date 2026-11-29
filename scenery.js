@@ -3,6 +3,7 @@
 import * as THREE from './lib/three.module.min.js';
 import { STANDS, PITS, BRIDGE } from './standdata.js';
 import { makeSky } from './backdrop.js';
+import { drawBoard, sponsorsFor, raceName } from './sponsors.js';
 
 // =====================================================================
 //  QUALITY LEVELS (chosen automatically, or by the player in the race menu)
@@ -449,25 +450,6 @@ export function tyreWalls(ctx) {
     });
     tyres.castShadow = true; ctx.group.add(tyres);
 }
-// advertising boards along the straights, for made-up brands
-export const BRANDS = [['TURBO COLA', '#E10600', '#fff'], ['APEX TYRES', '#111', '#FFB300'], ['NITRO FUEL', '#1E3A8A', '#C6FF00'], ['VELOCITY WATCHES', '#F4F6F8', '#111'],
-                ['VICTORY TV', '#00B8D9', '#111'], ['PIT STOP PIZZA', '#FF6D00', '#fff'], ['FORMULA FOR VICTORY', '#111', '#E10600'], ['GRID GUM', '#7E57C2', '#fff']];
-export function adBoards(ctx, every = 70) {
-    const { trackLen, HW, RUNOFF, samples, N } = ctx;
-    const mats = BRANDS.map(([text, bg, fg]) => new THREE.MeshStandardMaterial({ roughness: 0.6, map: canvasTex(512, 96, (x, w, h) => {
-        x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.font = '900 54px Arial Black, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, h / 2 + 3);
-    }, false) }));
-    const legs = new THREE.MeshStandardMaterial({ color: 0x2a2f39 });
-    let k = 0;
-    for (let d = 30; d < trackLen - 20; d += every) {
-        const i = Math.floor(d / trackLen * N); if (Math.abs(samples[i].ks) > 0.004) continue;
-        const side = k % 2 ? 1 : -1, board = new THREE.Group();
-        const face = new THREE.Mesh(new THREE.BoxGeometry(7, 1.3, 0.12), mats[k++ % mats.length]); face.position.y = 1.4; board.add(face);
-        for (const px of [-3, 3]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.8, 0.12), legs); leg.position.set(px, 0.4, 0); board.add(leg); }
-        board.traverse(o => { o.castShadow = true; });
-        placeBeside(ctx, board, d, side * (HW + RUNOFF + 0.6));
-    }
-}
 // small marshal huts with an orange flag
 export function marshalPosts(ctx, every = 280) {
     const { trackLen, HW, RUNOFF } = ctx;
@@ -586,7 +568,10 @@ export function pitBuilding(sections) {
     return g;
 }
 // The covered footbridge (modelled in Blender), stretched to fit across the track, with a banner on each side
-export function footbridge(group, span, text = 'FORMULA FOR VICTORY') {
+// (banner: a made-up sponsor from sponsors.js, with the words to show as its name; or just some words)
+// a bridge's banner for this circuit: the race's name, in its title partner's colours
+export const raceBanner = circuit => ({ ...sponsorsFor(circuit.id).title, name: raceName(circuit) });
+export function footbridge(group, span, banner = 'FORMULA FOR VICTORY') {
     const B = BRIDGE, sx = span / B.span;
     const mats = {
         concrete: new THREE.MeshStandardMaterial({ color: 0xd4d7dc, vertexColors: true, roughness: 0.85 }),
@@ -599,10 +584,12 @@ export function footbridge(group, span, text = 'FORMULA FOR VICTORY') {
         const mesh = new THREE.Mesh(bakedPart(B, name, 'bridge', false), mats[name]); mesh.scale.x = sx;
         mesh.castShadow = name === 'concrete' || name === 'roof' || name === 'deck'; mesh.receiveShadow = true; group.add(mesh);
     }
-    const signTex = canvasTex(1024, 96, (x, w, h) => { x.fillStyle = '#E10600'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = '900 64px Arial Black, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, h / 2 + 4); }, false);
+    const signTex = canvasTex(1024, 96, (x, w, h) => {
+        if (typeof banner === 'object') { drawBoard(x, banner, 0, 0, w, h, { line: '' }); return; }
+        x.fillStyle = '#E10600'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = '900 64px Arial Black, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(banner, w / 2, h / 2 + 4); }, false);
     // the banner hangs under the walkway, facing both ways along the track
     for (const face of [1, -1]) {
-        const sign = new THREE.Mesh(new THREE.PlaneGeometry(span * 0.62, 1.5), new THREE.MeshBasicMaterial({ map: signTex }));
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(span * 0.62, 1.5), new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.6 }));
         sign.position.set(0, B.height - 1.25, face * (B.halfWidth + 0.08)); sign.rotation.y = face > 0 ? 0 : Math.PI; group.add(sign);
     }
 }
