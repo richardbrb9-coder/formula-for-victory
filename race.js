@@ -47,7 +47,7 @@ function buildTrack(scene) {
         made.lod.push({ o, c: ball.center.clone(), far: Math.min(o.userData.far || 1e9, hazeEnd) + ball.radius });
     }
     scene.add(group);
-    return { lightMats: made.lightMats, group, trees: ctx.treeCount || 0, lod: made.lod, noProbe: group.children.filter(o => o.userData.noProbe), setLook: extra.setLook, update: dt => { made.update(camera.position); extra.update(dt, { tunnel: tunnelNow, cam: camera.position }); } };
+    return { lightMats: made.lightMats, group, trees: ctx.treeCount || 0, lod: made.lod, noProbe: group.children.filter(o => o.userData.noProbe), setLook: extra.setLook, update: dt => { made.update(camera.position, splitNow() ? seats[1].camera.position : null); extra.update(dt, { tunnel: tunnelNow, cam: camera.position }); } };
 }
 
 // =====================================================================
@@ -175,7 +175,7 @@ const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14
 //  STATE
 // =====================================================================
 let renderer, scene, camera, raf = null, started = false, lastT = 0;
-let sky = null, sun = null, hemi = null, efx = null, dmg = null, headlight = null, carGlow = null, look = null, elapsed = 0, puffT = 0;
+let sky = null, sun = null, hemi = null, efx = null, dmg = null, headlight = null, carGlow = null, look = null, elapsed = 0;
 let timeOfDay = 'day';
 let weatherKind = Object.keys(WEATHERS).includes(store('raceWeather', 'sunny')) ? store('raceWeather', 'sunny') : 'sunny', weather = null;
 // graphics quality: 'auto' picks a level and steps down if the frame rate drops
@@ -203,22 +203,84 @@ let flagPost = null;                              // the marshal with the cheque
 const PIT_HARD = 1.4, PIT_EASE = 0.85, PIT_CATCH = 8, PIT_SHOW = 0.5;   // (PIT_SHOW: seconds the four green ticks stay on screen before you are let go; your time then
                                                   // stays up as you drive away: standing still to read it cost a second and a half the rivals never lose)
 const pitsOpen = () => mode === 'race' && (raceLaps() >= 5 || !!window.__pits);   // (__pits: testing only, pit stops in a shorter race)
-const input = { left: false, right: false, gas: false, brake: false, tilt: 0 };
+// =====================================================================
+//  THE DRIVERS' SEATS: one for a race on your own, two for a two-player race (the screen is then split in two).
+//  Each seat has its own car, camera, part of the screen, controls, dials and engine sound. Nearly everything below is
+//  written for ONE driver ("player", "camera", "camMode", "input", "ui" and so on): use(seat) makes those names mean
+//  that seat's, so the same code serves both drivers. Between frames they always mean the first seat's, so a race
+//  on your own runs exactly as it always did. Things every car shares are in "field" (the drivers first, then the
+//  rivals) and "humans" (just the drivers).
+// =====================================================================
+// what a driver is pressing. left/right/gas/brake: a key or a touch button (all or nothing); steer, gasA and brakeA:
+// a game controller's stick and triggers, which say how far they are pushed (steer: 1 fully left; the others 0 to 1)
+const newInput = () => ({ left: false, right: false, gas: false, brake: false, tilt: 0, steer: 0, gasA: 0, brakeA: 0 });
+let input = newInput();
+let allSeats = [], seats = [], seat = null, split = false, splitStack = false, splitTurn = 0, humans = [], field = [];   // (allSeats: every seat ever made; seats: the ones in this race; split: two players; splitStack: one view above the other)
+let ui = null;                                    // this seat's part of the page: its view, dials, map, messages and boost button
+const NOBODY = [], size = { w: 1, h: 1 };         // (size: the racing picture, in CSS pixels)
+const WAIT_FOR = 45;                              // two players: seconds the race waits for the second driver once the first is home
+function keep() { if (seat) Object.assign(seat, { player, camMode, tunnelNow, lastHud, lastBoostHud, lastPitHint, lastPitM, flashTimer, pitPanel, engine, mapCtx }); }
+function use(s) {
+    if (seat === s || !s) return;
+    keep(); seat = s;
+    ({ player, camera, camMode, input, camPos, camLook, tunnelNow, lastHud, lastBoostHud, lastPitHint, lastPitM, flashTimer, pitPanel, engine, mapCtx, ui } = s);
+}
+// do something for each seat in the race, or for one seat, and come back to the seat we were on
+function each(fn) { const was = seat; for (const s of seats) { use(s); fn(s); keep(); } use(was); }
+function as(s, fn) { const was = seat; use(s); try { return fn(); } finally { keep(); use(was); } }
+function clearInput(s = null) { for (const k of s ? [s] : allSeats) Object.assign(k.input, { left: false, right: false, gas: false, brake: false, steer: 0, gasA: 0, brakeA: 0 }); }
+function seatUi(i) {
+    const $ = id => document.getElementById(id);
+    if (i === 0) return { view: $('race-view'), hud: $('race-hud'), tower: $('race-tower'), map: $('race-map'), flash: $('race-flash'), corner: $('race-corner'), slip: $('race-slip'), pitHint: $('race-pit-hint'), boost: $('race-boost'), boostN: $('race-boost-n'), count: $('race-count'), wait: null };
+    // the second driver's part of the screen: the same dials again (its boost button only shows how many are left)
+    const view = document.createElement('div'); view.className = 'race-view two'; view.id = 'race-view-2'; view.hidden = true;
+    view.innerHTML = '<div class="race-hud"></div><div class="race-tower"></div><canvas class="race-map" width="180" height="180"></canvas><div class="race-flash"></div><div class="race-corner"></div><div class="race-slip">SLIPSTREAM</div>'
+        + '<div class="pad pad-right"><div class="boost-btn" role="img" aria-label="Overtake boost">⚡<b>3</b><small>BOOST</small></div></div><div class="race-pit-hint" hidden></div>';
+    $('race-view').after(view);
+    const q = c => view.querySelector(c);
+    return { view, hud: q('.race-hud'), tower: q('.race-tower'), map: q('.race-map'), flash: q('.race-flash'), corner: q('.race-corner'), slip: q('.race-slip'), pitHint: q('.race-pit-hint'), boost: q('.boost-btn'), boostN: q('.boost-btn b'), count: null, wait: null };
+}
+function makeSeat(i) {
+    const cam = store(i ? 'raceCam2' : 'raceCam', 0);
+    return { i, team: 5, player: null, camera: new THREE.PerspectiveCamera(60, 1, 0.5, 2600), camMode: [0, 1, 2, 3].includes(cam) ? cam : 0, input: i ? newInput() : input,
+        camPos: new THREE.Vector3(), camLook: new THREE.Vector3(), tunnelNow: 0, lastHud: '', lastBoostHud: '', lastPitHint: null, lastPitM: null, flashTimer: null, pitPanel: null, engine: null, mapCtx: null,
+        ui: seatUi(i), rows: [], pads: new Set(), padNow: false, saveCam: null };   // (pads: the controllers that have driven this seat; padNow: a controller was the last thing to drive it)
+}
+// is the screen split in two just now? (two players, while they are racing: the podium and the replay fill the screen)
+const splitNow = () => split && !!race && !race.podium && !race.replay;
+// a seat's part of the screen (CSS pixels, from the top left): side by side, or one above the other
+function seatRect(s) {
+    const W = size.w, H = size.h, k = seats.indexOf(s);
+    if (splitStack) { const h = Math.floor(H / 2); return { x: 0, y: k ? H - h : 0, w: W, h }; }
+    const w = Math.floor(W / 2); return { x: k ? W - w : 0, y: 0, w, h: H };
+}
+// A split view is a very different shape from the whole screen: side by side each is tall and narrow, one above the
+// other each is a wide strip. The angle of view is widened or narrowed to suit, so the road ahead still fills the picture.
+// (v: the angle the whole screen would use, top to bottom. A tall, narrow view also opens out only half as much with
+// speed: opened right out, your own car looked a long way off.)
+function viewFov(v) {
+    if (!split) return v;
+    const a = camera.aspect, k = a < 1.1 ? 1.1 / a : a > 2.2 ? 2.2 / a : 1;
+    if (a < 1.1 && v > 60) v = 60 + (v - 60) * 0.5;
+    return k === 1 ? v : Math.atan(Math.tan(v * Math.PI / 360) * k) * 360 / Math.PI;
+}
 // camera views: 0 chase, 1 close chase, 2 bonnet, 3 cockpit (from the driver's seat)
 const CAM_NAMES = ['Chase camera', 'Close chase camera', 'Bonnet camera', 'Cockpit view'];
 let camMode = [0, 1, 2, 3].includes(store('raceCam', 0)) ? store('raceCam', 0) : 0, help = store('raceHelp', true);
 function nextCamera() {
-    if (race && (race.replay || race.podium || race.cut)) return;
+    if (!player || (race && (race.replay || race.podium || player.cut))) return;
     if (race && race.grid) { const m = (race.grid.saveCam + 1) % 4; race.grid.saveCam = m; storeSet('raceCam', m); endGridCam(); flash(CAM_NAMES[m], 1100); return; }   // (during the grid flyover: straight to the new view)
-    camMode = (camMode + 1) % 4; storeSet('raceCam', camMode); applyCameraView(); flash(CAM_NAMES[camMode], 1100);
+    camMode = (camMode + 1) % 4; storeSet(seat.i ? 'raceCam2' : 'raceCam', camMode); applyCameraView(); flash(CAM_NAMES[camMode], 1100);
 }
 // show the cockpit (and hide the car's own cabin shell) only in the cockpit view
 function applyCameraView() {
     if (!player) return;
     const inside = camMode === 3;
-    player.model.group.traverse(o => { if (o.isMesh && (o.material === player.model.mats.cabin || o.material === player.model.mats.interior || o.material.userData.cabinPart)) o.visible = !inside; });   // (and the seats, driver, wiper and door mirrors, which the cockpit model replaces)
+    // (the car's own cabin, and the seats, driver, wiper and door mirrors, which the cockpit model replaces: found once)
+    if (!player.cabinParts) { player.cabinParts = []; player.model.group.traverse(o => { if (o.isMesh && (o.material === player.model.mats.cabin || o.material === player.model.mats.interior || o.material.userData.cabinPart)) player.cabinParts.push(o); }); }
+    for (const o of player.cabinParts) o.visible = !inside;
     camera.near = camMode === 2 || (inside && player.cockpit && player.cockpit.openTop) ? 0.06 : 0.5; camera.updateProjectionMatrix();   // (an open cockpit shows the car's own nose and halo close up)
-    const st = document.getElementById('race-stage'); if (st) st.classList.toggle('in-cockpit', inside);   // the dash has its own speedometer
+    if (ui) ui.view.classList.toggle('in-cockpit', inside);   // the dash has its own speedometer
 }
 // The cockpit is drawn in a second pass over the outside world, so the car's own body (whose top runs under the cabin)
 // can never poke through the dashboard. It has its own copies of the lights, kept in step with the sun and sky.
@@ -245,10 +307,10 @@ function drawMirror() {
 // Low graphics, or a device that can't, keeps the simple sky-and-ground reflections.
 let probe = null;
 function updateReflections() {
-    const want = quality !== 'low' && !window.__noProbe && player;
+    const want = quality !== 'low' && !window.__noProbe && player && !split;   // (two players: the plain sky-and-ground reflections, to save the work)
     if (want && probe === null) { try { probe = new ReflectionProbe(renderer, quality === 'high' ? 128 : 48, quality === 'high' ? 1 : 3); } catch (e) { probe = false; } }
     const tex = want && probe ? probe.texture : null;
-    for (const r of [player, ...rivals]) {
+    for (const r of field) {
         if (!r) continue;
         if (r.envTex !== tex) { r.envTex = tex; for (const m of reflectiveMaterials(r.model)) { m.envMap = tex; m.needsUpdate = true; } }
         // (the real surroundings are darker than the old plain sky, so a little brighter; each material keeps its own
@@ -269,19 +331,72 @@ function sunOnScreen() {
 }
 // Medium and High graphics: the picture goes through the film-camera effects (glow, motion blur, grade); Low draws directly
 const filmEffects = () => quality !== 'low' && !window.__noPost && post !== false;
+// THE PICTURE. One player: the whole screen, as ever. Two players: the same scene is drawn twice, once from each
+// driver's camera into that driver's part of the screen (one renderer, two "scissor" views). Nothing is driven or
+// moved here, so drawing twice never makes the cars go twice as fast. To keep two views affordable: the sun's shadows
+// are worked out once for both when the drivers are close together (and once each when they are far apart, since one
+// shadow picture cannot cover both places); there are no live reflections and no cockpit mirrors.
+let liveWas = null;
 function drawFrame() {
-    const usePost = filmEffects();
+    const live = splitNow(); if (live !== liveWas) fitViews();
     if (race) updateReflections();
-    if (camMode === 3 && player && player.cockpit && quality !== 'low' && !(race && race.replay)) drawMirror();
+    if (!live) { wholeView(); drawView(); return; }
+    keep();
+    const was = seat, a = humans[0], b = humans[1], shadows = renderer.shadowMap.enabled, together = shadows && Math.hypot(a.x - b.x, a.z - b.z) < SC.QUALITY[quality].shadowSize * 1.1;
+    seats.forEach((s, k) => {
+        use(s); seatView(s);
+        if (together) { followSun((a.x + b.x) / 2, (a.z + b.z) / 2, (a.y + b.y) / 2); if (k) renderer.shadowMap.autoUpdate = false; } else followSun();
+        viewLights();
+        // (a driver looking out from the cockpit has that car's own cabin hidden; the other driver must still see it)
+        for (const o of seats) if (o.player && o.player.cabinParts) { const hide = o === s && s.camMode === 3; for (const m of o.player.cabinParts) m.visible = !hide; }
+        drawView();
+    });
+    renderer.shadowMap.autoUpdate = true; use(was);
+}
+// where the next view goes on the screen
+let viewRect = null;
+function wholeView() {
+    renderer.setViewport(0, 0, size.w, size.h); renderer.setScissorTest(false); viewRect = null; renderer.getDrawingBufferSize(postSize);
+    const a = size.w / size.h; if (camera.aspect !== a) { camera.aspect = a; camera.updateProjectionMatrix(); }
+}
+function seatView(s) {
+    const r = viewRect = seatRect(s), pr = renderer.getPixelRatio(), y = size.h - r.y - r.h;   // (three.js measures up from the bottom of the screen)
+    renderer.setViewport(r.x, y, r.w, r.h); renderer.setScissor(r.x, y, r.w, r.h); renderer.setScissorTest(true);
+    postSize.set(Math.round(r.w * pr), Math.round(r.h * pr));
+    const a = r.w / r.h; if (camera.aspect !== a) { camera.aspect = a; camera.updateProjectionMatrix(); }
+}
+// each camera's own share of the screen (called when the screen changes size, and when two players' views split or join)
+function fitViews() {
+    const live = liveWas = splitNow(), st = document.getElementById('race-stage');
+    for (const s of allSeats) { const r = live && seats.includes(s) ? seatRect(s) : null, a = r ? r.w / r.h : size.w / size.h; if (s.camera.aspect !== a) { s.camera.aspect = a; s.camera.updateProjectionMatrix(); } }
+    if (st) { st.classList.toggle('split-live', live); st.classList.toggle('narrow', live && seatRect(seats[0]).w < 700); st.classList.toggle('squat', live && seatRect(seats[0]).h < 420); }
+}
+// the light as this seat's driver sees it (two players: one may be in a tunnel while the other is out in the sun),
+// the rain round this camera, and the lamps that follow this car at night
+function viewLights() {
+    if (look) { sun.intensity = look.light.sun * (1 - 0.94 * tunnelNow); hemi.intensity = look.light.hemi * (1 - 0.6 * tunnelNow); scene.environmentIntensity = look.light.env * (1 - 0.7 * tunnelNow); if (weather) weather.group.visible = tunnelNow < 0.5; }
+    const r = player, fx = Math.cos(r.heading), fz = -Math.sin(r.heading);
+    if (weather && weatherKind !== 'sunny' && weatherKind !== 'cloudy') weather.update(0, camera.position, r.v * fx, r.v * fz);
+    carLamps(r, fx, fz);
+}
+function carLamps(r, fwdX, fwdZ) {
+    if (!headlight || !headlight.visible) return;
+    headlight.position.set(r.x + fwdX * 1.8, r.y + 1.0, r.z + fwdZ * 1.8);
+    headlight.target.position.set(r.x + fwdX * 25, r.y, r.z + fwdZ * 25); headlight.target.updateMatrixWorld();
+    carGlow.position.set(r.x - fwdX * 2, r.y + 4.5, r.z - fwdZ * 2);
+}
+function drawView() {
+    const usePost = filmEffects();
+    if (camMode === 3 && player && player.cockpit && quality !== 'low' && !split && !(race && race.replay)) drawMirror();
     if (usePost) {
         if (!post) { try { post = new Post(renderer); } catch (e) { post = false; if (world && TRACK) setAtmosphere(TRACK.theme); } }   // (without the effects the haze colour is worked out differently)
-        if (post) { renderer.getDrawingBufferSize(postSize); post.setSize(postSize.x, postSize.y); post.begin(); }
+        if (post) { post.setSize(postSize.x, postSize.y); post.begin(); }
     }
     drawScenes();
     if (usePost && post) {
         const glow = (timeOfDay === 'night' ? 0.85 : timeOfDay === 'sunset' ? 0.65 : 0.45) * (quality === 'high' ? 1 : 0.8);
         // (no motion blur from the driver's seat: the dashboard and the drops on the glass stay sharp)
-        post.finish(player && camMode !== 3 && !(race && (race.replay || race.cut)) ? Math.abs(player.v) / player.perf.vmax : 0, glow, { grade: look && look.grade, sat: look && look.sat, ...(camMode === 3 ? { camera } : { camera, sun: sunOnScreen(), focus: race && race.replay && player ? camera.position.distanceTo(player.holder.position) : 0 }) });   // (not from the cockpit: its second pass replaces the depth picture)
+        post.finish(player && camMode !== 3 && !(race && (race.replay || player.cut)) ? Math.abs(player.v) / player.perf.vmax : 0, glow, { grade: look && look.grade, sat: look && look.sat, ...(camMode === 3 ? { camera } : { camera, sun: sunOnScreen(), focus: race && race.replay && player ? camera.position.distanceTo(player.holder.position) : 0 }) });   // (not from the cockpit: its second pass replaces the depth picture)
     }
 }
 function drawScenes() {
@@ -292,6 +407,7 @@ function drawScenes() {
     }
     const ck = player.cockpit.group;
     if (ck.parent !== cockpitScene) { cockpitScene.add(ck); ck.matrixAutoUpdate = false; }
+    if (split) for (const h of humans) if (h !== player && h.cockpit) h.cockpit.group.visible = false;   // (only this driver's own steering wheel and hands)
     ck.visible = true; ck.matrix.copy((player.susp ? player.susp.sprung : player.model.group).matrixWorld); ck.matrixWorldNeedsUpdate = true;
     ckHemi.color.copy(hemi.color); ckHemi.groundColor.set(0x2a2b2e); ckHemi.intensity = hemi.intensity;
     ckSun.color.copy(sun.color); ckSun.intensity = sun.intensity * 0.6;
@@ -314,16 +430,19 @@ function storeSet(key, v) { try { localStorage.setItem('ffv_' + key, JSON.string
 
 function setupRace() {
     // remove old cars
-    leavePodium(); endGridCam(true); endCut(false);
+    leavePodium(); endGridCam(true); each(() => endCut(false));
     if (ghost) ghost.model.group.traverse(o => { if (o.isMesh && o.material && o.material.userData.ghostCopy) o.material.dispose(); });   // (the see-through copies)
-    [player, ...rivals, ghost].forEach(r => { if (r) { scene.remove(r.holder); dmg.unfit(r); r.model.dispose(); dropBlob(r.blob); if (r.glow) r.glow.material.dispose(); if (r.far) { r.far.geometry.dispose(); r.far.material.dispose(); } if (r.cockpit) { if (r.cockpit.group.parent) r.cockpit.group.parent.remove(r.cockpit.group); r.cockpit.dispose(); } } });
-    rivals = []; ghost = null; pixelCache.clear(); mapColours.clear();   // (each race's cars have their own pictures)
-    player = makeRacer(teamDesign(playerTeam), 1, true);
-    scene.add(player.holder);
-    player.cockpit = buildCockpit(player.design, window.getUnits ? window.getUnits() : 'mph');   // drawn by drawFrame, in its own pass
-    applyCameraView();
+    [...field, ghost].forEach(r => { if (r) { scene.remove(r.holder); dmg.unfit(r); r.model.dispose(); dropBlob(r.blob); if (r.glow) r.glow.material.dispose(); if (r.far) { r.far.geometry.dispose(); r.far.material.dispose(); } if (r.cockpit) { if (r.cockpit.group.parent) r.cockpit.group.parent.remove(r.cockpit.group); r.cockpit.dispose(); } } });
+    rivals = []; ghost = null; humans = []; field = []; pixelCache.clear(); mapColours.clear();   // (each race's cars have their own pictures)
+    each(s => {
+        player = makeRacer(teamDesign(s.team), 1, true); player.seat = s; humans.push(player);
+        scene.add(player.holder);
+        player.cockpit = buildCockpit(player.design, window.getUnits ? window.getUnits() : 'mph');   // drawn by drawFrame, in its own pass
+        applyCameraView();
+    });
     // grid: two staggered columns behind the start line, like a real Grand Prix; you start at the back in a race
-    const slots = GRID; let startSlot = null;
+    // (two players: nine rivals, and the two of you in the last two boxes, taking turns at who has the one in front)
+    const slots = GRID, nRiv = TEAMS.length - humans.length, taken = seats.map(s => s.team);
     const place = (r, [back, side]) => {
         const s = sampleAt(trackLen + back);
         r.x = s.p.x + s.n.x * side; r.y = s.p.y; r.z = s.p.z + s.n.z * side; r.heading = s.heading; r.d = back; r.lap = -1; r.half = true;
@@ -333,21 +452,22 @@ function setupRace() {
     if (mode === 'race') {
         // the rivals spread from quickest (at the front) to slowest, and you start at the back
         // (a single race: the rivals in any order. A championship race: in the order the season gives them, see season.js)
-        const anyOrder = TEAMS.map((_, i) => i).filter(i => i !== playerTeam).sort(() => Math.random() - 0.5), given = champ && champ.field;
-        const others = Array.isArray(given) && given.length === fieldSize && new Set(given).size === fieldSize && given.every(i => Number.isInteger(i) && TEAMS[i] && i !== playerTeam) ? given : anyOrder;
+        const anyOrder = TEAMS.map((_, i) => i).filter(i => !taken.includes(i)).sort(() => Math.random() - 0.5), given = champ && champ.field;
+        const others = Array.isArray(given) && given.length === nRiv && new Set(given).size === nRiv && given.every(i => Number.isInteger(i) && TEAMS[i] && !taken.includes(i)) ? given : anyOrder;
         // after qualifying (or with a grid the season saved): everyone starts where they qualified
-        const set = validGrid(gridOrder) ? gridOrder : null, order = set ? set.filter(i => i !== playerTeam) : others;
-        const mine = set ? set.indexOf(playerTeam) : Number.isInteger(window.__gridSlot) ? Math.max(0, Math.min(fieldSize, window.__gridSlot)) : fieldSize, free = slots.filter((_, k) => k !== mine);   // (__gridSlot: testing only, start from another grid box)
-        for (let i = 0; i < fieldSize; i++) {
-            const r = makeRacer(teamDesign(order[i]), DIFF[difficulty] * (1 - i * 0.06 / fieldSize), false);
+        const set = !split && validGrid(gridOrder) ? gridOrder : null, order = set ? set.filter(i => i !== playerTeam) : others;
+        const mine = split ? (splitTurn++ % 2 ? [nRiv + 1, nRiv] : [nRiv, nRiv + 1])
+            : [set ? set.indexOf(playerTeam) : Number.isInteger(window.__gridSlot) ? Math.max(0, Math.min(nRiv, window.__gridSlot)) : nRiv], free = slots.filter((_, k) => !mine.includes(k));   // (__gridSlot: testing only, start from another grid box)
+        for (let i = 0; i < nRiv; i++) {
+            const r = makeRacer(teamDesign(order[i]), DIFF[difficulty] * (1 - i * 0.06 / nRiv), false);
             r.lineOffset = ((i % 3) - 1) * 1.6;
             rivals.push(r); scene.add(r.holder); place(r, free[i]);
         }
-        place(player, slots[mine]); startSlot = mine;
+        humans.forEach((h, k) => { place(h, slots[mine[k]]); h.startSlot = mine[k]; });
     } else {
-        // a time trial starts just behind the line; qualifying a good way back, so you cross the line at speed
-        place(player, [mode === 'quali' ? -QUALI_RUN : -12, 0]);
-        const g = store('ghost_' + TRACK.id, null);
+        // a time trial starts just behind the line (two players: side by side); qualifying a good way back, so you cross the line at speed
+        humans.forEach((h, k) => place(h, [mode === 'quali' ? -QUALI_RUN : -12, split ? (k ? -3.2 : 3.2) : 0]));
+        const g = split ? null : store('ghost_' + TRACK.id, null);   // (two players: no ghost, and no lap is kept as one)
         if (g && g.frames && g.frames.length) {
             ghost = makeRacer(teamDesign(playerTeam), 1, false);
             ghost.frames = g.frames; ghost.time = g.time;
@@ -358,25 +478,28 @@ function setupRace() {
     if (efx) efx.clear();
     // crash damage (looks only, never how the car drives): every car starts each race as good as new
     dmg.clearPieces();
-    for (const r of [player, ...rivals]) dmg.fit(r);
+    field = [...humans, ...rivals];
+    for (const r of field) dmg.fit(r);
     try { for (const o of dmg.warmUp(player)) { const was = o.visible; o.visible = true; renderer.compile(o, camera, scene); o.visible = was; } } catch (e) { /* made ready at the first bump instead */ }
-    race = { phase: 'lights', t: 0, lightsT: 0, raceTime: 0, results: null, recording: [], lapTimes: [], tape: [], tapeTimes: [], hits: [],
-        startSlot, pit: null, crashed: false, newLap: null, flagFrom: null, flagFor: [], cut: null };   // (startSlot: your grid box, 0 = pole; pit: a pit stop in progress; crashed: you have hit something; newLap: a lap record set in this race; flagFrom: when the chequered flag came out; flagFor: when each car took it; cut: the winner's trackside shot)
+    race = { phase: 'lights', t: 0, lightsT: 0, raceTime: 0, results: null, tape: [], tapeTimes: [], hits: [], flagFrom: null, flagFor: [],
+        limit: null, star: null, chaser: null, chased: null };   // (flagFrom: when the chequered flag came out; flagFor: when each car took it; limit: two players, when the race ends if the second driver is not home; star: the driver the replay follows; chaser and chased: see JEOPARDY)
     // boosts and pit stops: everyone starts with a full set of boosts; in a 5-lap race each rival plans one stop, on
     // its second, third or fourth lap, shared out so that they don't all come in together
     const pits = pitsOpen(), span = Math.max(1, raceLaps() - 2), turn = rivals.map((_, i) => i).sort(() => Math.random() - 0.5);
-    Object.assign(player, { boosts: mode === 'race' ? BOOSTS : 0, boostT: 0, boostsUsed: 0, boostOn: false, pitStops: 0, pitLap: -1, pitAt: null, pitHeld: false, pitTry: null, pitLift: null, pitMiss: -9, lapBoosted: false, lapPitted: false });
+    // (each driver's own: pit, a pit stop in progress; crashed, has hit something; newLap, a lap record set in this race; cut, the winner's trackside shot; recording and lapTimes, this lap's tape and the laps done)
+    for (const h of humans) Object.assign(h, { boosts: mode === 'race' ? BOOSTS : 0, boostT: 0, boostsUsed: 0, boostOn: false, pitStops: 0, pitLap: -1, pitAt: null, pitHeld: false, pitTry: null, pitLift: null, pitMiss: -9, lapBoosted: false, lapPitted: false,
+        pit: null, cut: null, crashed: false, newLap: null, recording: [], lapTimes: [], cornerShown: null, puffT: 0, gasK: 0 });
     rivals.forEach((r, i) => Object.assign(r, { boosts: RIVAL_BOOSTS[difficulty] || 0, boostT: 0, boostOn: false, boostWait: 8 + Math.random() * 14, chase: 0,   // (chase: how hard it is chasing you, 0 to 1: see JEOPARDY)
        
         ps: pits ? { plan: 1 + turn[i] % span, hold: 2.6 + Math.random() * 1.8, state: null, bay: -1, target: 0, until: 0, out: 0, done: false } : null }));
-    if (pitMarks) { pitMarks.visible = pits; if (pits) pitMarks.userData.team(player.design.paint); }   // (the PIT sign and the STOP board wear your team's colour)
+    if (pitMarks) { pitMarks.visible = pits; if (pits) pitMarks.userData.team(split ? '#E10600' : player.design.paint); }   // (the PIT sign and the STOP board wear your team's colour; with two players they stay red)
     if (flagPost) { flagPost.group.visible = mode !== 'trial'; flagPost.night(timeOfDay === 'night'); }   // (a time trial has no chequered flag)
-    closePit(); lastBoostHud = ''; lastPitHint = null; document.getElementById('race-stage').classList.remove('pit-hinting');
-    { const st = document.getElementById('race-stage'); st.classList.toggle('boost-on', mode === 'race'); st.classList.remove('pitting'); }
-    updateCars(0); placeCamera(true);
+    each(() => { closePit(); lastBoostHud = ''; lastHud = ''; lastPitHint = null; ui.pitHint.hidden = true; ui.view.classList.remove('pit-hinting', 'win-cut'); waitNote(''); });
+    document.getElementById('race-stage').classList.toggle('boost-on', mode === 'race');
+    fitViews(); updateCars(0); each(() => placeCamera(true));
     if (mode === 'quali') startQuali(); else quali = null;
     startGridCam();
-    buildTower(); hud();
+    buildTower(); each(() => hud());
 }
 const validGrid = g => Array.isArray(g) && g.length === TEAMS.length && new Set(g).size === TEAMS.length && g.every(i => Number.isInteger(i) && TEAMS[i]);
 
@@ -445,20 +568,20 @@ function qualiGo() {
     if (!quali || (race.phase !== 'qintro' && race.phase !== 'qdone')) return;
     const s = sampleAt(trackLen - QUALI_RUN), r = player;
     Object.assign(r, { x: s.p.x, y: s.p.y, z: s.p.z, heading: s.heading, d: -QUALI_RUN, lap: -1, half: true, v: 0, steer: 0, lat: 0, latV: 0, laps: [], lapStart: race.raceTime, idx: T.indexAt(trackLen - QUALI_RUN) });
-    race.lapTimes = []; race.recording = []; race.cornerShown = null; if (ghost) { ghost.lapT0 = null; ghost.holder.visible = false; }
+    player.lapTimes = []; player.recording = []; player.cornerShown = null; if (ghost) { ghost.lapT0 = null; ghost.holder.visible = false; }
     document.getElementById('race-result').hidden = true;
     const skip = document.getElementById('race-qskip'); if (skip) skip.textContent = quali.tries ? 'Stop: keep my first lap' : 'Skip qualifying';   // (on a second go, stopping keeps the lap you already have)
     race.phase = 'go'; updateCars(0); placeCamera(true); lastHud = '';
-    countdown('GO!', 4); startEngine();
+    countdown('GO!', 4); startEngines();
 }
 // your flying lap is done (or you skipped): work out the grid, tell the season, and show everyone's times
 function qualiDone(lapTime, skipped = false) {
     const Q = quali; if (!Q) return;
     if (lapTime != null) { Q.tries++; if (Q.best == null || lapTime < Q.best) Q.best = lapTime; }
     if (skipped) Q.skipped = true;
-    race.phase = 'qdone'; player.v = 0; Object.keys(input).forEach(k => { if (k !== 'tilt') input[k] = false; });
+    race.phase = 'qdone'; player.v = 0; clearInput();
     race.paused = false; document.getElementById('race-pause-panel').hidden = true;
-    stopEngine(); clearTimeout(flashTimer); document.getElementById('race-flash').classList.remove('show');
+    stopEngines(); hideFlash();
     const order = qualiOrder(), pos = order.findIndex(r => r.team === playerTeam) + 1;
     gridOrder = order.map(r => r.team);
     if (onGrid) { try { onGrid(gridOrder.slice(), { pos, time: Q.best, skipped: Q.skipped && Q.best == null }); } catch (e) { console.error(e); } }
@@ -499,22 +622,30 @@ function lapCrossing(r, prevIdx) {
             // the chequered flag comes out as the leader starts the last lap, and every car that finishes is given it
             // (not while the rivals' finishing times are being worked out in a hurry: see classify)
             if (mode === 'race' && !race.ff && r.lap >= raceLaps() - 1) { if (race.flagFrom == null) race.flagFrom = now; if (r.lap >= raceLaps()) race.flagFor.push(now); }
-            if (mode === 'race' && r.lap >= raceLaps() && r.finished == null) { r.finished = now; if (r.isPlayer) finishRace(); }
+            if (mode === 'race' && r.lap >= raceLaps() && r.finished == null) { r.finished = now; if (r.isPlayer) humanFinished(); }
         }
     }
     if (prevIdx < N * 0.1 && r.idx > N * 0.9) r.half = false;   // reversing over the line doesn't count
 }
 function drivePlayer(dt) {
     const r = player, P = r.perf, go = race.phase === 'go' || race.phase === 'done';
-    if (race.pit) {   // in the pit box: the car stands still, on its jacks, until the wheels are changed (the race clock runs on)
+    if (player.pit) {   // in the pit box: the car stands still, on its jacks, until the wheels are changed (the race clock runs on)
         r.v = 0; r.steer *= Math.max(0, 1 - dt * 10); r.brakeLamp = 1; holdLamp(r); r.throttle = false; r.slip = r.sliding = r.onGrass = r.boostOn = false;
         return;
     }
-    // steering: keys/buttons or tilt
+    // steering: keys/buttons, tilt, or a controller's stick (which says how far it is pushed)
     let steerIn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
     if (Math.abs(input.tilt) > 0.05) steerIn = Math.max(-1, Math.min(1, input.tilt));
-    let gas = input.gas, brake = input.brake, lamp = 0;
-    const auto = window.__autopilot && window.__autopilot !== 'steer';   // (testing: 'steer' only steers and holds GO down, like a child relying on the driving help)
+    if (input.steer) steerIn = Math.max(-1, Math.min(1, steerIn + input.steer));
+    // The pedals. A key or a touch button is all or nothing; a controller's trigger says how far it is pressed, so half
+    // a squeeze is half the push or half the braking (gasK and brakeK, 0 to 1). Only the push and the braking: the grip,
+    // the steering and the top speed are exactly the same however the pedals are worked.
+    let gasK = input.gas ? 1 : input.gasA, brakeK = input.brake ? 1 : input.brakeA;
+    let gas = gasK > 0.02, brake = brakeK > 0.02, lamp = 0;
+    // (two players: a driver who has taken the flag is driven gently on round the track while the other finishes)
+    const coast = split && r.finished != null;
+    const ap = coast ? true : seat.i ? window.__autopilot2 ?? window.__autopilot : window.__autopilot;   // (__autopilot2: testing only, the second driver's own test driver)
+    const auto = ap && ap !== 'steer';   // (testing: 'steer' only steers and holds GO down, like a child relying on the driving help)
     let pitDrive = null;                      // (testing: what the test driver's feet do on its way into the pits)
     if (window.__kidbot) {                    // test driver: flat out, steers late with a slow reaction, never brakes
         const tgt = sampleAt(samples[r.idx].d + 10 + r.v * 0.25);
@@ -523,16 +654,16 @@ function drivePlayer(dt) {
         if (r.botT > 0.25) { r.botT = 0; r.botSteer = Math.abs(want) > 0.06 ? Math.sign(want) : 0; }
         steerIn = r.botSteer; gas = true; brake = false;
     }
-    if (window.__autopilot) {                 // test driver: follow the racing line like a rival
+    if (ap) {                                 // test driver: follow the racing line like a rival
         const here = samples[r.idx].d, tgt = sampleAt(here + (TRACK.tightWalls ? 7 + r.v * 0.16 : 14 + r.v * 0.3)), off = tgt.line * (TRACK.tightWalls ? 0.5 : 0.9);   // (between close walls: look less far ahead, cut the corners less)
         const tx = tgt.p.x + tgt.n.x * off, tz = tgt.p.z + tgt.n.z * off;
         let want = Math.atan2(-(tz - r.z), tx - r.x) - r.heading; while (want > Math.PI) want -= Math.PI * 2; while (want < -Math.PI) want += Math.PI * 2;
         steerIn = Math.max(-1, Math.min(1, want * 3));
         let target = P.vmax;
         for (let ahead = 0, far = r.v * r.v / (2 * P.brake * 0.7) + 40; ahead <= far; ahead += 8) { const k = Math.abs(sampleAt(here + ahead).ks); const vc = k > 1e-4 ? Math.sqrt(P.grip * 0.85 / k) : P.vmax; target = Math.min(target, Math.sqrt(vc * vc + 2 * P.brake * 0.7 * ahead)); }
-        if (window.__autoPace) target *= window.__autoPace;   // (testing only: a test driver who is not quite flat out)
+        if (coast) target = Math.min(target * 0.6, 45); else if (window.__autoPace) target *= (seat.i && window.__autoPace2) || window.__autoPace;   // (testing only: a test driver who is not quite flat out)
         // (__pitBot: testing only, the test driver comes in for a pit stop: once, or as many times as the number says)
-        if (window.__pitBot && pitsOpen() && race.phase === 'go' && r.pitStops < (window.__pitBot === true ? 1 : window.__pitBot)) {
+        if (window.__pitBot && !coast && pitsOpen() && race.phase === 'go' && r.pitStops < (window.__pitBot === true ? 1 : window.__pitBot)) {
             const lapAtBox = here > PIT.to ? r.lap + 1 : r.lap;
             // (it steers into the yellow lane and then, as __pitHow says: 'lift' (the usual) takes its foot off GO as the
             // crew's help begins; 'late' keeps GO down until 25 m before the box, then brakes; 'skip' never lifts)
@@ -547,7 +678,7 @@ function drivePlayer(dt) {
         if (!auto) { gas = true; brake = false; }
     }
     const s = samples[r.idx], lat = (r.x - s.p.x) * s.n.x + (r.z - s.p.z) * s.n.z;
-    if (race.cut && r.finished == null && !window.__autopilot && !window.__kidbot) {
+    if (player.cut && r.finished == null && !ap && !window.__kidbot) {
         // the winner's trackside shot has begun and you can't see out of your own car for a moment: it is carried
         // straight on to the line, where it is on the road, with the power on (nothing about its speed or grip changes)
         const keep = Math.max(-(s.hw - 1.6), Math.min(s.hw - 1.6, lat)), aim = pathAt(s.d + 12 + r.v * 0.25, keep, 0);
@@ -555,7 +686,7 @@ function drivePlayer(dt) {
     }
     // The pit crew's help (see PIT STOPS below): in the yellow lane with GO let go, they slow the car, steer it
     // gently to the middle of the lane and bring it to rest in the box. (A test driver only gets it when sent in.)
-    const crew = race.phase === 'go' && PIT && pitsOpen() && !race.cut ? pitGuide(r, s, lat, gas, !window.__autopilot || !!pitDrive) : (r.pitAt = null);
+    const crew = race.phase === 'go' && PIT && pitsOpen() && !player.cut ? pitGuide(r, s, lat, gas, !ap || !!pitDrive) : (r.pitAt = null);
     if (crew) { gas = crew.push && !brake; steerIn = Math.max(-1, Math.min(1, steerIn + crew.steer)); }   // (push: still a long way from the box, so the crew keep the car coming at racing speed. Letting go early costs no time)
     const playerGrip = P.grip * 1.3;                        // arcade grip: more forgiving than the rivals
     if (help && !auto && go) {
@@ -577,23 +708,27 @@ function drivePlayer(dt) {
     r.onGrass = onGrass;
     // slipstream: tucked in close behind another car, the air is easier to push through
     r.slip = false;
-    if (go && r.v > 20) for (const o of rivals) {
+    if (go && r.v > 20) for (const o of field) {
+        if (o === r) continue;
         const dx = o.x - r.x, dz = o.z - r.z, fx2 = Math.cos(r.heading), fz2 = -Math.sin(r.heading);
         const ahead = dx * fx2 + dz * fz2, side = Math.abs(-dx * fz2 + dz * fx2);
         if (ahead > 3 && ahead < 22 && side < 2.6 && Math.abs(o.y - r.y) < 3) { r.slip = true; break; }   // (not a car on a bridge above you)
     }
     if (go) { r.driveTime = (r.driveTime || 0) + dt; if (onGrass) r.grassTime = (r.grassTime || 0) + dt; }
     const vmax = onGrass ? Math.min(P.vmax, gravel ? 24 : 30) : P.vmax;
-    r.throttle = go && gas;                                  // (for the sounds: pops when you lift off, the turbo)
+    // (a pedal pressed for the driver: by the test driver, the crew, the trackside shot. Then it is pressed all the way)
+    if (gas && (ap || window.__kidbot || crew || player.cut || gasK <= 0.02)) gasK = 1;
+    if (brake && (ap || brakeK <= 0.02)) brakeK = 1;
+    r.throttle = go && gas; r.gasK = gas ? gasK : 0;          // (for the sounds: pops when you lift off, the turbo)
     let a = 0;
     // an overtake boost: for a few seconds a higher top speed and a stronger push. Only those two: the grip, the steering
     // and the braking are exactly as always (and off the road it does nothing at all)
     const boosting = r.boostT > 0 && race.phase === 'go'; if (r.boostT > 0) r.boostT -= dt; r.boostOn = boosting;
     const vTop = (r.slip ? vmax * 1.05 : vmax) * (boosting && !onGrass ? BOOST_TOP : 1);
-    if (go && gas) a += P.a0 * Math.max(0.1, 1 - (r.v / vTop) ** 2) * (r.slip ? 1.15 : 1) * (boosting && !onGrass ? BOOST_PUSH : 1);
-    if (brake) a -= r.v > 0.5 ? P.brake : 3;           // brake, then gently reverse
+    if (go && gas) a += P.a0 * Math.max(0.1, 1 - (r.v / vTop) ** 2) * (r.slip ? 1.15 : 1) * (boosting && !onGrass ? BOOST_PUSH : 1) * gasK;
+    if (brake) a -= (r.v > 0.5 ? P.brake : 3) * brakeK;   // brake, then gently reverse
     if (brake && r.v > 0.5) lamp = 1;                   // (your own braking shows red, even if the help is braking too)
-    if (crew && crew.slow) { a -= P.brake * PIT_HARD - (brake && r.v > 0.5 ? P.brake : 0); lamp = lamp || 2; }   // (the crew slowing the car: PIT_HARD in all, your own braking included, never on top of it)
+    if (crew && crew.slow) { a -= P.brake * PIT_HARD - (brake && r.v > 0.5 ? P.brake * brakeK : 0); lamp = lamp || 2; }   // (the crew slowing the car: PIT_HARD in all, your own braking included, never on top of it)
     r.brakeLamp = go ? lamp : 0; holdLamp(r);
     a -= 0.25 + r.v * r.v * 0.0004 + (onGrass ? r.v * (gravel ? 0.1 : 0.06) : 0);  // rolling and air drag
     if (!gas && !brake && Math.abs(r.v) < 0.3) r.v = 0;
@@ -631,12 +766,12 @@ function drivePlayer(dt) {
         let rel = r.heading - s2.heading; while (rel > Math.PI) rel -= Math.PI * 2; while (rel < -Math.PI) rel += Math.PI * 2;
         if (Math.abs(rel) < Math.PI / 2) r.heading -= rel * 0.6; else r.heading -= (rel - Math.sign(rel) * Math.PI) * 0.6;
         if (r.v > 8) {
-            bump(0.35); jolt(r, Math.min(0.6, r.v / 60));
+            bump(0.35); jolt(r, Math.min(0.6, r.v / 60)); shake(seat, 0.3 + Math.min(0.3, r.v / 200), 0.3, 170);   // (and a short, gentle shake of the controller)
             const sg = Math.sign(lat2);   // sparks where the car scrapes the barrier
             efx.sparksAt(r.x + s2.n.x * sg * 1.0, r.y + 0.4, r.z + s2.n.z * sg * 1.0, Math.cos(r.heading), -Math.sin(r.heading), Math.min(40, 8 + r.v));
             efx.bump(Math.min(0.8, r.v / 60));
             carHit(r, s2.n.x * sg, s2.n.z * sg, Math.min(0.7, r.v / 60), null, r.v < 30);   // a scuff from the barrier (a hard hit can leave a dent)
-            if (race.phase === 'go') race.crashed = true;   // (no "clean race" trophy this time)
+            if (race.phase === 'go') r.crashed = true;   // (no "clean race" trophy this time)
         }
         r.v *= 0.82;
     }
@@ -706,23 +841,29 @@ function startPit(at) {
     // (the car stays where it stopped along the box, squared up, and within half a metre of the middle of the lane)
     const r = player, d = PIT.from + Math.max(1.5, Math.min(PIT.len - 1.5, at.along)), was = r.lastLat - PIT.lat, pl = pathAt(d, PIT.lat + Math.max(-0.5, Math.min(0.5, was)), 0);
     Object.assign(r, { x: pl.x, z: pl.z, heading: pl.heading, v: 0, steer: 0, idx: T.indexAt(d), boostT: 0, boostOn: false, pitLap: r.lap, lapPitted: true, pitTry: null });
-    Object.keys(input).forEach(k => { if (k !== 'tilt') input[k] = false; });
+    clearInput(seat);   // (this driver's own pedals and steering only)
     // which of the car's wheels is which: 0 front left, 1 front right, 2 rear left, 3 rear right (as on the panel)
     const c = Math.cos(r.heading), sn = Math.sin(r.heading), v3 = new THREE.Vector3(), wheels = [];
     r.holder.position.set(r.x, r.y, r.z); r.holder.rotation.y = r.heading; r.holder.updateMatrixWorld(true);
     for (const w of r.model.wheels) { w.getWorldPosition(v3); const dx = v3.x - r.x, dz = v3.z - r.z; wheels[(dx * c - dz * sn > 0 ? 0 : 2) + (dx * sn + dz * c > 0 ? 1 : 0)] = w; }
-    race.pit = { t0: race.raceTime, taps: [0, 0, 0, 0], time: null, leaveAt: 0, wheels };
-    if (!pitPanel) pitPanel = new PitPanel(document.getElementById('race-canvas-wrap'), document.getElementById('race-pause-panel'), pitTap, () => endPit(false));
-    pitPanel.open(!(window.matchMedia && matchMedia('(pointer: coarse)').matches), PIT.side, r.design);
-    document.getElementById('race-stage').classList.add('pitting');
-    clearTimeout(flashTimer); document.getElementById('race-flash').classList.remove('show');
+    r.pit = { t0: race.raceTime, taps: [0, 0, 0, 0], time: null, leaveAt: 0, wheels, cur: 0 };   // (cur: the wheel a controller's ring is on; 4 is "Drive on")
+    if (!pitPanel) { const s = seat; pitPanel = new PitPanel(ui.view, null, i => as(s, () => pitTap(i)), () => as(s, () => endPit(false))); }
+    // how to change them, in this driver's own words: a controller, the keys, or fingers
+    const onPad = seat.padNow, keys = !(window.matchMedia && matchMedia('(pointer: coarse)').matches), G = window.FFVPad;
+    pitPanel.open(onPad && G ? `Change all four wheels! Press ${G.glyph('ok')} twice on each wheel: old one off, new one on.`
+        : split && seat.i ? 'Change all four wheels! W A S D moves, Shift presses: twice on each wheel.'
+        : `Change all four wheels! Tap each wheel twice: old one off, new one on.${keys ? ' Or press 1, 2, 3 and 4.' : ''}`, PIT.side, r.design);
+    pitPanel.cursor(onPad || (split && seat.i) ? 0 : -1);
+    ui.view.classList.add('pitting'); hideFlash();
     if (soundOn && window.playSound) window.playSound('pit');
 }
 // one tap on wheel i (0 to 3): the first takes the old wheel off, the second puts the new one on
 function pitTap(i) {
-    const P = race && race.pit; if (!P || P.time != null || race.paused || !(i >= 0 && i < 4) || P.taps[i] >= 2) return;
+    const P = race && player && player.pit; if (!P || P.time != null || race.paused || !(i >= 0 && i < 4) || P.taps[i] >= 2) return;
     P.taps[i]++; pitPanel.wheel(i, P.taps[i]); if (P.wheels[i]) P.wheels[i].visible = P.taps[i] !== 1;
     if (soundOn && window.playSound) window.playSound('gun');
+    // (a controller's ring steps on by itself to the next wheel still to do, so four wheels are eight presses of one button)
+    if (P.taps[i] >= 2 && pitPanel.cur >= 0) { const next = [1, 2, 3, 0].map(k => (i + k) % 4).find(k => P.taps[k] < 2); if (next != null) { P.cur = next; pitPanel.cursor(next); } }
     if (!P.taps.every(n => n >= 2)) return;
     // all four are on: the stop is timed, and the reward is yours
     P.time = race.raceTime - P.t0; P.leaveAt = race.raceTime + PIT_SHOW;
@@ -730,26 +871,36 @@ function pitTap(i) {
     pitPanel.time(t); pitPanel.result(`${t.toFixed(1)} s, ${word}`); P.word = `${t.toFixed(1)} s, ${word}`;
     player.boosts = BOOSTS; player.pitStops++; freshen(player);
     if (soundOn && window.playSound) window.playSound('pitdone');
-    if (t < 3) window.FFV.trophies.award('pit_fast');
+    pitPanel.cursor(-1);
+    if (t < 3 && !split) window.FFV.trophies.award('pit_fast');
 }
 // let the car go again (done: the wheels were changed; otherwise the driver chose to drive on, with no reward)
 function endPit(done) {
-    const P = race && race.pit; if (!P) return;
+    const P = race && player && player.pit; if (!P) return;
     if (!done && P.time != null) return;
     for (const w of P.wheels) if (w) w.visible = true;
-    race.pit = null; closePit(); lastHud = '';
+    player.pit = null; closePit(); lastHud = '';
     flash(done ? `${P.word} GO! GO! GO!` : 'Back on track', done ? 2200 : 1200);
 }
-function closePit() { if (pitPanel) pitPanel.close(); const st = document.getElementById('race-stage'); if (st) st.classList.remove('pitting'); }
+function closePit() { if (pitPanel) pitPanel.close(); if (ui) ui.view.classList.remove('pitting'); }
+// A controller (or the second driver's keys) at a pit stop: the D-pad or stick moves a ring round the four wheels
+// (and down to "Drive on"), and cross presses the one it is on.
+function pitMove(dir) {
+    const P = player.pit; if (!P || P.time != null || race.paused) return;
+    let c = P.cur ?? 0;
+    if (c === 4) { if (dir === 'up') c = 2; } else if (dir === 'left' || dir === 'right') c ^= 1; else if (dir === 'up') c &= 1; else if (dir === 'down') c = c < 2 ? c + 2 : 4;
+    P.cur = c; pitPanel.cursor(c);
+}
+function pitPick() { const P = player.pit; if (!P || race.paused) return; if (pitPanel.cur < 0) pitPanel.cursor(P.cur ?? 0); if (P.cur === 4) endPit(false); else pitTap(P.cur ?? 0); }
 // the pit crew have been over a car: it looks as good as new (remembered, so a replay cleans it at the same moment)
 function freshen(r) {
     if (race.ff) return;
     dmg.reset(r); r.hitAt = -9;
-    race.hits.push({ t: race.raceTime, k: r.isPlayer ? 0 : rivals.indexOf(r) + 1, fresh: true });
+    race.hits.push({ t: race.raceTime, k: field.indexOf(r), fresh: true });
 }
 // each frame of a stop: the big clock, and off you go once your time has been shown
 function pitFrame() {
-    const P = race.pit;
+    const P = player.pit;
     pitPanel.time(P.time != null ? P.time : race.raceTime - P.t0);
     if (P.time != null && race.raceTime >= P.leaveAt) endPit(true);
 }
@@ -764,10 +915,10 @@ function pitFrame() {
 // Near the box it also counts the metres down, with a bar that fills. Only what changed is written to the page.
 let lastPitHint = null, lastPitM = null;
 function pitHint() {
-    const el = document.getElementById('race-pit-hint'); if (!el) return;
+    const el = ui.pitHint; if (!el) return;
     let state = '', toBox = 0;
     const r = player;
-    if (PIT && pitsOpen() && race.phase === 'go' && !race.pit && r.finished == null) {
+    if (PIT && pitsOpen() && race.phase === 'go' && !player.pit && r.finished == null) {
         const at = r.pitAt, useful = r.pitStops === 0 || r.boosts < BOOSTS;
         if (race.raceTime < r.pitMiss + 2.6) state = r.lap + 1 < raceLaps() - 1 ? 'miss' : 'gone';
         else if (at && at.open) { toBox = Math.max(0, -at.along); state = !at.inLane ? (toBox ? 'steer' : 'box') : at.held ? (!at.inBox ? 'guide' : r.v * r.v / (2 * r.perf.brake * PIT_HARD) > PIT.len - at.along ? 'fast' : 'hold')
@@ -779,12 +930,13 @@ function pitHint() {
     }
     if (state !== lastPitHint) {
         lastPitHint = state; lastPitM = null;
-        el.hidden = !state; document.getElementById('race-stage').classList.toggle('pit-hinting', !!state);   // (the corner's name stands aside for it)
+        el.hidden = !state; ui.view.classList.toggle('pit-hinting', !!state);   // (the corner's name stands aside for it)
         if (!state) return;
         const left = PIT.side > 0, side = left ? 'left' : 'right', pit = left ? '◀ PIT' : 'PIT ▶', count = '<small></small><i><u></u></i>';
+        const GO = seat.padNow ? 'R2' : split && seat.i ? 'W' : 'GO';   // (what this driver holds down to go: the trigger, a key, or the GO button)
         el.className = 'race-pit-hint ' + state;
         el.innerHTML = { far: `<b>${pit}</b><span>Yellow lane on the ${side}</span>`, steer: `<b>${pit}</b><span>Steer ${side} into the lane</span>${count}`, box: `<b>${pit}</b><span>Yellow box on the ${side}</span>`,
-            lift: `<b>${pit}</b><span>Let go of GO!</span>${count}`, guide: `<b>${pit}</b><span>Nice! We'll stop you</span>${count}`, stop: '<b>STOP!</b><span>Let go of GO!</span>', fast: '<b>STOP!</b><span>Too fast…</span>', hold: '<b>✓</b><span>Hold still…</span>',
+            lift: `<b>${pit}</b><span>Let go of ${GO}!</span>${count}`, guide: `<b>${pit}</b><span>Nice! We'll stop you</span>${count}`, stop: `<b>STOP!</b><span>Let go of ${GO}!</span>`, fast: '<b>STOP!</b><span>Too fast…</span>', hold: '<b>✓</b><span>Hold still…</span>',
             miss: '<span>Missed it! Pit again next lap</span>', gone: '<span>Missed the pit box!</span>' }[state];
     }
     if (!state) return;
@@ -796,7 +948,7 @@ function pitHint() {
 //  OVERTAKE BOOSTS
 // =====================================================================
 function useBoost() {
-    const r = player; if (!race || mode !== 'race' || race.phase !== 'go' || race.paused || race.pit || !r || r.finished != null || r.boostT > 0) return;
+    const r = player; if (!race || mode !== 'race' || race.phase !== 'go' || race.paused || player.pit || !r || r.finished != null || r.boostT > 0) return;
     if (r.boosts <= 0) { flash(pitsOpen() ? 'No boosts left. A pit stop gives them back' : 'No boosts left', 1400); return; }
     r.boosts--; r.boostsUsed++; r.boostT = BOOST_TIME; r.lapBoosted = true;
     getAudioStart(); if (soundOn && window.playSound) window.playSound('whoosh');
@@ -806,7 +958,7 @@ let lastBoostHud = '';
 function showBoosts() {
     const r = player, key = mode !== 'race' ? '' : r.boosts + (r.boostT > 0 ? 'f' : '');
     if (key === lastBoostHud) return; lastBoostHud = key;
-    const b = document.getElementById('race-boost'), n = document.getElementById('race-boost-n'); if (!b || !n) return;
+    const b = ui.boost, n = ui.boostN; if (!b || !n) return;
     n.textContent = r.boosts; b.classList.toggle('empty', r.boosts <= 0 && !(r.boostT > 0)); b.classList.toggle('firing', r.boostT > 0);
     b.setAttribute('aria-label', `Overtake boost: ${r.boosts} left`);
 }
@@ -852,9 +1004,11 @@ function driveRival(r, dt) {
     let chaseTo = 0;
     // (and none at all while either of you is at a pit stop: the rival slowing for its bay, standing in it or pulling out,
     // or you standing in your box. A pit stop already costs you time; it should not also wake the chaser up.)
-    const atPits = race.pit || (r.ps && (r.ps.state || race.raceTime < r.ps.out));
-    if (race.chaser === r && go && CHASE[difficulty] && r.finished == null && player.finished == null && !atPits && !window.__noJeopardy) {   // (__noJeopardy: testing only)
-        const x = Math.max(0, Math.min(1, ((progressOf(player) - progressOf(r)) / Math.max(30, (player.v + r.v) / 2) - CHASE_FROM) / (CHASE_FULL - CHASE_FROM)));
+    const led = race.chased, atPits = (led && led.pit) || (r.ps && (r.ps.state || race.raceTime < r.ps.out));
+    // (two players: it is the driver in front of both of you who is chased, and only by a rival. If the other driver is the
+    // one in second place there is no chaser at all: the two of you are already racing each other. See orderTick.)
+    if (race.chaser === r && led && go && CHASE[difficulty] && r.finished == null && led.finished == null && !atPits && !window.__noJeopardy) {   // (__noJeopardy: testing only)
+        const x = Math.max(0, Math.min(1, ((progressOf(led) - progressOf(r)) / Math.max(30, (led.v + r.v) / 2) - CHASE_FROM) / (CHASE_FULL - CHASE_FROM)));
         chaseTo = x * x * (3 - 2 * x);
     }
     r.chase += (chaseTo - r.chase) * Math.min(1, dt / CHASE_EASE);
@@ -873,7 +1027,7 @@ function driveRival(r, dt) {
     // the straight, eases over to the pit side (keeping a car's width clear of your box, in case you are in it), stops
     // for a few seconds, and goes. If every bay is taken it tries again next lap.
     const ps = r.ps; let pitLat = null, stopped = false;
-    const playerPitting = !race.ff && (race.pit || (player.pitAt && player.pitAt.held));   // (you, standing in your box or being slowed into it by your crew)
+    const pitters = race.ff ? NOBODY : humans.filter(h => h.pit || (h.pitAt && h.pitAt.held));   // (a driver standing in the box, or being slowed into it by the crew)
     if (ps && !ps.done && r.finished == null) {
         if (!ps.state && r.lap === ps.plan - 1) {
             const pos = ((r.d % trackLen) + trackLen) % trackLen;
@@ -905,11 +1059,11 @@ function driveRival(r, dt) {
             const gap = (((o.d - r.d) % trackLen) + trackLen) % trackLen;
             if (gap > 0.01 && gap < 18 && Math.abs(o.lat - r.lat) < 2.6) target = Math.min(target, o.v + Math.max(-5, (gap - 7.5 - 40 * Math.abs(samples[r.idx].ks)) * 1.2));   // (a longer gap round a tight corner, where the inside line is shorter)
         }
-        if (!race.ff) {
-            const gap = (((samples[player.idx].d - r.d) % trackLen) + trackLen) % trackLen;
-            if (gap < 22 && player.v < r.v + 4) {
-                dodge = player.lastLat;
-                if (gap > 0.5 && Math.abs(player.lastLat - r.lat) < 2.6) target = Math.min(target, Math.max(0, player.v) + Math.max(-5, (gap - 8) * 1.2));
+        if (!race.ff) for (const h of humans) {
+            const gap = (((samples[h.idx].d - r.d) % trackLen) + trackLen) % trackLen;
+            if (gap < 22 && h.v < r.v + 4) {
+                dodge = h.lastLat;
+                if (gap > 0.5 && Math.abs(h.lastLat - r.lat) < 2.6) target = Math.min(target, Math.max(0, h.v) + Math.max(-5, (gap - 8) * 1.2));
             }
         }
     }
@@ -918,7 +1072,7 @@ function driveRival(r, dt) {
     if (PIT && r.ps && !TRACK.tightWalls && !stopped) {
         const slow = (d, v, lat) => { const gap = (((d - r.d) % trackLen) + trackLen) % trackLen; if (gap > 0.01 && gap < 18 && Math.abs(lat - r.lat) < 2.6) target = Math.min(target, Math.max(0, v) + Math.max(-5, (gap - 7.5) * 1.2)); };
         for (const o of rivals) if (o !== r && o.ps && (o.ps.state || race.raceTime < o.ps.out)) slow(o.d, o.v, o.lat);
-        if (playerPitting) slow(samples[player.idx].d, player.v, player.lastLat);
+        for (const h of pitters) slow(samples[h.idx].d, h.v, h.lastLat);
     }
     let a = 0;
     if (go) a = r.v < target ? P.a0 * Math.max(boosting ? RIVAL_BOOST_PUSH : 1, 1 + lift * CHASE_PUSH) * Math.max(0.1, 1 - (r.v / vm) ** 2) : -P.brake * Math.min(1, (r.v - target) / 3);
@@ -930,13 +1084,13 @@ function driveRival(r, dt) {
     if (go && r.boosts > 0 && !boosting && !pitting && straight && r.v > 45 && r.lap >= 0 && r.finished == null && race.raceTime > r.boostWait) {
         r.boostWait = race.raceTime + 1;
         const gapTo = d => (((d - r.d) % trackLen) + trackLen) % trackLen, near = g => g > 4 && g < 45;
-        if ((near(gapTo(samples[player.idx].d)) || rivals.some(o => o !== r && near(gapTo(o.d)))) && Math.random() < 0.3) { r.boosts--; r.boostT = BOOST_TIME; r.boostWait = race.raceTime + 14 + Math.random() * 16; }
+        if ((humans.some(h => near(gapTo(samples[h.idx].d))) || rivals.some(o => o !== r && near(gapTo(o.d)))) && Math.random() < 0.3) { r.boosts--; r.boostT = BOOST_TIME; r.boostWait = race.raceTime + 14 + Math.random() * 16; }
     }
     // a car standing in the pits ahead (you in your box, or a rival in a bay or on its way in or out): go round it
     if (PIT && !pitting && r.ps) {
         let nearest = 110;
         const see = (d, lat) => { const gap = (((d - r.d) % trackLen) + trackLen) % trackLen; if (gap > 0.5 && gap < nearest) { nearest = gap; dodge = lat; } };
-        if (playerPitting && player.v < r.v - 6) see(samples[player.idx].d, player.lastLat);
+        for (const h of pitters) if (h.v < r.v - 6) see(samples[h.idx].d, h.lastLat);
         for (const o of rivals) if (o !== r && o.ps && (o.ps.state || race.raceTime < o.ps.out) && o.v < r.v - 6) see(o.d, o.lat);
     }
     // follow the racing line like a real driver: the car can only move sideways gradually (faster when going faster),
@@ -964,7 +1118,7 @@ function carHit(r, nx, nz, sev, colour, light) {
     r.hitAt = race.raceTime;
     const c = Math.cos(r.heading), s = Math.sin(r.heading);
     const ev = dmg.hit(r, nx * c - nz * s, nx * s + nz * c, sev, colour, light);
-    if (ev) { ev.t = race.raceTime; ev.k = r.isPlayer ? 0 : rivals.indexOf(r) + 1; race.hits.push(ev); }   // (kept for the replay)
+    if (ev) { ev.t = race.raceTime; ev.k = field.indexOf(r); race.hits.push(ev); }   // (kept for the replay)
 }
 function crash(a, b, nx, nz, dv) {
     const sev = Math.max(0.2, Math.min(1, dv / 12));
@@ -972,19 +1126,28 @@ function crash(a, b, nx, nz, dv) {
 }
 // keep cars from driving through each other
 function collisions() {
-    const all = race.ff ? rivals : [player, ...rivals];   // (ff: the rivals finishing their race quickly, see classify)
+    const all = race.ff ? rivals : field;   // (ff: the rivals finishing their race quickly, see classify. The drivers come first in the list)
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
         const a = all[i], b = all[j], dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz), min = 2.6;
         if (dist < min && dist > 0.01 && Math.abs(a.y - b.y) < 2) {   // (not a car on a bridge above another)
             const push = (min - dist) / 2, nx = dx / dist, nz = dz / dist;
-            if (a.isPlayer) { a.x -= nx * push * 2; a.z -= nz * push * 2; a.v *= 0.97; if (Math.abs(a.v - b.v) > 4) { bump(0.2); jolt(a, 0.25); efx.sparksAt((a.x + b.x) / 2, a.y + 0.5, (a.z + b.z) / 2, -nx, -nz, 14); if (race.phase === 'go' && !race.pit) race.crashed = true; } crash(a, b, nx, nz, Math.abs(a.v - b.v)); }   // (crashed: no "clean race" trophy; a rival nudging you while you stand in the pit box is not your crash)
+            if (a.isPlayer && b.isPlayer) {   // (two players touching: each gives way by half, and each feels the bump)
+                a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
+                // (nose to tail, the one behind is slowed to the speed of the one in front, who gets a small shove: nobody
+                // is held back for long, and nobody can be shunted off the road. Side by side they just rub.)
+                const bAhead = dx * Math.cos(a.heading) - dz * Math.sin(a.heading) > 0, back = bAhead ? a : b, front = bAhead ? b : a, over = back.v - front.v, was = Math.abs(a.v - b.v);
+                if (over > 0) { back.v -= over * 0.5; front.v += over * 0.12; }
+                if (was > 4) { bump(0.2); jolt(a, 0.25); jolt(b, 0.25); shake(a.seat, 0.3, 0.25, 110); shake(b.seat, 0.3, 0.25, 110); efx.sparksAt((a.x + b.x) / 2, a.y + 0.5, (a.z + b.z) / 2, -nx, -nz, 14); if (race.phase === 'go') { if (!a.pit) a.crashed = true; if (!b.pit) b.crashed = true; } }
+                crash(a, b, nx, nz, was);
+            }
+            else if (a.isPlayer) { a.x -= nx * push * 2; a.z -= nz * push * 2; a.v *= 0.97; if (Math.abs(a.v - b.v) > 4) { bump(0.2); jolt(a, 0.25); shake(a.seat, 0.3, 0.25, 110); efx.sparksAt((a.x + b.x) / 2, a.y + 0.5, (a.z + b.z) / 2, -nx, -nz, 14); if (race.phase === 'go' && !a.pit) a.crashed = true; } crash(a, b, nx, nz, Math.abs(a.v - b.v)); }   // (crashed: no "clean race" trophy; a rival nudging you while you stand in the pit box is not your crash)
             else if (b.isPlayer) { b.x += nx * push * 2; b.z += nz * push * 2; b.v *= 0.97; crash(a, b, nx, nz, Math.abs(a.v - b.v)); }
             else { a.v *= 0.995; if (dist < 2.1) crash(a, b, nx, nz, Math.min(5, Math.abs(a.v - b.v) * 0.5)); }   // (rivals only mark each other when really close, and never hard enough to lose a part)
         }
     }
 }
 function progressOf(r) { return r.lap * trackLen + samples[r.idx].d; }
-const raceOrder = () => [player, ...rivals].sort((a, b) => (a.finished ?? Infinity) - (b.finished ?? Infinity) || progressOf(b) - progressOf(a));
+const raceOrder = () => field.slice().sort((a, b) => (a.finished ?? Infinity) - (b.finished ?? Infinity) || progressOf(b) - progressOf(a));
 function positionOf(r) {
     if (mode !== 'race') return 1;
     return raceOrder().indexOf(r) + 1;
@@ -994,10 +1157,15 @@ function positionOf(r) {
 // the first chicane this keeps a tablet from having to draw eleven full cars at once.
 const MAX_FULL = { low: 2, medium: 3, high: 10 };
 let detailOrder = [];
+// how far a place is from the camera (squared): with two players, from whichever driver's camera is nearer
+function camDist2(x, z) {
+    if (!splitNow()) { const dx = x - camera.position.x, dz = z - camera.position.z; return dx * dx + dz * dz; }
+    let best = Infinity; for (const s of seats) { const c = s.camera.position, dx = x - c.x, dz = z - c.z; best = Math.min(best, dx * dx + dz * dz); } return best;
+}
 function chooseDetail() {
     if (!camera) return;
     const lim = fullDetailAt();
-    detailOrder = rivals.map(r => { const dx = r.x - camera.position.x, dz = r.z - camera.position.z; return { r, d: Math.sqrt(dx * dx + dz * dz) - (r.fullOn ? 4 : 0) }; }).sort((a, b) => a.d - b.d);
+    detailOrder = rivals.map(r => ({ r, d: Math.sqrt(camDist2(r.x, r.z)) - (r.fullOn ? 4 : 0) })).sort((a, b) => a.d - b.d);
     detailOrder.forEach((e, k) => { e.full = k < MAX_FULL[quality] && e.d < lim; });
 }
 // Brake lights: dim red as normal, bright red while braking, and amber on your car while the driving help brakes for you
@@ -1020,16 +1188,16 @@ function brakeLights(r) {
 }
 function updateCars(dt) {
     if (!(race && race.podium)) chooseDetail();
-    for (const r of [player, ...rivals]) {
+    for (const r of field) {
         const sy = samples[r.idx]; r.y = sy.p.y + sy.slope * ((r.x - sy.p.x) * sy.t.x + (r.z - sy.p.z) * sy.t.z);   // the road's height here
-        r.holder.position.set(r.x, r.y + (r.isPlayer && race && race.pit ? 0.09 : 0), r.z);   // (up on its jacks in the pit box)
+        r.holder.position.set(r.x, r.y + (r.pit ? 0.09 : 0), r.z);   // (up on its jacks in the pit box)
         r.holder.rotation.y = r.heading;
         brakeLights(r); showTrail(r, dt);
         r.holder.rotation.z = sy.slope ? Math.atan(sy.slope * Math.cos(r.heading - sy.heading)) : 0;   // nose up on a climb, down on a descent
         if (!r.isPlayer && camera) {
             // rivals far up the road aren't drawn, and only those close by are drawn in full detail (with a margin, so a
             // car just at the edge doesn't keep swapping)
-            const dx = r.x - camera.position.x, dz = r.z - camera.position.z, d2 = dx * dx + dz * dz, e = detailOrder.find(o => o.r === r);
+            const d2 = camDist2(r.x, r.z), e = detailOrder.find(o => o.r === r);
             if (!(race && race.podium)) r.holder.visible = d2 < 420 * 420;
             showDetail(r, !!(e && e.full) || !!(race && (race.podium && !race.replay || race.grid && race.grid.warm > 0)));   // (and all of them for the flyover's very first frames: see startGridCam)
         }
@@ -1060,13 +1228,14 @@ function onPlayerLap(lapTime) {
     const r = player, REC = window.FFV.records;
     // Does this lap count for the lap record (and so for the ghost)? Only a proper flying lap: from the line to the line
     // (a race's first lap starts from the grid), with no boost and no pit stop in it. See records.js.
-    const counts = !r.lapBoosted && !r.lapPitted && (mode !== 'race' || r.lap >= 2), tape = race.recording;
-    race.recording = []; r.lapBoosted = r.boostT > 0; r.lapPitted = false;
+    // (two players: nothing is kept at all. No records, no ghost: see finishRace)
+    const counts = !split && !r.lapBoosted && !r.lapPitted && (mode !== 'race' || r.lap >= 2), tape = player.recording;
+    player.recording = []; r.lapBoosted = r.boostT > 0; r.lapPitted = false;
     // lapTime is null when crossing the line for the first time, which starts lap 1
-    if (lapTime == null) { if (mode !== 'race') setupGhostFromStore(); if (mode === 'quali') flash('Flying lap: go, go, go!', 1500); return; }
-    race.lapTimes.push(lapTime);
+    if (lapTime == null) { if (mode !== 'race' && !split) setupGhostFromStore(); if (mode === 'quali') flash('Flying lap: go, go, go!', 1500); return; }
+    player.lapTimes.push(lapTime);
     const before = REC.get(TRACK.id).lap, record = counts && REC.set(TRACK.id, 'lap', lapTime);
-    if (record) race.newLap = lapTime;
+    if (record) player.newLap = lapTime;
     // The ghost is your best lap: this lap's own recording is kept whenever it is a new record (or quicker than the
     // ghost there is), whether it was driven in a time trial, in qualifying or in a race.
     if (counts && tape.length > 40) {
@@ -1076,7 +1245,8 @@ function onPlayerLap(lapTime) {
     if (mode === 'quali') { if (REC.set(TRACK.id, 'quali', lapTime)) quali.record = true; qualiDone(lapTime); return; }
     let msg = `Lap ${fmtTime(lapTime)}`;
     if (record) { msg += ' · New best lap!'; window.playSound && window.playSound('win'); if (mode === 'trial' && before) window.FFV.trophies.award('trial_record'); }
-    if (mode === 'trial') setupGhostFromStore();   // (the best lap's ghost sets off again with you)
+    if (split && r.lapTimes.length > 1 && lapTime <= Math.min(...r.lapTimes)) msg += ' · Your best!';
+    if (mode === 'trial' && !split) setupGhostFromStore();   // (the best lap's ghost sets off again with you)
     flash(msg);
 }
 function setupGhostFromStore() {
@@ -1103,7 +1273,7 @@ function updateGhost() {
 // small time steps) that was racing them a moment ago. So every time on the podium is a real one, never a guess. The
 // cars you can see are then put back exactly where they were, and carry on round the track as before.
 function classify() {
-    const before = [player, ...rivals].map(progressOf);
+    const before = field.map(progressOf);
     const keep = rivals.map(r => ({ x: r.x, z: r.z, heading: r.heading, v: r.v, steer: r.steer, d: r.d, idx: r.idx, lap: r.lap, lapStart: r.lapStart, finished: r.finished,
         best: r.best, half: r.half, lat: r.lat, latV: r.latV, lineStart: r.lineStart, nLaps: r.laps.length,
         boosts: r.boosts, boostT: r.boostT, boostOn: r.boostOn, boostWait: r.boostWait, ps: r.ps ? { ...r.ps } : null }));   // (and where each has got to with its boosts and its pit stop)
@@ -1114,7 +1284,7 @@ function classify() {
         for (const r of rivals) driveRival(r, 0.01);
         collisions(); race.raceTime += 0.01;
     }
-    const rows = [player, ...rivals].map((c, k) => ({ k, c, name: c.design.driver, team: c.design.name, teamIdx: c.design.teamIdx, colour: c.design.paint, total: c.finished,
+    const rows = field.map((c, k) => ({ k, c, name: c.design.driver, team: c.design.name, teamIdx: c.design.teamIdx, colour: c.design.paint, total: c.finished,
         // lap 1 is timed from the green light (like a real race), so the laps add up to the race time
         laps: c.finished == null ? [] : c.laps.slice(0, raceLaps()).map((t, i) => i === 0 ? t + c.lineStart : t), best: c.best, far: progressOf(c) }));
     rows.sort((a, b) => (a.total ?? Infinity) - (b.total ?? Infinity) || before[b.k] - before[a.k] || b.far - a.far);
@@ -1125,47 +1295,83 @@ function classify() {
 // a team's mark beside its name: its colour dot, or a family's own logo for it (see myteams.js)
 const badge = row => window.FFV.badge ? window.FFV.badge(TEAMS[row.teamIdx].id) : `<span class="champ-dot" style="background:${row.colour}"></span>`;
 const PODIUM_BTN = '<button class="act-btn ghost pod-only" data-race="podium">🏁 Podium</button>';
-function finishRace() {
-    race.phase = 'done'; race.tapeEnd = race.raceTime + 3;     // keep filming for a few seconds after the line
-    player.boostT = 0; lastPitHint = null; { const h = document.getElementById('race-pit-hint'); if (h) h.hidden = true; }
-    race.podiumAt = race.t + 3;                                // ... and then the top three go up on the podium
-    clearTimeout(flashTimer); document.getElementById('race-flash').classList.remove('show');
-    race.results = classify();
-    const pos = race.results.findIndex(row => row.k === 0) + 1;
+// a driver's small tag beside a name: YOU on your own; P1 and P2 with two players (k: the car's place in "field")
+const tagOf = k => !split ? (k === 0 ? YOU_TAG : '') : k < humans.length ? `<span class="you-tag p${k + 1}" aria-label="player ${k + 1}">P${k + 1}</span>` : '';
+// A driver has taken the flag (called on that driver's seat). On your own that is the end of the race. With two
+// players the first one home waits, the car driven gently on, while the other finishes: the race is over when both
+// are home, or WAIT_FOR seconds after the first, whichever comes sooner.
+function humanFinished() {
+    const r = player, won = field.every(o => o === r || o.finished == null);
+    r.boostT = 0; lastPitHint = null; ui.pitHint.hidden = true; ui.view.classList.remove('pit-hinting'); hideFlash();
     // a win: the trackside camera by the flag shows you crossing the line (it has usually begun a moment before the
-    // line: see winCut), and the results wait until it is over
-    if (pos === 1 && !race.cut) startCut();
-    if (race.cut) { if (pos === 1) { race.cut.end = race.cut.t + CUT_AFTER; race.podiumAt += CUT_AFTER; } else endCut(); }
+    // line: see winCut). Any other place: no shot.
+    if (won && !r.cut) startCut();
+    if (r.cut) { if (won) r.cut.end = r.cut.t + CUT_AFTER; else endCut(); }
+    if (humans.every(h => h.finished != null)) { finishRace(); return; }
+    race.limit = race.raceTime + WAIT_FOR;
+    waitNote(`<b>${won ? '🏁 You win!' : `🏁 You finished ${ordinal(field.filter(o => o.finished != null).length)}`}</b><span>Waiting for player ${2 - seat.i}…</span>`);
+    if (window.playSound) { window.playSound(won ? 'win' : 'go'); window.playSound('cheer'); }
+}
+// a small message in the middle of a driver's view while the two-player race waits ('' takes it away)
+function waitNote(html) {
+    if (!ui || (ui.waitHtml || '') === html) return; ui.waitHtml = html;
+    if (!ui.wait) { ui.wait = document.createElement('div'); ui.wait.className = 'race-wait'; ui.flash.after(ui.wait); }
+    ui.wait.innerHTML = html; ui.wait.hidden = !html;
+}
+function hideFlash() { clearTimeout(flashTimer); if (ui) ui.flash.classList.remove('show'); }
+function finishRace() {
+    race.phase = 'done'; race.tapeEnd = race.raceTime + 3; race.limit = null;     // keep filming for a few seconds after the line
+    race.podiumAt = race.t + 3;                                // ... and then the top three go up on the podium
+    each(() => {
+        player.boostT = 0; lastPitHint = null; ui.pitHint.hidden = true; hideFlash(); waitNote('');
+        // (two players, and time ran out for the second driver: whatever that driver was doing ends here)
+        if (player.pit) { for (const w of player.pit.wheels) if (w) w.visible = true; player.pit = null; closePit(); }
+        if (player.cut && player.finished == null) endCut(false);
+    });
+    race.results = classify();
+    const placeOf = h => race.results.findIndex(row => row.c === h) + 1, places = humans.map(placeOf), pos = Math.min(...places), star = humans[places.indexOf(pos)];
+    race.star = star;                                          // (the replay follows the driver who did best)
+    // a winner's results wait until the trackside shot of the finish is over
+    const cutting = humans.some(h => h.cut); if (cutting) race.podiumAt += CUT_AFTER;
     const medal = ['🥇 Gold', '🥈 Silver', '🥉 Bronze'][pos - 1] || '';
-    const medals = store('medals', {}), key = TRACK.id + '_' + difficulty, prev = medals[key];
-    if (pos <= 3 && (!prev || pos < prev)) { medals[key] = pos; storeSet('medals', medals); }
-    { const mine = window.FFV.myStats; mine.add('races'); if (pos === 1) mine.add('wins'); if (pos <= 3) mine.add('podiums'); }   // (what you have done in this game: shown on your Driver Card)
-    // the records board: your race time over this many laps, and any lap record set on the way
-    const REC = window.FFV.records, kind = REC.raceKind(raceLaps()), total = race.results[pos - 1].total;
-    const records = [kind && total != null && REC.set(TRACK.id, kind, total) ? `New record! Race time ${fmtTime(total)}` : '', race.newLap != null ? `New record! Best lap ${fmtTime(race.newLap)}` : ''].filter(Boolean);
-    // trophies (each is only ever given once: see trophies.js)
-    { const TR = window.FFV.trophies; TR.award('first_race');
-      if (!race.crashed) TR.award('clean');
-      if (timeOfDay === 'night') TR.award('night');
-      if (weatherKind === 'rain') TR.award('rain');
-      if (pos === 1) { TR.award('first_win'); TR.award('win_' + TRACK.id); if (race.startSlot === fieldSize) TR.award('last_first'); if (player.boostsUsed >= BOOSTS) TR.award('boost_win'); if (difficulty === 'hard') TR.award('hard_win'); } }
+    let records = [];
+    // On your own: medals, your Driver Card's numbers, the records board and the trophies. In a two-player race NONE of
+    // these are touched: the board, the ghost and the cabinet belong to one driver, and with two people on one tablet
+    // or TV the game cannot tell whose lap it was. Two-player races are for fun.
+    if (!split) {
+        const medals = store('medals', {}), key = TRACK.id + '_' + difficulty, prev = medals[key];
+        if (pos <= 3 && (!prev || pos < prev)) { medals[key] = pos; storeSet('medals', medals); }
+        { const mine = window.FFV.myStats; mine.add('races'); if (pos === 1) mine.add('wins'); if (pos <= 3) mine.add('podiums'); }   // (what you have done in this game: shown on your Driver Card)
+        // the records board: your race time over this many laps, and any lap record set on the way
+        const REC = window.FFV.records, kind = REC.raceKind(raceLaps()), total = race.results[pos - 1].total;
+        records = [kind && total != null && REC.set(TRACK.id, kind, total) ? `New record! Race time ${fmtTime(total)}` : '', player.newLap != null ? `New record! Best lap ${fmtTime(player.newLap)}` : ''].filter(Boolean);
+        // trophies (each is only ever given once: see trophies.js)
+        { const TR = window.FFV.trophies; TR.award('first_race');
+          if (!player.crashed) TR.award('clean');
+          if (timeOfDay === 'night') TR.award('night');
+          if (weatherKind === 'rain') TR.award('rain');
+          if (pos === 1) { TR.award('first_win'); TR.award('win_' + TRACK.id); if (player.startSlot === fieldSize) TR.award('last_first'); if (player.boostsUsed >= BOOSTS) TR.award('boost_win'); if (difficulty === 'hard') TR.award('hard_win'); } }
+    }
     if (window.playSound) { window.playSound(pos === 1 ? 'win' : pos > 3 ? 'lose' : 'go'); window.playSound(pos <= 3 ? 'bigcheer' : 'cheer'); }   // the crowd cheers every finisher, loudest for the top three
     // a championship race: the season is told the finishing order straight away, so nothing is lost if the app is closed now
     const C = champ;
     if (C && C.onFinish && !race.reported) { race.reported = true; try { C.onFinish(race.results.map(row => ({ team: row.teamIdx, total: row.total, best: row.best }))); } catch (e) { console.error(e); } }
     const el = document.getElementById('race-result'); el.className = 'race-panel';
     const laps = `${raceLaps()} lap${raceLaps() === 1 ? "" : "s"}`, gained = C && C.points ? C.points[pos - 1] || 0 : 0;
-    const kicker = C ? `${C.extreme ? '🔥 Extreme · ' : ''}Round&nbsp;${C.round}&nbsp;of&nbsp;${C.of} · ${TRACK.name} · ${laps}` : `${TRACK.name} · ${laps} · ${difficulty}`, title = pos === 1 ? `<span class="win-title">${winFlag()}<span>You win!</span>${winFlag(true)}</span>` : `You finished ${ordinal(pos)}`;
+    const kicker = C ? `${C.extreme ? '🔥 Extreme · ' : ''}Round&nbsp;${C.round}&nbsp;of&nbsp;${C.of} · ${TRACK.name} · ${laps}` : `${TRACK.name} · ${laps} · ${difficulty}${split ? ' · 2&nbsp;players' : ''}`;
+    const win = text => `<span class="win-title">${winFlag()}<span>${text}</span>${winFlag(true)}</span>`;
+    const title = split ? (pos === 1 ? win(`Player ${star.seat.i + 1} wins!`) : `Player ${star.seat.i + 1} finished ${ordinal(pos)}`) : pos === 1 ? win('You win!') : `You finished ${ordinal(pos)}`;
     const actions = C ? '<button class="big-btn" data-race="next">🏆 Standings</button><button class="act-btn" data-race="replay">🎬 Watch replay</button>'
         : '<button class="big-btn" data-race="again">Race again</button><button class="act-btn" data-race="replay">🎬 Watch replay</button><button class="act-btn ghost" data-race="menu">Menu</button>';
-    const extra = (medal ? `<p class="rr-medal">${medal}</p>` : '') + (C ? `<p class="rr-points">${gained ? `+${gained} point${gained === 1 ? '' : 's'}` : 'No points this time'}</p>` : '')
+    const extra = split ? `<p class="rr-two">${humans.map((h, k) => `<span class="p${k + 1}">${tagOf(k)} ${escapeHtml(h.design.driver)} <b>${h.finished == null ? 'not home' : ordinal(places[k])}</b></span>`).join('')}</p><p class="small rr-fun">A two-player race is just for fun: no records or trophies.</p>`
+        : (medal ? `<p class="rr-medal">${medal}</p>` : '') + (C ? `<p class="rr-points">${gained ? `+${gained} point${gained === 1 ? '' : 's'}` : 'No points this time'}</p>` : '')
         + records.map(t => `<p class="rr-record">⭐ ${t}</p>`).join('');
     race.sheet = { kicker, title, extra, actions, more: '📋 Results' };
-    const rows = race.results.map((row, i) => `<tr class="${row.k === 0 ? 'me' : ''}"><td>${i + 1}</td><td>${badge(row)}${escapeHtml(row.name)}${row.k === 0 ? YOU_TAG : ''} <small>${escapeHtml(row.team)}</small></td><td>${fmtTime(row.total)}</td><td>${fmtTime(row.best)}</td>${C && C.points ? `<td class="pts">${C.points[i] ? '+' + C.points[i] : ''}</td>` : ''}</tr>`).join('');
+    const rows = race.results.map((row, i) => `<tr class="${row.c.isPlayer ? 'me' + (split ? ' p' + (row.k + 1) : '') : ''}"><td>${i + 1}</td><td>${badge(row)}${escapeHtml(row.name)}${tagOf(row.k)} <small>${escapeHtml(row.team)}</small></td><td>${fmtTime(row.total)}</td><td>${fmtTime(row.best)}</td>${C && C.points ? `<td class="pts">${C.points[i] ? '+' + C.points[i] : ''}</td>` : ''}</tr>`).join('');
     el.innerHTML = `<div class="rr-box champ-box"><span class="kicker">${kicker}</span><h2>${title}</h2>${race.sheet.extra}
         <table class="champ-table"><thead><tr><th></th><th>Driver</th><th>Race time</th><th>Best lap</th>${C && C.points ? '<th>Points</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>
         <div class="rr-actions">${actions}${PODIUM_BTN}</div></div>`;
-    el.hidden = !!race.cut;   // (a winner's results come up when the trackside shot is over: see cutFrame)
+    el.hidden = cutting;   // (a winner's results come up when the trackside shot is over: see cutFrame)
 }
 
 // =====================================================================
@@ -1190,43 +1396,43 @@ function flagFrame(dt) {
 // Are you about to win? On the last lap, in the lead, and less than a second from the line: the shot begins.
 function winCut() {
     const r = player;
-    if (mode !== 'race' || race.cut || race.phase !== 'go' || race.pit || r.finished != null || r.lap !== raceLaps() - 1 || !r.half || r.idx < N * 0.9) return;
+    if (mode !== 'race' || player.cut || race.phase !== 'go' || player.pit || r.finished != null || r.lap !== raceLaps() - 1 || !r.half || r.idx < N * 0.9) return;
     const left = trackLen - samples[r.idx].d;
     if (r.v < 12 || left > Math.max(14, Math.min(95, r.v * CUT_BEFORE))) return;
-    const mine = progressOf(r); for (const o of rivals) if (o.finished != null || progressOf(o) >= mine) return;
+    const mine = progressOf(r); for (const o of field) if (o !== r && (o.finished != null || progressOf(o) >= mine)) return;
     startCut();
 }
 function startCut() {
     if (!flagPost || !flagPost.group.visible || window.__noCut) return;   // (__noCut: testing only)
-    race.cut = { t: 0, end: null, saveCam: camMode, look: new THREE.Vector3() };
+    player.cut = { t: 0, end: null, saveCam: camMode, look: new THREE.Vector3() };
     camMode = 0; applyCameraView();                                    // (seen from outside, whatever view you chose)
     cutCamera(0, true);
-    document.getElementById('race-stage').classList.add('win-cut');   // (the buttons go while the shot is on: the car is carried to the line)
+    ui.view.classList.add('win-cut');   // (the buttons go while the shot is on: the car is carried to the line)
 }
 // the shot is over (or the race is being left): your own camera comes back, and a winner's results come up
 function endCut(show = true) {
-    if (!race || !race.cut) return;
-    camMode = race.cut.saveCam; race.cut = null; document.getElementById('race-stage').classList.remove('win-cut');
+    if (!race || !player || !player.cut) return;
+    camMode = player.cut.saveCam; player.cut = null; ui.view.classList.remove('win-cut');
     if (player) { applyCameraView(); placeCamera(true); }
-    if (show && race.phase === 'done' && !race.podium && !race.replay) document.getElementById('race-result').hidden = false;
+    if (show && race.phase === 'done' && !race.podium && !race.replay && !humans.some(h => h.cut)) document.getElementById('race-result').hidden = false;
 }
 // the trackside camera: fixed just inside the barrier across the road from the marshal, above the cars. It looks back
 // across the road, half way between your car and the flag, so the car comes into the picture under the waving flag
 // and flashes past.
 const cutAim = new THREE.Vector3();
 function cutCamera(dt, snap = false) {
-    const K = race.cut, F = flagPost.layout, r = player, s = samples[0];
+    const K = player.cut, F = flagPost.layout, r = player, s = samples[0];
     // (how far along the road the car is from the camera: the look only follows it from 35 m away to 2 m short of the
     // camera, so the car leaves the picture at speed instead of spinning the camera round after it)
     const fx = Math.cos(s.heading), fz = -Math.sin(s.heading), along = (r.x - F.cam.x) * fx + (r.z - F.cam.z) * fz, hold = Math.max(-35, Math.min(-2, along)) - along;
     cutAim.set(r.x + fx * hold, r.y + 0.7, r.z + fz * hold).lerp(F.look, camera.aspect < 1 ? 0.75 : 0.6);   // (an upright phone's picture is narrow: it keeps nearer the flag)
     cutAim.y = Math.max(cutAim.y, F.look.y - 1.7);   // (never so low that the top of the flag is cut off)
     if (snap) K.look.copy(cutAim); else K.look.lerp(cutAim, Math.min(1, dt * 9));
-    camera.position.copy(F.cam); camera.lookAt(K.look); camera.fov = F.fov; camera.updateProjectionMatrix();
+    camera.position.copy(F.cam); camera.lookAt(K.look); camera.fov = viewFov(F.fov); camera.updateProjectionMatrix();
     camPos.copy(camera.position); camLook.copy(K.look);
 }
 function cutFrame(dt) {
-    const K = race.cut; K.t += dt;
+    const K = player.cut; K.t += dt;
     if (K.end != null ? K.t >= K.end : K.t > CUT_LONGEST) { endCut(); return false; }
     cutCamera(dt); return true;
 }
@@ -1259,7 +1465,7 @@ function podiumScene() {
     const P = race.podium, at = pathAt(PODIUM_D, 0, 0), c = Math.cos(at.heading), sn = Math.sin(at.heading);
     podium.group.position.set(at.x, at.y, at.z); podium.group.rotation.y = at.heading; podium.group.visible = true;
     P.x = at.x; P.y = at.y; P.z = at.z; P.heading = at.heading;
-    for (const r of [player, ...rivals]) { r.holder.visible = false; r.v = 0; showDetail(r, true); r.boostOn = false; if (r.trail) { r.trail.visible = false; r.trailK = 0; } }
+    for (const r of field) { r.holder.visible = false; r.v = 0; showDetail(r, true); r.boostOn = false; if (r.trail) { r.trail.visible = false; r.trailK = 0; } }
     P.top.forEach((row, i) => {
         const r = row.c, [, z, h, turn] = STEPS[i];
         r.x = at.x + z * sn; r.z = at.z + z * c; r.heading = at.heading + turn; r.v = 0; r.steer = turn ? Math.sign(turn) * 0.3 : 0.22;
@@ -1273,7 +1479,7 @@ function podiumScene() {
         carGlow.position.set(at.x + c * 2, at.y + 5, at.z - sn * 2);
     }
     document.getElementById('race-stage').classList.add('podium-on');
-    document.getElementById('race-hud').innerHTML = ''; lastHud = '';
+    each(() => { ui.hud.innerHTML = ''; lastHud = ''; });
 }
 function lapRows(row) {
     // (a long race, like the Extreme championship's ten laps: the best lap and the total, so the cards stay small enough to see the podium over)
@@ -1281,18 +1487,19 @@ function lapRows(row) {
     return `<table class="pod-laps">${laps}<tr class="tot"><td>Total</td><td>${fmtTime(row.total)}</td></tr></table>`;
 }
 function startPodium() {
-    const rows = race.results, top = rows.slice(0, 3).filter(row => row.total != null), you = rows.findIndex(row => row.k === 0);
+    const rows = race.results, top = rows.slice(0, 3).filter(row => row.total != null), stepped = top.some(row => row.c.isPlayer);   // (stepped: one of you is on the podium)
     race.podiumAt = null;
-    race.podium = { t: 0, top, saveCam: camMode, party: you < 3 && !matchMedia('(prefers-reduced-motion: reduce)').matches };
-    camMode = 0; applyCameraView();
-    stopEngine(); if (efx) efx.clear(); dmg.clearPieces();
-    if (window.playSound) window.playSound(you < 3 ? 'bigcheer' : 'cheer');   // the crowd, as the cars go up on the steps
+    race.podium = { t: 0, top, party: stepped && !matchMedia('(prefers-reduced-motion: reduce)').matches };
+    outsideViews(); fitViews();                                // (seen from outside, on the whole screen)
+    stopEngines(); if (efx) efx.clear(); dmg.clearPieces();
+    if (window.playSound) window.playSound(stepped ? 'bigcheer' : 'cheer');   // the crowd, as the cars go up on the steps
     podiumScene();
     // the sheet under the cars: who came where, each lap and the race time. Second, first, third, the same way round as the steps.
     const card = i => { const row = top[i]; if (!row) return '<div></div>';
-        return `<div class="pod-card p${i + 1} ${row.k === 0 ? 'me' : ''}" style="--c:${row.colour}"><div class="pod-pos">${ordinal(i + 1)}${row.k === 0 ? YOU_TAG : ''}</div><div class="pod-name">${badge(row)}${escapeHtml(row.name)}</div>${lapRows(row)}</div>`; };
-    const mine = rows[you], S = race.sheet;
-    const own = you >= 3 ? `<div class="pod-you"><b>${escapeHtml(mine.name)}${YOU_TAG} · ${ordinal(you + 1)}</b>${mine.laps.map((t, i) => `<span>Lap ${i + 1} <b>${fmtTime(t)}</b></span>`).join('')}<span>Total <b>${fmtTime(mine.total)}</b></span></div>` : '';
+        return `<div class="pod-card p${i + 1} ${row.c.isPlayer ? 'me' : ''}" style="--c:${row.colour}"><div class="pod-pos">${ordinal(i + 1)}${tagOf(row.k)}</div><div class="pod-name">${badge(row)}${escapeHtml(row.name)}</div>${lapRows(row)}</div>`; };
+    const S = race.sheet;
+    // (a driver who is not on the podium still gets a line of lap times; with two players, one line each)
+    const own = rows.map((mine, you) => mine.c.isPlayer && !top.includes(mine) ? `<div class="pod-you"><b>${escapeHtml(mine.name)}${tagOf(mine.k)} · ${ordinal(you + 1)}</b>${(mine.laps.length > 5 || split ? [] : mine.laps).map((t, i) => `<span>Lap ${i + 1} <b>${fmtTime(t)}</b></span>`).join('')}<span>${mine.total == null ? 'Not home' : `Total <b>${fmtTime(mine.total)}</b>`}</span>${split && mine.best != null ? `<span>Best lap <b>${fmtTime(mine.best)}</b></span>` : ''}</div>` : '').join('');
     const el = document.getElementById('race-result'), sheet = document.createElement('div'); sheet.className = 'pod-sheet';
     sheet.innerHTML = `<div class="pod-head"><span class="kicker">${S.kicker}</span><h2>${S.title}</h2>${S.extra}</div>
         <div class="pod-cards">${card(1)}${card(0)}${card(2)}</div>${own}
@@ -1308,7 +1515,7 @@ function leavePodium() {
     if (podium) podium.group.visible = false;
     if (camera) camera.clearViewOffset();
     const st = document.getElementById('race-stage'); if (st) st.classList.remove('podium-on');
-    if (race && race.podium) { camMode = race.podium.saveCam; race.podium = null; }
+    if (race && race.podium) { race.podium = null; ownViews(); fitViews(); }
 }
 // confetti for a podium finish: a few dozen bits of coloured paper on the flat layer over the 3D view, for a few seconds
 const CONFETTI = 70, confetti = new Float32Array(CONFETTI * 5), CONFETTI_COLOURS = ['#E10600', '#FFB300', '#00E5FF', '#C6FF00', '#F4F6F8'];
@@ -1375,29 +1582,31 @@ function buildTvCams() {
 function startReplay() {
     if (!race || !race.tape || race.tape.length < 20) return;
     if (!tvCams) buildTvCams();
-    endCut(false);
-    race.replay = { t: 0, shot: -1, shotT: 0, cam: null, saveCam: camMode, hit: 0 };
+    each(() => endCut(false));
+    const again = !!race.podium;                                      // (from the podium: every driver's own view is already put away)
+    race.replay = { t: 0, shot: -1, shotT: 0, cam: null, hit: 0, again };
     if (window.stopLongSounds) window.stopLongSounds();
-    camMode = 0; applyCameraView();
+    if (!again) outsideViews();
+    fitViews(); each(() => { ui.hud.innerHTML = ''; lastHud = ''; });   // (every driver's dials are put away: the replay fills the screen)
     if (race.podiumAt != null) race.podiumAt = 0;                    // (the podium then follows straight after the replay)
     podiumLamps(false);
     if (race.podium) { podium.group.visible = false; camera.clearViewOffset(); document.getElementById('race-stage').classList.remove('podium-on'); }
-    for (const c of [player, ...rivals]) { c.holder.visible = true; dmg.reset(c); }   // the cars start the replay undamaged: each bump comes back at its moment
+    for (const c of field) { c.holder.visible = true; dmg.reset(c); }   // the cars start the replay undamaged: each bump comes back at its moment
     dmg.clearPieces();
     document.getElementById('race-result').hidden = true;
     let bar = document.getElementById('race-replay');
     if (!bar) { bar = document.createElement('div'); bar.id = 'race-replay'; bar.className = 'race-replay'; document.getElementById('race-canvas-wrap').appendChild(bar); }
     bar.innerHTML = `<span class="rp-badge">● REPLAY</span><span class="rp-shot" id="rp-shot"></span><button class="opt" data-race="replay-exit">✕ Close replay</button>`;
     bar.hidden = false; document.getElementById('race-stage').classList.add('replaying');
-    stopEngine();
+    stopEngines();
     if (efx) efx.clear();
     nextShot(race.replay);
 }
 function stopReplay() {
     if (!race || !race.replay) return;
     replayHits(Infinity, false); dmg.clearPieces();                  // all the race's damage is back on the cars
-    camMode = race.replay.saveCam; race.replay = null; applyCameraView();
-    if (race.podium) { efx.clear(); podiumScene(); }
+    const again = race.replay.again; race.replay = null; if (!again) ownViews(); fitViews();
+    if (race.podium) { efx.clear(); as(seats[0], podiumScene); }
     const bar = document.getElementById('race-replay'); if (bar) bar.hidden = true;
     document.getElementById('race-stage').classList.remove('replaying');
 }
@@ -1417,7 +1626,7 @@ function tapeAt(t) {
 function replayPose(t) {
     const tape = race.tape, [i, u] = tapeAt(t), A = tape[i], B = tape[i + 1], h = race.tapeTimes[i + 1] - race.tapeTimes[i];
     const u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
-    [player, ...rivals].forEach((c, k) => {
+    field.forEach((c, k) => {
         const o = k * TAPE_W; if (o + TAPE_W > A.length || o + TAPE_W > B.length) return;
         const a = A.subarray(o, o + TAPE_W), b = B.subarray(o, o + TAPE_W);
         const jump = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 > 400;   // (a car put back on the road jumps: no curve across that)
@@ -1440,12 +1649,12 @@ function replayPose(t) {
 }
 // bring back the bumps that had happened by replay time t (the tape starts a tenth of a second into the race)
 function replayHits(t, pieces) {
-    const R = race.replay, all = [player, ...rivals];
+    const R = race.replay, all = field;
     while (R.hit < race.hits.length && race.hits[R.hit].t <= race.tapeTimes[0] + t) { const ev = race.hits[R.hit++]; if (!all[ev.k]) continue; if (ev.fresh) dmg.reset(all[ev.k]); else dmg.apply(all[ev.k], ev, pieces); }   // (fresh: cleaned up at a pit stop)
 }
 function replayFrame(dt) {
     const R = race.replay, len = race.tapeTimes[race.tapeTimes.length - 1] - race.tapeTimes[0];
-    R.t += dt; if (R.t >= len) { R.t = 0; R.cam = null; R.hit = 0; for (const c of [player, ...rivals]) dmg.reset(c); dmg.clearPieces(); }       // loops round to the start
+    R.t += dt; if (R.t >= len) { R.t = 0; R.cam = null; R.hit = 0; for (const c of field) dmg.reset(c); dmg.clearPieces(); }       // loops round to the start
     replayPose(R.t); replayHits(R.t, true); updateCars(dt);
     // the director: cut to the next shot every few seconds (a trackside shot lasts until the cars have passed)
     R.shotT += dt;
@@ -1457,9 +1666,9 @@ function replayFrame(dt) {
         if (!R.cam || (past < trackLen / 2 && past > 45) || R.shotT > 9) nextShot(R);
     } else if (R.shotT > 5.5) nextShot(R);
     placeReplayCamera(SHOTS[R.shot % SHOTS.length], R, dt);
-    [player, ...rivals].forEach(c => { c.sliding = false; c.onGrass = false; });
+    field.forEach(c => { c.sliding = false; c.onGrass = false; });
     followSun(); tunnelLight(dt); world.update(dt); updateEffects(dt); drawMap(); flagFrame(dt);
-    document.getElementById('race-hud').innerHTML = '';
+    ui.hud.innerHTML = '';
     drawFrame();
 }
 function nextShot(R) { R.shot++; R.shotT = 0; R.cam = null; R.side = Math.random() < 0.5 ? 1 : -1; const el = document.getElementById('rp-shot'); if (el) el.textContent = { trackside: 'Trackside camera', heli: 'Helicopter', low: 'On-board camera', front: 'Front camera', side: 'Tracking camera' }[SHOTS[R.shot % SHOTS.length]]; }
@@ -1483,7 +1692,10 @@ function placeReplayCamera(shot, R, dt) {
 // =====================================================================
 //  CAMERA, HUD, MINIMAP, SOUND
 // =====================================================================
-const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+let camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+// The podium and the replays are seen from outside, whatever view each driver chose; afterwards each gets theirs back
+function outsideViews() { each(s => { s.saveCam = camMode; camMode = 0; applyCameraView(); }); }
+function ownViews() { each(s => { if (s.saveCam != null) { camMode = s.saveCam; s.saveCam = null; } applyCameraView(); }); }
 // The chase camera never dips into a hill, never rises through a tunnel's roof, and on a street circuit (walls and
 // buildings right at the edge of the road) never swings out through a wall on a tight corner.
 function keepCameraInside() {
@@ -1502,7 +1714,7 @@ function keepCameraInside() {
 let tunnelNow = 0;
 function tunnelLight(dt, f = samples[player.idx].tunnel) {
     if (!look || (!f && !tunnelNow)) return;
-    tunnelNow += (f - tunnelNow) * Math.min(1, dt * 5); if (Math.abs(tunnelNow) < 0.004 && !f) tunnelNow = 0;
+    tunnelNow += (f - tunnelNow) * Math.min(1, dt * 5); if (Math.abs(tunnelNow) < 0.004 && !f) tunnelNow = 0;   // (two players: the lights are set again for each view as it is drawn, see viewLights)
     sun.intensity = look.light.sun * (1 - 0.94 * tunnelNow); hemi.intensity = look.light.hemi * (1 - 0.6 * tunnelNow);
     scene.environmentIntensity = look.light.env * (1 - 0.7 * tunnelNow);
     if (weather) weather.group.visible = tunnelNow < 0.5;
@@ -1513,7 +1725,7 @@ function placeCamera(snap = false, dt = 0.016) {
     const want = new THREE.Vector3(r.x - fx * back, r.y + up, r.z - fz * back);
     const look = new THREE.Vector3(r.x + fx * ahead, r.y + 0.8, r.z + fz * ahead);
     if (snap) { camPos.copy(want); camLook.copy(look); }
-    else { const k = Math.min(1, dt * 6); camPos.lerp(want, k); camLook.lerp(look, Math.min(1, dt * 10)); }
+    else { const k = Math.min(1, dt * (split ? 9 : 6)); camPos.lerp(want, k); camLook.lerp(look, Math.min(1, dt * 10)); }   // (two players: the camera keeps closer at speed, as each view is small)
     keepCameraInside();
     if (camMode >= 2 && !window.__camAt && !window.__aerial && !window.__camRel && !window.__camSun && !window.__camLook) {
         // bonnet and cockpit: fixed to the car, looking down the road (the cockpit view glances a little into corners)
@@ -1525,7 +1737,7 @@ function placeCamera(snap = false, dt = 0.016) {
         camera.position.copy(eye);
         if (efx) { const [sx, sy] = efx.shakeOffset(r.v / r.perf.vmax, elapsed); camera.position.y += sy * 0.25; ahead.x += sx * 0.5; }
         camera.lookAt(ahead);
-        camera.fov = (camMode === 3 ? 66 : 62) + Math.min(10, Math.max(0, r.v - 30) * 0.18); camera.updateProjectionMatrix();
+        camera.fov = viewFov((camMode === 3 ? 66 : 62) + Math.min(10, Math.max(0, r.v - 30) * 0.18)); camera.updateProjectionMatrix();
         if (camMode === 3) { const gs = gearState(r), u = window.getUnits ? window.getUnits() : 'mph'; ck.update({ steer: window.__ckSteer ?? r.steer, pos: mode === 'race' && race && !race.grid ? positionOf(r) : 0, lap: mode === 'race' ? Math.min(raceLaps(), Math.max(1, r.lap + 1)) : mode === 'trial' ? Math.max(1, r.lap + 1) : 0, laps: mode === 'race' ? raceLaps() : 0, speed: Math.abs(r.v) * (u === 'mph' ? 2.23694 : 3.6), mps: Math.abs(r.v), rpm: 0.18 + gs.inGear * 0.78, gear: gs.gear, weather: weatherKind }, dt); }
         camPos.copy(camera.position); camLook.copy(ahead);
         return;
@@ -1538,15 +1750,16 @@ function placeCamera(snap = false, dt = 0.016) {
     camera.position.copy(camPos);
     if (efx) { const [sx, sy] = efx.shakeOffset(r.v / r.perf.vmax, elapsed); camera.position.x += sx; camera.position.y += sy; }
     camera.lookAt(camLook);
-    camera.fov = 60 + Math.min(14, Math.max(0, r.v - 30) * 0.25) + (r.slip ? 3 : 0) + (r.boostOn ? 4 : 0); camera.updateProjectionMatrix();   // (the view opens out a little in a slipstream or a boost)
+    camera.fov = viewFov(60 + Math.min(14, Math.max(0, r.v - 30) * 0.25) + (r.slip ? 3 : 0) + (r.boostOn ? 4 : 0)); camera.updateProjectionMatrix();   // (the view opens out a little in a slipstream or a boost)
 }
 // The minimap: the circuit's outline is drawn once and kept; each frame it is copied and the cars' dots go on top.
 // North is up, as on a real map.
 let mapCtx = null, mapScale = 1, mapOff = [0, 0], mapBase = null;
+// (each seat has a little map of its own; they all share the one drawing of the circuit)
+function sizeMaps() { if (!mapBase) return; keep(); for (const s of allSeats) { const c = s.ui.map; if (c.width !== mapBase.width || c.height !== mapBase.height) { c.width = mapBase.width; c.height = mapBase.height; } s.mapCtx = c.getContext('2d'); } mapCtx = seat.mapCtx; }
 function drawMapBase() {
-    const c = document.getElementById('race-map'), b = T.box, w = b.maxX - b.minX, h = b.maxZ - b.minZ, big = 220, pad = 12;
+    const c = { width: 0, height: 0 }, b = T.box, w = b.maxX - b.minX, h = b.maxZ - b.minZ, big = 220, pad = 12;
     c.width = Math.round(w >= h ? big : big * w / h + pad); c.height = Math.round(h >= w ? big : big * h / w + pad);
-    mapCtx = c.getContext('2d');
     mapScale = Math.min((c.width - pad * 2) / w, (c.height - pad * 2) / h);
     mapOff = [pad - b.minX * mapScale + (c.width - pad * 2 - w * mapScale) / 2, pad - b.minZ * mapScale + (c.height - pad * 2 - h * mapScale) / 2];
     mapBase = document.createElement('canvas'); mapBase.width = c.width; mapBase.height = c.height;
@@ -1559,6 +1772,7 @@ function drawMapBase() {
         x.lineCap = 'butt'; x.lineWidth = 8; x.strokeStyle = 'rgb(10,12,16)'; part(); x.lineWidth = 3.5; x.strokeStyle = 'rgb(255,255,255)'; part();
     }
     const s0 = samples[0]; x.fillStyle = '#E10600'; x.save(); x.translate(s0.p.x * mapScale + mapOff[0], s0.p.z * mapScale + mapOff[1]); x.rotate(-s0.heading); x.fillRect(-1.5, -7, 3, 14); x.restore();   // the start line
+    sizeMaps();
 }
 function drawMap() {
     const c = mapCtx.canvas, x = mapCtx;
@@ -1567,6 +1781,7 @@ function drawMap() {
     if (pitMarks && pitMarks.visible) { const p = pathAt(PIT.d, PIT.side * 70, 0); x.fillStyle = '#0b0c0f'; x.fillRect(p.x * mapScale + mapOff[0] - 5, p.z * mapScale + mapOff[1] - 5, 10, 10); x.fillStyle = '#FFC400'; x.fillRect(p.x * mapScale + mapOff[0] - 3.5, p.z * mapScale + mapOff[1] - 3.5, 7, 7); }   // (the pit box: a yellow square beside the start line)
     rivals.forEach(r => { dot(r, '#0b0c0f', 5); dot(r, r.design.paint, 3.8); });
     if (ghost && ghost.holder.visible) dot({ x: ghost.holder.position.x, z: ghost.holder.position.z }, 'rgba(0,229,255,.8)', 5);
+    for (const h of humans) if (h !== player) { dot(h, '#fff', 6.8); dot(h, '#00B4FF', 5); }   // (two players: the other driver, in blue)
     dot(player, '#fff', 7.5); dot(player, '#E10600', 5.5);
 }
 // =====================================================================
@@ -1581,45 +1796,51 @@ function drawMap() {
 const TOWER_EVERY = 0.1, TOWER_HOLD = 0.25, TOWER_NUM_AT = 150;   // (ms: half of the cards' 0.3 s slide in style.css)
 let tower = null;   // { el, rows: [{ el, num, slot, n }], order: [cars, leader first], since: when each pair first swapped, next }
 function buildTower() {
-    const el = document.getElementById('race-tower'); if (!el) { tower = null; return; }
-    const cars = [player, ...rivals], solo = mode !== 'race';
-    el.textContent = ''; el.classList.toggle('solo', solo);
-    const rows = cars.map((c, k) => {
-        c.tk = k;
-        const me = c === player, n = c.design.driver, row = document.createElement('div');
-        row.className = 'tw-row' + (me ? ' me' : '');
-        row.innerHTML = `${solo ? '' : '<i></i>'}<span class="tw-dot" style="background:${c.design.paint}"></span><span class="tw-n">${escapeHtml(me ? n : n.split(' ').pop())}</span>${me ? YOU_TAG : ''}`;
-        if (!solo || me) el.appendChild(row);
-        return { el: row, num: row.querySelector('i'), slot: null, n: 0 };
+    const cars = field, solo = mode !== 'race';
+    cars.forEach((c, k) => { c.tk = k; });
+    // (each seat has its own three cards on show, round its own driver: the same order, looked at from two places)
+    each(s => {
+        const el = ui.tower; el.textContent = ''; el.classList.toggle('solo', solo);
+        s.rows = cars.map((c, k) => {
+            const me = c === player, n = c.design.driver, row = document.createElement('div');
+            row.className = 'tw-row' + (me ? ' me' : '');
+            row.innerHTML = `${solo ? '' : '<i></i>'}<span class="tw-dot" style="background:${c.design.paint}"></span><span class="tw-n">${escapeHtml(me ? n : n.split(' ').pop())}</span>${me || c.isPlayer ? tagOf(k) : ''}`;
+            if (!solo || me) el.appendChild(row);
+            return { el: row, num: row.querySelector('i'), slot: null, n: 0 };
+        });
     });
-    tower = { el, rows, order: solo ? [player] : raceOrder(), since: new Float64Array(cars.length * cars.length), next: 0, due: false, calm: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) };
-    if (race) race.chaser = null;
+    tower = { order: solo ? humans.slice() : raceOrder(), since: new Float64Array(cars.length * cars.length), next: 0, due: false, calm: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) };
+    if (race) race.chaser = race.chased = null;
     layoutTower();
 }
 // put each card in its place: slots 0 to 2 are on show; -1 and 3 are just off the top and the bottom, unseen
 function layoutTower() {
-    const W = tower, o = W.order, k0 = Math.max(0, Math.min(o.length - 3, o.indexOf(player) - 1));
-    for (let i = 0; i < o.length; i++) {
-        const row = W.rows[o[i].tk], slot = i < k0 ? -1 : i > k0 + 2 ? 3 : i - k0;
-        const was = row.slot;
-        if (row.slot !== slot) { row.slot = slot; row.el.style.setProperty('--s', slot); row.el.classList.toggle('on', slot >= 0 && slot <= 2); }
-        // (a card that stays on show gets its new number halfway through the slide, as the two cards pass each other,
-        // not the moment it starts to move; one coming in or going out, or with reduced motion, gets it at once)
-        if (row.num && row.n !== i + 1) {
-            row.n = i + 1;
-            if (W.calm || was == null || was < 0 || was > 2 || slot < 0 || slot > 2) { row.num.textContent = row.n; row.numAt = 0; }
-            else { row.numAt = performance.now() + TOWER_NUM_AT; W.due = true; }
+    const W = tower, o = W.order;
+    each(s => {
+        const k0 = Math.max(0, Math.min(o.length - 3, o.indexOf(player) - 1));
+        for (let i = 0; i < o.length; i++) {
+            const row = s.rows[o[i].tk], slot = i < k0 ? -1 : i > k0 + 2 ? 3 : i - k0;
+            const was = row.slot;
+            if (row.slot !== slot) { row.slot = slot; row.el.style.setProperty('--s', slot); row.el.classList.toggle('on', slot >= 0 && slot <= 2); }
+            // (a card that stays on show gets its new number halfway through the slide, as the two cards pass each other,
+            // not the moment it starts to move; one coming in or going out, or with reduced motion, gets it at once)
+            if (row.num && row.n !== i + 1) {
+                row.n = i + 1;
+                if (W.calm || was == null || was < 0 || was > 2 || slot < 0 || slot > 2) { row.num.textContent = row.n; row.numAt = 0; }
+                else { row.numAt = performance.now() + TOWER_NUM_AT; W.due = true; }
+            }
         }
-    }
+    });
 }
 function orderTick() {
     const W = tower;
-    if (W && W.due) { const now = performance.now(); W.due = false; for (const row of W.rows) if (row.numAt) { if (now >= row.numAt) { row.numAt = 0; row.num.textContent = row.n; } else W.due = true; } }
+    if (W && W.due) { const now = performance.now(); W.due = false; for (const s of seats) for (const row of s.rows) if (row.numAt) { if (now >= row.numAt) { row.numAt = 0; row.num.textContent = row.n; } else W.due = true; } }
     if (!W || mode !== 'race' || race.t < W.next) return;
     W.next = race.t + TOWER_EVERY;
     const raw = raceOrder(), n = raw.length, o = W.order, now = race.t + 1, since = W.since;   // (+1: a time of 0 means "not swapped")
     for (let i = 0; i < n; i++) raw[i].rank = i;
-    race.chaser = raw[0] === player && player.finished == null ? raw[1] : null;
+    // (JEOPARDY: whoever leads, if that is one of you, is chased by the car in second place, if that is a rival)
+    race.chased = raw[0].isPlayer && raw[0].finished == null ? raw[0] : null; race.chaser = race.chased && raw[1] && !raw[1].isPlayer ? raw[1] : null;
     // every pair that is the other way round from the cards: note when that began (or forget it, if it has ended)
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const key = o[i].tk * n + o[j].tk; if (o[j].rank < o[i].rank) { if (!since[key]) since[key] = now; } else since[key] = 0; }
     // ... and swap the neighbours whose change has held long enough (again and again: a car can lose several places at once)
@@ -1637,18 +1858,21 @@ function hud() {
     const lapShown = Math.max(1, Math.min(laps, player.lap + 1));
     const pos = mode === 'race' && tower ? tower.order.indexOf(player) + 1 : 1;   // (the steadied order: see THE POSITION TOWER)
     const left = mode === 'race'
-        ? `<div class="hud-pos"><b>P${pos}</b><span>/${rivals.length + 1}</span></div><div class="hud-lap">LAP ${lapShown}/${laps}</div>${champ && champ.extreme ? '<div class="hud-x">🔥 EXTREME</div>' : ''}`
+        ? `<div class="hud-pos"><b>P${pos}</b><span>/${field.length}</span></div><div class="hud-lap">LAP ${lapShown}/${laps}</div>${champ && champ.extreme ? '<div class="hud-x">🔥 EXTREME</div>' : ''}`
         : mode === 'quali' ? `<div class="hud-pos"><b>QUALI</b></div><div class="hud-lap">${player.lap < 0 ? 'DRIVE TO THE LINE' : 'FLYING LAP'}${quali && quali.tries ? ' · GO 2' : ''}</div>`
         : `<div class="hud-pos"><b>TIME</b></div><div class="hud-lap">TRIAL · LAP ${Math.max(1, player.lap + 1)}</div>`;
     // This lap's clock. It starts running at the green light (not when you first reach the line): in a race the first
     // lap is timed from there; in a time trial the clock starts again as you cross the line to begin your first timed lap.
     const fromGreen = player.lap < 0 || (mode === 'race' && player.lap === 0);
-    const lapNow = mode === 'quali' && player.lap < 0 ? 0 : race.phase === 'go' ? (fromGreen ? race.raceTime : race.raceTime - player.lapStart) : race.phase === 'done' && race.lapTimes.length ? race.lapTimes[race.lapTimes.length - 1] : 0;
+    const lapNow = mode === 'quali' && player.lap < 0 ? 0 : race.phase === 'go' && player.finished == null ? (fromGreen ? race.raceTime : race.raceTime - player.lapStart) : (race.phase === 'done' || player.finished != null) && player.lapTimes.length ? player.lapTimes[player.lapTimes.length - 1] : 0;   // (after the flag: your last lap stays up)
     // your best ever lap here, and the laps you have finished
-    const done = race.lapTimes.slice(-3).map((t, i, a) => `<div class="hud-done">Lap ${race.lapTimes.length - a.length + i + 1} <b>${fmtTime(t)}</b></div>`).join('');
-    const right = `<div class="hud-time">${fmtTenths(lapNow)}</div><div class="hud-best">Best ${fmtTime(store('raceBest_' + TRACK.id, null))}</div>${mode === 'quali' && quali ? `<div class="hud-best pole">Pole ${fmtTime(Math.min(...quali.times.map(r => r.time ?? Infinity), quali.best ?? Infinity))}</div>` : ''}${done}`;
-    const html = `<div class="hud-left">${left}</div><div class="hud-right">${right}</div><div class="hud-speed"><b>${Math.round(spd)}</b><span>${units === 'mph' ? 'MPH' : 'KM/H'}</span></div>`;
-    if (html !== lastHud) { document.getElementById('race-hud').innerHTML = html; lastHud = html; }
+    const done = player.lapTimes.slice(-3).map((t, i, a) => `<div class="hud-done">Lap ${player.lapTimes.length - a.length + i + 1} <b>${fmtTime(t)}</b></div>`).join('');
+    const right = `<div class="hud-time">${fmtTenths(lapNow)}</div><div class="hud-best">Best ${fmtTime(split ? player.best : store('raceBest_' + TRACK.id, null))}</div>${mode === 'quali' && quali ? `<div class="hud-best pole">Pole ${fmtTime(Math.min(...quali.times.map(r => r.time ?? Infinity), quali.best ?? Infinity))}</div>` : ''}${done}`;
+    const who = split ? `<div class="hud-who p${seat.i + 1}">PLAYER ${seat.i + 1}</div>` : '';   // (two players: whose half of the screen this is)
+    const html = `<div class="hud-left">${who}${left}</div><div class="hud-right">${right}</div><div class="hud-speed"><b>${Math.round(spd)}</b><span>${units === 'mph' ? 'MPH' : 'KM/H'}</span></div>`;
+    if (html !== lastHud) { ui.hud.innerHTML = html; lastHud = html; }
+    // (two players, one home and one still racing: the seconds left for the one still racing)
+    if (race.limit != null && player.finished == null) waitNote(`<b>⏱ ${Math.max(0, Math.ceil(race.limit - race.raceTime))}</b><span>seconds to reach the flag</span>`);
 }
 // the name of the corner coming up, shown small under the buttons at the top
 function cornerNames() {
@@ -1656,9 +1880,9 @@ function cornerNames() {
     const d = samples[player.idx].d;
     for (const [at, name] of TRACK.corners) {
         const ahead = ((at - d) % trackLen + trackLen) % trackLen;
-        if (ahead < 140 && race.cornerShown !== name) {
-            race.cornerShown = name;
-            const el = document.getElementById('race-corner'); if (!el) return;
+        if (ahead < 140 && player.cornerShown !== name) {
+            player.cornerShown = name;
+            const el = ui.corner; if (!el) return;
             el.textContent = name; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
         }
     }
@@ -1667,15 +1891,17 @@ let flashTimer = null;
 // The big start countdown, near the top of the screen so it never covers your car. Each number arrives large and
 // shrinks away; each one is a little smaller than the one before. A beep for each number, a higher one for GO.
 function countdown(text, step) {
-    let el = document.getElementById('race-count');
-    if (!el) { el = document.createElement('div'); el.id = 'race-count'; el.className = 'race-count'; document.getElementById('race-flash').after(el); }
-    el.textContent = text; el.classList.toggle('go', step === 4);
-    el.style.setProperty('--start', [2.6, 2.2, 1.8, 1.9][step - 1]);
-    el.classList.remove('run'); void el.offsetWidth; el.classList.add('run');      // restart the animation
+    for (const s of seats) {                                                           // (two players: each view has its own)
+        let el = s.ui.count;
+        if (!el) { el = s.ui.count = document.createElement('div'); if (!s.i) el.id = 'race-count'; el.className = 'race-count'; s.ui.flash.after(el); }
+        el.textContent = text; el.classList.toggle('go', step === 4);
+        el.style.setProperty('--start', [2.6, 2.2, 1.8, 1.9][step - 1]);
+        el.classList.remove('run'); void el.offsetWidth; el.classList.add('run');      // restart the animation
+    }
     if (soundOn && window.playSound) window.playSound(step === 4 ? 'high' : 'low');
 }
 function flash(text, ms = 1800) {
-    const el = document.getElementById('race-flash'); el.textContent = text; el.classList.add('show');
+    const el = ui.flash; el.textContent = text; el.classList.add('show');
     clearTimeout(flashTimer); flashTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 let lastBump = 0;
@@ -1706,7 +1932,7 @@ function startEngine() {
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(window.audioOut());   // (through the game's volume knob: see sound.js)
     // inside the cockpit the sound is muffled, as if heard through the car's body
     const muffle = ctx.createBiquadFilter(); muffle.type = 'lowpass'; muffle.frequency.value = 20000; muffle.connect(comp);
-    const master = ctx.createGain(); master.gain.value = 1.6; master.connect(muffle);
+    const master = ctx.createGain(); master.gain.value = split ? 1.15 : 1.6; master.connect(muffle);   // (two players: two engines, each a little quieter)
     // small speakers (laptops, tablets) can't play the deep engine note, so a copy of it with only the higher tones
     // ('presence') is added on top: the same engine, but you can hear it on any speaker
     const presence = ctx.createBiquadFilter(); presence.type = 'highpass'; presence.frequency.value = 380; const pg = ctx.createGain(); pg.gain.value = 1.8;
@@ -1753,7 +1979,7 @@ function updateEngine() {
     let cut = 1;
     if (engine.fx) {
         const h = player.heading, sn = Math.sin(h), cs = Math.cos(h), pvx = cs * player.v, pvz = -sn * player.v;
-        const rv = rivals.map(o => {
+        const rv = (split ? field.filter(o => o !== player) : rivals).map(o => {
             const dx = o.x - player.x, dz = o.z - player.z, dist = Math.hypot(dx, dz) || 0.01, ux = dx / dist, uz = dz / dist;
             const ovx = Math.cos(o.heading) * o.v, ovz = -Math.sin(o.heading) * o.v;
             return { dist, side: (dx * sn + dz * cs) / dist, closing: -((ovx - pvx) * ux + (ovz - pvz) * uz), v: o.v, vmax: o.perf.vmax };
@@ -1762,7 +1988,8 @@ function updateEngine() {
         cut = engine.fx.update(0, { v: player.v, vmax, gear: gs.gear, rpm, gas: !!player.throttle, onKerb, onGrass: !!player.onGrass, cockpit: camMode === 3, engineOn, soundOn, rivals: rv });
     }
     glide(engine.muffle.frequency, camMode === 3 ? 1900 : 20000, t, 0.1);
-    const on = engineOn ? (input.gas ? 1 : 0.55) * cut : 0;
+    const foot = input.gas || window.__autopilot ? 1 : input.gasA;   // (how far GO is pressed: a trigger half squeezed sounds half as keen)
+    const on = engineOn ? (0.55 + 0.45 * foot) * cut : 0;
     let f;
     if (engine.ev) f = 200 + v / vmax * 1600;
     else f = (player.stats.engine.sound || 90) * (0.55 + gs.inGear * 1.1 + (gs.gear - 1) * 0.05);
@@ -1774,10 +2001,11 @@ function updateEngine() {
         const hi = Math.max(0, (rpm - 0.45) / 0.55);
         glide(engine.low.g.gain, (0.24 - hi * 0.1) * on, t, 0.08); glide(engine.high.g.gain, hi * 0.2 * on, t, 0.08);
         glide(engine.g.gain, 0.02 * on, t, 0.1);          // a little of the made-up tone adds body
-    } else glide(engine.g.gain, (input.gas ? 0.07 : 0.035) * (engineOn ? 1 : 0), t, 0.1);
+    } else glide(engine.g.gain, (0.035 + 0.035 * foot) * (engineOn ? 1 : 0), t, 0.1);
     glide(engine.squeal.gain, player.sliding && v > 12 ? 0.05 : 0, t, 0.06);
     if (engine.fx && engine.fx.echo) glide(engine.fx.echo.wet.gain, 0.16 + 0.42 * tunnelNow, t, 0.2);   // the echo is much stronger in the tunnel
 }
+const startEngines = () => each(() => startEngine()), stopEngines = () => each(() => stopEngine());   // (two players: an engine each)
 function stopEngine() {
     if (weather) weather.stopSound();
     if (!engine) return;
@@ -1808,7 +2036,7 @@ function gridCurve(keys, t, out) {
 }
 function startGridCam() {
     const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (mode !== 'race' || calm || window.__noGridCam) return;    // (a time trial goes straight to the lights; so does a device set to reduce motion)
+    if (mode !== 'race' || calm || window.__noGridCam || split) return;    // (a time trial goes straight to the lights; so do a device set to reduce motion, and a two-player race, whose screen is already split)
     const pole = Math.max(...rivals.map(r => r.d), player.d), last = Math.min(...rivals.map(r => r.d), player.d), pd = player.d, pl = player.lat;
     const side = pl > 0 ? -1 : 1, mid = (pole + last) / 2;             // the camera comes down the other column from yours
     const reach = Math.min(16, Math.max(0, pole - pd) + 4);            // (from near the front of the grid there is less of it to glide down)
@@ -1907,30 +2135,27 @@ function gridFrame(dt) {
 //  MAIN LOOP
 // =====================================================================
 // smoke when sliding, dust on the grass, speed lines, headlights
-function updateEffects(dt) {
-    elapsed += dt; puffT += dt; efx.baseY = dmg.baseY = player.y;
+function updateEffects(dt, lead = true) {   // (lead: the first seat of the frame, which also moves the things everyone shares)
     const r = player, fwdX = Math.cos(r.heading), fwdZ = -Math.sin(r.heading), back = r.design.L * 0.32;
-    if (puffT > 0.06 && race.phase !== 'lights') {
-        puffT = 0;
+    if (lead) { elapsed += dt; efx.baseY = dmg.baseY = r.y; }
+    r.puffT = (r.puffT || 0) + dt;
+    if (r.puffT > 0.06 && race.phase !== 'lights') {
+        r.puffT = 0;
         const kind = r.onGrass && r.v > 8 ? 'dust' : r.sliding && r.v > 12 ? 'smoke' : null;
         if (kind) for (const side of [-1, 1]) efx.puff(r.x - fwdX * back + fwdZ * side * 0.8, r.z - fwdZ * back - fwdX * side * 0.8, kind, r.v * fwdX, r.v * fwdZ);
         // spray off the tyres in the rain, a powdery cloud in the snow: behind you and any rival close by
-        if (weatherKind === 'rain' || weatherKind === 'snow') for (const c of [player, ...rivals]) {
-            if (c.v < 12 || Math.hypot(c.x - r.x, c.z - r.z) > 45 || Math.random() > (c === player ? 0.9 : 0.5)) continue;
+        if (lead && (weatherKind === 'rain' || weatherKind === 'snow')) for (const c of field) {
+            if (c.v < 12 || !humans.some(h => Math.hypot(c.x - h.x, c.z - h.z) <= 45) || Math.random() > (c.isPlayer ? 0.9 : 0.5)) continue;
             const cx = Math.cos(c.heading), cz = -Math.sin(c.heading), cb = c.design.L * 0.45, sd = Math.random() < 0.5 ? -1 : 1;
             efx.puff(c.x - cx * cb + cz * sd * 0.75, c.z - cz * cb - cx * sd * 0.75, weatherKind === 'rain' ? 'spray' : 'powder', c.v * cx, c.v * cz);
         }
     }
-    if (weather) weather.update(dt, camera.position, r.v * fwdX, r.v * fwdZ);
-    efx.update(dt); dmg.update(dt);
-    efx.drawSpeedLines(race.cut ? 0 : r.v / r.perf.vmax, !race.cut && (r.slip || r.boostOn), dt);   // (none from the trackside camera)
-    efx.lensDrops(dt, weatherKind === 'rain' && camMode < 2);
-    if (headlight && headlight.visible) {
-        headlight.position.set(r.x + fwdX * 1.8, r.y + 1.0, r.z + fwdZ * 1.8);
-        headlight.target.position.set(r.x + fwdX * 25, r.y, r.z + fwdZ * 25); headlight.target.updateMatrixWorld();
-        carGlow.position.set(r.x - fwdX * 2, r.y + 4.5, r.z - fwdZ * 2);
-    }
-    const tag = document.getElementById('race-slip'); if (tag) tag.classList.toggle('show', !!r.slip);
+    if (lead) { if (weather) weather.update(dt, camera.position, r.v * fwdX, r.v * fwdZ); efx.update(dt); dmg.update(dt); }
+    const live = splitNow();
+    efx.drawSpeedLines(player.cut ? 0 : r.v / r.perf.vmax, !player.cut && (r.slip || r.boostOn), dt, live ? seatRect(seat) : null);   // (none from the trackside camera; two players: in this driver's own part of the screen)
+    if (!live) efx.lensDrops(dt, weatherKind === 'rain' && camMode < 2);
+    carLamps(r, fwdX, fwdZ);
+    ui.slip.classList.toggle('show', !!r.slip);
 }
 // keep the shadow area centred on the player, and the sky around the camera
 function followSun(x = player.x, z = player.z, y = player.y) {
@@ -1946,7 +2171,7 @@ function watchFrameRate(dt) {
     if (fpsTime < 4) return;
     const fps = fpsFrames / fpsTime; fpsTime = 0; fpsFrames = 0;
     if (fps < 42 && quality !== 'low') {
-        applyQuality(quality === 'high' ? 'medium' : 'low'); storeSet('autoLevel', quality);   // (remembered, so the next visit starts here)
+        applyQuality(quality === 'high' ? 'medium' : 'low'); if (!split) storeSet('autoLevel', quality);   // (remembered, so the next visit starts here; not from a two-player race, which is harder work than a race on your own)
         flash('Graphics set to ' + SC.QUALITY[quality].label + ' for smoother racing', 2200);
         fpsTime = -3;   // (a few seconds' grace: the change itself causes a short pause, which mustn't count)
     }
@@ -1957,8 +2182,9 @@ function frame(now) {
     const dt = Math.min(0.05, (now - lastT) / 1000 || 0) * (window.__timeScale || 1), t0 = performance.now(); if (window.__bench) window.__bench.gap.push(now - lastT);   // (__timeScale: testing only, a test lap in less time; the driving still runs in the same small steps)
     lastT = now;
     if (window.__mapView && T) { mapFrame(); return; }   // (testing: the whole circuit from above, with the OpenStreetMap outline drawn over it)
+    readPads();
     if (!race || race.paused || race.phase === 'qintro' || race.phase === 'qdone') { if (sky) sky.position.copy(camera.position); drawFrame(); return; }   // (paused, or reading a qualifying panel: a still picture)
-    if (race.replay) { replayFrame(dt); return; }
+    if (race.replay) { use((race.star || humans[0]).seat); replayFrame(dt); use(seats[0]); return; }   // (the replay follows the driver who did best)
     if (race.podium) { podiumFrame(dt); return; }
     if (race.phase === 'grid') { gridFrame(dt); return; }   // (the flyover: nothing drives, and no clock runs, until it is over)
     race.t += dt;
@@ -1971,32 +2197,44 @@ function frame(now) {
         if (step >= 1 && step <= 3 && step !== race.countShown) { race.countShown = step; countdown(String(4 - step), step); }
         if (race.t > 4.0) {
             race.phase = 'go'; world.lightMats.forEach(m => { m.emissiveIntensity = 0; }); countdown('GO!', 4); startRoar();
-            player.lapStart = race.raceTime; rivals.forEach(r => { r.lapStart = race.raceTime; });
+            for (const r of field) r.lapStart = race.raceTime;
         }
     }
     // fixed small steps keep the driving stable (the race clock ticks with them, so lap times are right to a hundredth of a second)
     orderTick();
     const steps = Math.ceil(dt / 0.01), h = dt / steps, timed = race.phase === 'go' || race.phase === 'done';
-    for (let i = 0; i < steps; i++) { if (timed) race.raceTime += h; drivePlayer(h); rivals.forEach(r => driveRival(r, h)); collisions(); }
+    // (two players: each driver's car is moved once in each step, on that driver's own seat, and never again when the
+    // picture is drawn twice)
+    for (let i = 0; i < steps; i++) { if (timed) race.raceTime += h; for (const s of seats) { use(s); drivePlayer(h); } rivals.forEach(r => driveRival(r, h)); collisions(); }
+    use(seats[0]);
+    if (race.limit != null && race.phase === 'go' && race.raceTime >= race.limit) finishRace();   // (two players: the second driver has run out of time)
     // the replay tape: every car, ten times a second, from the start until a few seconds after you finish
     if (mode === 'race' && (race.phase === 'go' || race.phase === 'done') && (race.tapeEnd == null || race.raceTime < race.tapeEnd)) {
         race.tapeT = (race.tapeT || 0) + dt;
-        if (race.tapeT >= 0.1) { race.tapeT -= 0.1; const cars = [player, ...rivals], f = new Float32Array(cars.length * TAPE_W); cars.forEach((c, k) => f.set([c.x, c.z, c.heading, c.steer, c.v, c.idx, takeLamp(c), c.boostOn ? 1 : 0], k * TAPE_W)); race.tape.push(f); race.tapeTimes.push(race.raceTime); }   // (with the exact moment of each sample: frames don't land exactly on the tenths, and playing them back as if they did made the cars judder; the place on the lap, so a car on a bridge stays on it; and the brake light)
+        if (race.tapeT >= 0.1) { race.tapeT -= 0.1; const cars = field, f = new Float32Array(cars.length * TAPE_W); cars.forEach((c, k) => f.set([c.x, c.z, c.heading, c.steer, c.v, c.idx, takeLamp(c), c.boostOn ? 1 : 0], k * TAPE_W)); race.tape.push(f); race.tapeTimes.push(race.raceTime); }   // (with the exact moment of each sample: frames don't land exactly on the tenths, and playing them back as if they did made the cars judder; the place on the lap, so a car on a bridge stays on it; and the brake light)
     }
     // every lap you drive is recorded (twenty times a second), in case it turns out to be your best: then it is your ghost
-    if (race.phase === 'go' && player.lap >= 0) {
+    if (!split && race.phase === 'go' && player.lap >= 0) {
         race.recT = (race.recT || 0) + dt;
-        while (race.recT >= 0.05) { if (race.recording.length < 9000) race.recording.push(player.y ? [+player.x.toFixed(2), +player.z.toFixed(2), +player.heading.toFixed(3), +player.y.toFixed(2)] : [+player.x.toFixed(2), +player.z.toFixed(2), +player.heading.toFixed(3)]); race.recT -= 0.05; }
+        while (race.recT >= 0.05) { if (player.recording.length < 9000) player.recording.push(player.y ? [+player.x.toFixed(2), +player.z.toFixed(2), +player.heading.toFixed(3), +player.y.toFixed(2)] : [+player.x.toFixed(2), +player.z.toFixed(2), +player.heading.toFixed(3)]); race.recT -= 0.05; }
     }
     if (mode === 'trial' && race.phase === 'go') updateGhost();
-    if (race.pit) pitFrame();
+    each(() => { if (player.pit) pitFrame(); });
     if (mode === 'quali') { if (race.phase !== 'go') return; updateGhost(); }   // (your flying lap has just ended: the grid's table is up)
-    updateCars(dt); winCut();
-    if (!race.cut || !cutFrame(dt)) placeCamera(false, dt);   // (a winner's finish is shown from the trackside camera by the flag)
-    updateEngine(); flagFrame(dt);
-    followSun(); tunnelLight(dt); world.update(dt); watchFrameRate(dt);
-    updateEffects(dt);
-    hud(); showBoosts(); pitHint(); drawMap(); cornerNames();
+    updateCars(dt);
+    // each driver's own camera, sounds, dials and messages (the things everyone shares are done with the first seat)
+    seats.forEach((s, k) => {
+        use(s);
+        winCut();
+        if (!player.cut || !cutFrame(dt)) placeCamera(false, dt);   // (a winner's finish is shown from the trackside camera by the flag)
+        updateEngine(); feel();
+        if (!k) flagFrame(dt);
+        followSun(); tunnelLight(dt);
+        if (!k) { world.update(dt); watchFrameRate(dt); }
+        updateEffects(dt, !k);
+        hud(); showBoosts(); pitHint(); drawMap(); cornerNames();
+    });
+    use(seats[0]);
     drawFrame();
     if (window.__bench) window.__bench.work.push(performance.now() - t0);   // (testing: how long this frame's work took)
 }
@@ -2008,18 +2246,91 @@ function frame(now) {
 // engine would carry on droning in the background)
 function onHidden() {
     if (!document.hidden || !race) return;
-    Object.keys(input).forEach(k => { if (k !== 'tilt') input[k] = false; });
-    if (race.phase !== 'done' && race.phase !== 'qintro' && race.phase !== 'qdone' && !race.paused) togglePause(); else stopEngine();
+    clearInput();
+    if (race.phase !== 'done' && race.phase !== 'qintro' && race.phase !== 'qdone' && !race.paused) togglePause(); else stopEngines();
 }
-const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'brake' };
+// The keys. On your own: the arrows or W A S D, Space to brake, B to boost, C for the camera. Two players sharing a
+// keyboard: the arrows (with Space, B and C) are player 1's; W A S D are player 2's, with Shift to boost and Q for the camera.
+const KEYS1 = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'gas', ArrowDown: 'brake', Space: 'brake' }, KEYS2 = { KeyA: 'left', KeyD: 'right', KeyW: 'gas', KeyS: 'brake' };
+const keyFor = code => KEYS1[code] ? [seats[0], KEYS1[code]] : KEYS2[code] ? [split ? seats[1] : seats[0], KEYS2[code]] : null;
 const WHEEL_KEYS = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3 };   // (the pit stop's four wheels)
 function onKeyDown(e) {
     if (!isRacing()) return;
-    if (race && race.grid && !e.repeat && e.code !== 'Escape' && e.code !== 'KeyC') skipGridCam();
-    if (race && race.pit && e.code in WHEEL_KEYS) { if (!e.repeat) pitTap(WHEEL_KEYS[e.code]); e.preventDefault(); return; }
-    if (KEYS[e.code]) { input[KEYS[e.code]] = true; e.preventDefault(); getAudioStart(); }
+    if (race && race.grid && !e.repeat && e.code !== 'Escape' && e.code !== 'KeyC' && e.key !== 'GoBack') skipGridCam();
+    const two = race && split ? seats[1] : null, shift = e.code === 'ShiftLeft' || e.code === 'ShiftRight';
+    // (player 2's pit stop, on the keys: W A S D moves the ring round the wheels and Shift presses)
+    if (two && two.player && two.player.pit && (KEYS2[e.code] || shift)) { if (!e.repeat) as(two, () => shift ? pitPick() : pitMove({ KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down' }[e.code])); e.preventDefault(); return; }
+    if (race && player && player.pit && e.code in WHEEL_KEYS) { if (!e.repeat) pitTap(WHEEL_KEYS[e.code]); e.preventDefault(); return; }
+    const k = keyFor(e.code); if (k) { k[0].input[k[1]] = true; k[0].padNow = false; e.preventDefault(); getAudioStart(); }
     if (e.code === 'KeyB' && !e.repeat) useBoost();          // (B for boost: Space is already the brake)
-    if (e.code === 'KeyC') nextCamera(); if (e.code === 'Escape') togglePause(true);
+    if (two && shift && !e.repeat) as(two, useBoost);
+    if (e.code === 'KeyC') nextCamera(); if (two && e.code === 'KeyQ') as(two, nextCamera);
+    if (e.code === 'Escape' || e.key === 'GoBack') togglePause(true);   // (GoBack: a TV remote's Back button, as the TV app passes it on. It pauses; pressed again it carries on)
+}
+
+// =====================================================================
+//  GAME CONTROLLERS (see gamepad.js, which finds them and reads their buttons)
+//  Driving: the right trigger is GO and the left trigger is BRAKE, each as far as it is squeezed (the shoulder buttons
+//  above them do the same, all or nothing); the left stick or the D-pad steers; cross (or square) fires a boost;
+//  triangle changes the camera; options pauses, and options or circle carries on.
+//  On your own, either controller drives. Two players: controller 1 is player 1's and controller 2 is player 2's.
+//  While a panel is up (paused, the results) the controller works the panel's buttons instead: gamepad.js does that.
+// =====================================================================
+function readPads() {
+    const G = window.FFVPad; if (!G) return;
+    G.poll();
+    for (const s of seats) {
+        let steer = 0, gas = 0, brake = 0;
+        for (const k of split ? [s.i] : [0, 1]) {
+            const v = G.read(k); if (!v) continue;
+            if (Math.abs(v.steer) > Math.abs(steer)) steer = v.steer; gas = Math.max(gas, v.gas); brake = Math.max(brake, v.brake);
+            if (v.steer || v.gas || v.brake) { s.pads.add(k); s.padNow = true; if (!G.inUse) G.use(); }   // (a controller is driving: the touch buttons step aside)
+        }
+        s.input.steer = steer; s.input.gasA = gas; s.input.brakeA = brake;
+        if (gas > 0.1) getAudioStart();
+    }
+}
+// a button on controller k. true: the race has used it (so the menus' ring must not)
+function onPad(k, name) {
+    if (!race) return false;
+    const s = split ? seats[k] : seats[0]; if (!s) return true;
+    if (name === 'pause') { togglePause(); return true; }
+    const panel = race.paused || race.phase === 'qintro' || race.phase === 'qdone' || race.replay || !document.getElementById('race-result').hidden;
+    if (panel) {
+        if (name !== 'back') return false;                     // (the panel's own buttons: the ring moves and presses them)
+        if (race.paused) togglePause(); else if (race.replay) togglePause(true);   // circle: carry on racing, or close the replay (the results' Menu is a button: no leaving by accident)
+        return true;
+    }
+    s.pads.add(k); if (!s.padNow) { s.padNow = true; }
+    if (race.grid) { if (name === 'camera') nextCamera(); else skipGridCam(); return true; }
+    as(s, () => {
+        const move = name === 'up' || name === 'down' || name === 'left' || name === 'right';
+        if (player.pit) { if (name === 'ok' || name === 'square') pitPick(); else if (move) pitMove(name); return; }   // (the wheel-changing game)
+        if (name === 'ok' || name === 'square') { getAudioStart(); useBoost(); }
+        else if (name === 'camera') nextCamera();
+    });
+    return true;
+}
+// a controller has been unplugged (or its battery has run out): if it was driving, the race waits
+function onPadLost(k) {
+    if (!race) return;
+    const s = seats.find(o => o.pads.has(k)); if (!s) return;
+    s.pads.delete(k); s.padNow = s.pads.size > 0; Object.assign(s.input, { steer: 0, gasA: 0, brakeA: 0 });
+    if (race.paused || !['lights', 'go', 'grid'].includes(race.phase)) return;
+    togglePause();
+    const note = document.getElementById('race-pause-lost'); if (note) { note.textContent = `Controller ${k + 1} has come unplugged. Plug it in again (or switch it on), then carry on.`; note.hidden = false; }
+}
+// a short, gentle shake of the controller driving a seat (a wall, a bump, a kerb), if it can and Settings allows it
+function shake(s, strong, weak, ms) { const G = window.FFVPad; if (G && s && s.padNow && race && !race.paused) for (const k of s.pads) G.rumble(k, strong, weak, ms); }
+function feel() {
+    if (!seat.padNow || race.phase !== 'go' || player.pit || player.finished != null) return;
+    const r = player; if (r.susp && Math.abs(r.v) > 10 && Math.max(...r.susp.bumps) > 0.025) shake(seat, 0, 0.2 + Math.min(0.15, Math.abs(r.v) / 400), 70);   // (kerbs: a light buzz)
+}
+// what the controller's buttons do, drawn as plain shapes, for the pause box
+function padHints() {
+    const el = document.getElementById('race-pause-pad'), G = window.FFVPad; if (!el || !G) return;
+    const g = G.glyph;
+    el.innerHTML = `<span>${g('gas')} Go</span><span>${g('brake')} Brake</span><span>${g('stick')} Steer</span><span>${g('ok')} Boost</span><span>${g('camera')} Camera</span><span>${g('pause')} or ${g('back')} Keep racing</span>`;
 }
 // The buttons on the racing screen are part of the page for good, so their listeners are added once (bindControls).
 // The listeners on the window and the document only matter while the racing screen is up: they are added as a race
@@ -2030,36 +2341,39 @@ function listen() {
     live = new AbortController(); const o = { signal: live.signal };
     document.addEventListener('visibilitychange', onHidden, o);
     window.addEventListener('keydown', onKeyDown, o);
-    window.addEventListener('keyup', e => { if (KEYS[e.code]) input[KEYS[e.code]] = false; }, o);
-    window.addEventListener('blur', () => { Object.keys(input).forEach(k => { if (k !== 'tilt') input[k] = false; }); }, o);
+    window.addEventListener('keyup', e => { const k = keyFor(e.code); if (k) k[0].input[k[1]] = false; }, o);
+    window.addEventListener('blur', () => { clearInput(); }, o);
+    if (window.FFVPad) { window.FFVPad.onRace = onPad; window.FFVPad.onLost = onPadLost; }
 }
 function unlisten() {
     if (live) { live.abort(); live = null; }
     if (tiltOn) { window.removeEventListener('deviceorientation', tiltHandler); tiltOn = false; const b = document.getElementById('race-tilt'); if (b) b.classList.remove('active'); }
-    Object.keys(input).forEach(k => { input[k] = k === 'tilt' ? 0 : false; });
+    if (window.FFVPad) window.FFVPad.onRace = window.FFVPad.onLost = null;
+    clearInput(); for (const s of allSeats) { s.input.tilt = 0; s.pads.clear(); s.padNow = false; }
 }
 function bindControls() {
     document.querySelectorAll('[data-pad]').forEach(btn => {
         const key = btn.dataset.pad;
-        const on = e => { e.preventDefault(); btn.setPointerCapture && btn.setPointerCapture(e.pointerId); input[key] = true; btn.classList.add('down'); getAudioStart(); };
-        const off = e => { e.preventDefault(); input[key] = false; btn.classList.remove('down'); };
+        const mine = allSeats[0];   // (the touch buttons are the first driver's)
+        const on = e => { e.preventDefault(); btn.setPointerCapture && btn.setPointerCapture(e.pointerId); mine.input[key] = true; mine.padNow = false; btn.classList.add('down'); getAudioStart(); };
+        const off = e => { e.preventDefault(); mine.input[key] = false; btn.classList.remove('down'); };
         btn.addEventListener('pointerdown', on); btn.addEventListener('pointerup', off); btn.addEventListener('pointercancel', off); btn.addEventListener('lostpointercapture', off);
         btn.addEventListener('contextmenu', e => e.preventDefault());
     });
     // the overtake boost: it fires the moment the thumb lands
     const boost = document.getElementById('race-boost');
-    if (boost) { boost.addEventListener('pointerdown', e => { e.preventDefault(); useBoost(); }); boost.addEventListener('contextmenu', e => e.preventDefault()); }
+    if (boost) { boost.addEventListener('pointerdown', e => { e.preventDefault(); as(allSeats[0], useBoost); }); boost.addEventListener('contextmenu', e => e.preventDefault()); }
     // a tap anywhere on the picture skips the grid flyover (the buttons along the top still do their own jobs)
     document.getElementById('race-stage').addEventListener('pointerdown', e => { if (race && race.grid && !e.target.closest('.race-top, .race-panel')) skipGridCam(); });
 }
 let tiltOn = false;
-function getAudioStart() { if (!engine && race && !race.paused && !race.replay && !race.podium) startEngine(); }   // (not while paused or watching a replay)
-function tiltHandler(e) { if (e.gamma == null) return; const landscape = Math.abs(window.orientation || 0) === 90 || innerWidth > innerHeight; const raw = landscape ? e.beta * (window.orientation === -90 ? -1 : 1) : e.gamma; input.tilt = -Math.max(-1, Math.min(1, raw / 25)); }
+function getAudioStart() { if (race && !race.paused && !race.replay && !race.podium && seats.some(s => !(s === seat ? engine : s.engine))) startEngines(); }   // (not while paused or watching a replay)
+function tiltHandler(e) { if (e.gamma == null) return; const landscape = Math.abs(window.orientation || 0) === 90 || innerWidth > innerHeight; const raw = landscape ? e.beta * (window.orientation === -90 ? -1 : 1) : e.gamma; allSeats[0].input.tilt = -Math.max(-1, Math.min(1, raw / 25)); }
 async function toggleTilt() {
     if (!tiltOn) {
         try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const p = await DeviceOrientationEvent.requestPermission(); if (p !== 'granted') return; } } catch (e) { return; }
         window.addEventListener('deviceorientation', tiltHandler); tiltOn = true; flash('Tilt steering on');
-    } else { window.removeEventListener('deviceorientation', tiltHandler); input.tilt = 0; tiltOn = false; flash('Tilt steering off'); }
+    } else { window.removeEventListener('deviceorientation', tiltHandler); allSeats[0].input.tilt = 0; tiltOn = false; flash('Tilt steering off'); }
     document.getElementById('race-tilt').classList.toggle('active', tiltOn);
 }
 const isRacing = () => !document.getElementById('race-stage').hidden;
@@ -2073,8 +2387,9 @@ function togglePause(back = false) {
     }
     if (race.phase === 'qintro' || race.phase === 'qdone') { if (back) showMenu(); return; }   // (a qualifying panel is up: Back leaves; there is nothing to pause)
     race.paused = !race.paused;
+    if (race.paused) padHints(); else { const lost = document.getElementById('race-pause-lost'); if (lost) lost.hidden = true; }
     document.getElementById('race-pause-panel').hidden = !race.paused;
-    if (race.paused) stopEngine(); else startEngine();   // the engine comes back when you carry on racing
+    if (race.paused) stopEngines(); else startEngines();   // the engine comes back when you carry on racing
 }
 
 // =====================================================================
@@ -2091,15 +2406,19 @@ function showStage() {
     const skip = document.getElementById('race-qskip'); if (skip) { skip.hidden = mode !== 'quali'; skip.textContent = 'Skip qualifying'; }
     const keep = document.querySelector('#race-pause-panel [data-race="resume"]'); if (keep) keep.textContent = mode === 'quali' ? 'Keep driving' : 'Keep racing';
     const st = document.getElementById('race-stage'); st.classList.toggle('quali-on', mode === 'quali');
+    st.classList.toggle('split', split); st.classList.toggle('stack', split && splitStack);   // (two players: the screen in two, side by side or one above the other)
+    for (const s of allSeats) if (s.i) s.ui.view.hidden = !seats.includes(s);
+    { const lost = document.getElementById('race-pause-lost'); if (lost) lost.hidden = true; }
     document.body.classList.add('racing'); listen();
-    resize(); setupRace(); startEngine();
+    resize(); setupRace(); startEngines();
 }
 // back to the menus (app.js shows them)
 function showMenu() {
     const finished = !!(race && race.phase === 'done');   // (leaving after the finish, or giving up part-way)
     if (window.stopLongSounds) window.stopLongSounds();
-    stopEngine(); leavePodium(); endGridCam(true); endCut(false); if (race && race.pit) for (const w of race.pit.wheels) if (w) w.visible = true;
-    race = null; quali = null; closePit(); unlisten(); { const h = document.getElementById('race-pit-hint'); if (h) h.hidden = true; }
+    stopEngines(); leavePodium(); endGridCam(true);
+    each(() => { endCut(false); if (race && player && player.pit) for (const w of player.pit.wheels) if (w) w.visible = true; closePit(); ui.pitHint.hidden = true; waitNote(''); });
+    race = null; quali = null; unlisten(); fitViews();
     document.getElementById('race-stage').hidden = true;
     document.body.classList.remove('racing');
     if (raf) { cancelAnimationFrame(raf); raf = null; }
@@ -2109,7 +2428,7 @@ function resize() {
     if (!renderer) return;
     const el = document.getElementById('race-canvas-wrap'), w = el.clientWidth, h = el.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    size.w = w; size.h = h; renderer.setSize(w, h, false); fitViews();
 }
 const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -2154,7 +2473,7 @@ function setAtmosphere(theme) {
         m.emissiveIntensity = m.emissiveMap ? th.glow * 1.4 : m.userData.baseGlow * (1 + th.glow * 2);
     }); });
     sun.userData.dir = new THREE.Vector3(...th.sun).normalize();
-    camera.far = th.fog[1] + 900; camera.updateProjectionMatrix();
+    for (const s of allSeats) { s.camera.far = th.fog[1] + 900; s.camera.updateProjectionMatrix(); }
     applyWeatherToGround(weatherKind);
     if (weather) { weather.set(weatherKind, SC.QUALITY[quality].density, timeOfDay === 'night'); if (engine) weather.startSound(engine.ctx, soundOn); }
 }
@@ -2188,12 +2507,18 @@ function applyWeatherToGround(kind) {
     }); });
 }
 // apply a quality level: sharpness and shadows
+// TWO PLAYERS cost more (the scene is drawn twice), so a two-player race runs one level lower than the Graphics setting
+// (High becomes Medium, Medium becomes Low; SPLIT_LEVEL), and a little less sharp (SPLIT_SHARP).
+const SPLIT_LEVEL = { high: 'medium', medium: 'low', low: 'low' }, SPLIT_SHARP = 0.9;
+const wantedQuality = () => { const q = qualitySetting === 'auto' ? autoQuality() : qualitySetting; return split && !window.__splitFull ? SPLIT_LEVEL[q] : q; };   // (__splitFull: testing only, two players at the full setting)
+let qualityFor = null;                            // (how many players the quality was last set for)
 function applyQuality(q) {
+    qualityFor = split;
     if (probe && q !== quality) { probe.dispose(); probe = null; }   // (made again at the right size)
     const skyChanges = (q === 'low') !== (quality === 'low');
     quality = q; SC.setDetail(q !== 'low');
     const Q = SC.QUALITY[q];
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pixelRatio));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pixelRatio) * (split ? SPLIT_SHARP : 1));   // (two players: a touch less sharp, to pay for drawing the scene twice)
     const wantShadows = Q.shadows > 0;
     if (renderer.shadowMap.enabled !== wantShadows) { renderer.shadowMap.enabled = wantShadows; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); }
     sun.castShadow = wantShadows;
@@ -2202,7 +2527,7 @@ function applyQuality(q) {
         sun.shadow.mapSize.set(Q.shadows, Q.shadows);
         const c = sun.shadow.camera; c.left = c.bottom = -Q.shadowSize; c.right = c.top = Q.shadowSize; c.near = 10; c.far = 400; c.updateProjectionMatrix();
     }
-    [player, ...rivals].forEach(r => { if (r) { r.blob.material.opacity = wantShadows ? 0.55 : 1; setPaintGloss(r.model, fullGloss(r.isPlayer)); } });
+    field.forEach(r => { if (r) { r.blob.material.opacity = wantShadows ? 0.55 : 1; setPaintGloss(r.model, fullGloss(r.isPlayer)); } });
     if (skyChanges && world && TRACK) setAtmosphere(TRACK.theme);   // (Low uses smaller sky pictures, and mixes its haze in differently)
     resize();
 }
@@ -2217,7 +2542,7 @@ function init() {
     sun = new THREE.DirectionalLight(0xfff0d8, 2.8); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
     sun.shadow.camera.layers.enable(1);   // (the cars' one-piece shadow casters live on layer 1: see makeRacer)
     scene.add(sun, sun.target);
-    camera = new THREE.PerspectiveCamera(60, 1, 0.5, 2600);
+    allSeats = [makeSeat(0)]; seats = [allSeats[0]]; use(allSeats[0]);   // (the first driver's seat, with its camera)
     SC.setDetail(quality !== 'low');
     // the speed lines are drawn on a see-through layer over the 3D view
     const overlay = document.createElement('canvas'); overlay.className = 'race-fx';
@@ -2262,7 +2587,7 @@ export function start(opts) {
             if (b.id === 'race-units') { if (window.toggleUnits) window.toggleUnits(); b.textContent = (window.getUnits && window.getUnits() === 'kmh') ? 'KM/H' : 'MPH'; if (player && player.cockpit && player.cockpit.setUnits) player.cockpit.setUnits(window.getUnits()); }
             if (b.id === 'race-help') { help = !help; storeSet('raceHelp', help); b.classList.toggle('active', help); flash(help ? 'Driving help on' : 'Driving help off'); }
             if (b.id === 'race-engine') { engineOn = !engineOn; storeSet('raceEngine', engineOn); b.classList.toggle('active', engineOn); flash(engineOn ? 'Engine sound on' : 'Engine sound off'); }
-            if (b.id === 'race-sound') { soundOn = !soundOn; if (window.FFVSound) window.FFVSound.setOn(soundOn); else storeSet('raceSound', soundOn); b.classList.toggle('active', soundOn); soundOn ? getAudioStart() : stopEngine(); }
+            if (b.id === 'race-sound') { soundOn = !soundOn; if (window.FFVSound) window.FFVSound.setOn(soundOn); else storeSet('raceSound', soundOn); b.classList.toggle('active', soundOn); soundOn ? getAudioStart() : stopEngines(); }
         });
     }
     if (!renderer) return false;
@@ -2271,16 +2596,24 @@ export function start(opts) {
     document.getElementById('race-sound').classList.toggle('active', soundOn);
     document.getElementById('race-engine').classList.toggle('active', engineOn);
     document.getElementById('race-help').classList.toggle('active', help);
+    // Two players (opts.players: 2, opts.team2): a quick race or a time trial only. No championship and no qualifying.
+    const two = opts.players === 2 && !opts.champ;
+    if (two && !allSeats[1]) { allSeats[1] = makeSeat(1); allSeats[1].camera.far = allSeats[0].camera.far; sizeMaps(); }
+    use(allSeats[0]); split = two; splitStack = two && (opts.layout || store('split', 'side')) === 'stack'; seats = allSeats.slice(0, two ? 2 : 1);
     champ = opts.mode !== 'trial' && opts.champ ? opts.champ : null;
     // qualifying first (opts.quali), unless the grid is already known (opts.grid: team numbers, pole first)
     gridOrder = opts.mode !== 'trial' && validGrid(opts.grid) ? opts.grid.slice() : null;
     onGrid = opts.mode !== 'trial' && typeof opts.onGrid === 'function' ? opts.onGrid : null;
-    mode = opts.mode === 'trial' ? 'trial' : opts.quali && !gridOrder ? 'quali' : 'race';
+    if (split) { gridOrder = null; onGrid = null; }
+    mode = opts.mode === 'trial' ? 'trial' : opts.quali && !gridOrder && !split ? 'quali' : 'race';
     lapsChosen = opts.laps || opts.circuit.laps || 3;
     difficulty = DIFF[opts.difficulty] ? opts.difficulty : 'medium';
-    playerTeam = Math.max(0, Math.min(TEAMS.length - 1, opts.team ?? 5));
+    playerTeam = seats[0].team = Math.max(0, Math.min(TEAMS.length - 1, opts.team ?? 5));
+    // (player 2 cannot drive for player 1's team: asked for the same one, they get the next)
+    if (split) { const t2 = Math.max(0, Math.min(TEAMS.length - 1, opts.team2 ?? 0)); seats[1].team = t2 === playerTeam ? (t2 + 1) % TEAMS.length : t2; }
     onExit = opts.onExit || null;
-    if (opts.quality && opts.quality !== qualitySetting) { qualitySetting = opts.quality; storeSet('raceQuality', qualitySetting); applyQuality(qualitySetting === 'auto' ? autoQuality() : qualitySetting); }
+    if (opts.quality && opts.quality !== qualitySetting) { qualitySetting = opts.quality; storeSet('raceQuality', qualitySetting); }
+    if (wantedQuality() !== quality || qualityFor !== split) applyQuality(wantedQuality());
     const wk = WEATHERS[opts.weather] ? opts.weather : 'sunny', changed = wk !== weatherKind; weatherKind = wk;
     const fresh = TRACK !== opts.circuit;
     timeOfDay = SC.TIMES[opts.circuit.time] ? opts.circuit.time : 'day';   // (a circuit can be a night race: see lasvegas.js)
@@ -2297,18 +2630,22 @@ export function autopilot(on) { window.__autopilot = on; }
 export function suspDebug() { const s = player && player.susp; return s && { pitch: +s.pitch.toFixed(4), roll: +s.roll.toFixed(4), heave: +s.heave.toFixed(4), heat: +s.heat.toFixed(2), bumps: s.bumps.map(b => +b.toFixed(3)), parts: s.corners.length || (s.links ? s.links.length : 0) }; }
 export function qualiForTest() { return quali && { ...quali, order: qualiOrder(), grid: gridOrder }; }   // testing only
 export function simLapForTest(f) { return simLap(f); }   // testing only
+export function debug2() { keep(); return { split, stack: splitStack, live: splitNow(), quality, pr: renderer.getPixelRatio(), paused: !!(race && race.paused), limit: race && race.limit, chased: race && race.chased ? field.indexOf(race.chased) : null, chaser: race && race.chaser ? field.indexOf(race.chaser) : null, field: field.length,
+    seats: seats.map(s => { const r = s.player; return r && { team: s.team, driver: r.design.driver, lap: r.lap, v: +r.v.toFixed(1), pos: positionOf(r), fin: r.finished, best: r.best, laps: r.lapTimes.length, cam: s.camMode, boosts: r.boosts, stops: r.pitStops, pit: r.pit && { taps: r.pit.taps, cur: r.pit.cur, time: r.pit.time }, gasK: +(r.gasK || 0).toFixed(2), steer: +r.steer.toFixed(3), crashed: r.crashed, cut: !!r.cut, slot: r.startSlot, padNow: s.padNow, pads: [...s.pads], aspect: +s.camera.aspect.toFixed(3), fov: +s.camera.fov.toFixed(1), hud: s.ui.hud.textContent, wait: s.ui.wait ? s.ui.wait.textContent : '', hint: s.lastPitHint, engine: !!s.engine, input: [s.input.steer, s.input.gasA, s.input.brakeA, +s.input.left, +s.input.right, +s.input.gas, +s.input.brake].map(v => +v.toFixed(2)), idx: r.idx, wallHits: r.wallHits || 0 }; }) }; }   // testing only: both drivers
+export function testGoto2(k, d, v = 0, lat = 0) { as(seats[k], () => testGoto(d, v, lat)); }   // testing only
+export function testLap2(k, n) { const r = seats[k].player; r.lap = n; r.half = true; }   // testing only
 export function debug() { return { mode, grid: gridOrder, phase: race && race.phase, raceT: race && +race.t.toFixed(2), cam: camMode, lap: player && player.lap, idx: player && player.idx, v: player && player.v, pos: player && positionOf(player), best: player && player.best, rivals: rivals.map(r => [r.lap, Math.round(r.v)]), rivalLat: rivals.map(r => [+r.lat.toFixed(2), +r.latV.toFixed(2)]), trackLen, N, trees: world && world.trees, ghost: !!(ghost && ghost.holder.visible), slip: player && player.slip, time: timeOfDay, quality, shadows: renderer.shadowMap.enabled, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, grassPct: player ? Math.round(100 * (player.grassTime || 0) / (player.driveTime || 1)) : 0, wallHits: player && (player.wallHits || 0), slideTime: player && +(player.slideTime || 0).toFixed(1), raceTime: race && race.raceTime }; }
 export function setHelp(on) { help = on; }
 // testing only: bump car k (0 = you, 1 = the first rival ...) on its 'front', 'rear', 'left' or 'right', as hard as sev (0 to 1)
 export function testHit(k = 0, where = 'front', sev = 0.8, colour = '#FFB300') {
-    const r = [player, ...rivals][k]; if (!r || !race) return null;
+    const r = field[k]; if (!r || !race) return null;
     const [lx, lz] = { front: [1, 0], rear: [-1, 0], right: [0, 1], left: [0, -1] }[where] || [1, 0], c = Math.cos(r.heading), s = Math.sin(r.heading);
     r.hitAt = -9; const n = race.hits.length; carHit(r, lx * c + lz * s, -lx * s + lz * c, sev, colour, false);
     return race.hits.length > n ? { ...race.hits[n], damage: { scuffs: r.damage.scuffs, dents: r.damage.dents, lost: r.damage.lost, chips: r.damage.chips, parts: r.damage.parts.length } } : null;
 }
 export function results() { return race && race.results && race.results.map(row => ({ k: row.k, name: row.name, total: row.total, laps: row.laps })); }   // testing only
-export function damageDebug() { return { hits: race ? race.hits.length : 0, ffMs: race && race.ffMs, replayAt: race && race.replay ? [+race.replay.t.toFixed(1), race.replay.hit] : null, cars: [player, ...rivals].map(r => r.damage ? [r.damage.scuffs, r.damage.dents, r.damage.lost, r.damage.chips] : null) }; }   // testing only
-export function flagForTest() { return flagPost && race && { side: flagPost.layout.side, d: flagPost.layout.d, wall: +flagPost.layout.wall.toFixed(2), shown: flagPost.group.visible, waving: +flagPost.waving.toFixed(2), from: race.flagFrom, taken: race.flagFor.length, cut: race.cut ? +race.cut.t.toFixed(2) : null, cam: camMode, wl: +samples[0].wl.toFixed(2), wr: +samples[0].wr.toFixed(2), hw: samples[0].hw }; }   // testing only
+export function damageDebug() { return { hits: race ? race.hits.length : 0, ffMs: race && race.ffMs, replayAt: race && race.replay ? [+race.replay.t.toFixed(1), race.replay.hit] : null, cars: field.map(r => r.damage ? [r.damage.scuffs, r.damage.dents, r.damage.lost, r.damage.chips] : null) }; }   // testing only
+export function flagForTest() { return flagPost && race && { side: flagPost.layout.side, d: flagPost.layout.d, wall: +flagPost.layout.wall.toFixed(2), shown: flagPost.group.visible, waving: +flagPost.waving.toFixed(2), from: race.flagFrom, taken: race.flagFor.length, cut: player.cut ? +player.cut.t.toFixed(2) : null, cam: camMode, wl: +samples[0].wl.toFixed(2), wr: +samples[0].wr.toFixed(2), hw: samples[0].hw }; }   // testing only
 export function testReplay() { if (race && race.tape && race.tape.length >= 20) { startReplay(); return true; } return false; }   // testing only
 
 // testing only: put your car anywhere on the lap (metres from the start line), standing still or moving
@@ -2345,15 +2682,15 @@ function mapFrame() {
 }
 export function testGridCam(t) { if (!race || !race.grid) return false; if (t == null && race.grid.hold != null) race.grid.t = race.grid.hold; race.grid.hold = t; return true; }   // testing only: hold the grid flyover at a moment (null lets it run on from there)
 export function sceneForTest() { return scene; }   // testing only
-export function pitForTest() { return { open: pitsOpen(), PIT, at: player && player.pitAt, lat: player && +player.lastLat.toFixed(2), hint: lastPitHint, miss: player && player.pitMiss, shown: !!(pitMarks && pitMarks.visible), pit: race && race.pit && { taps: race.pit.taps, time: race.pit.time }, stops: player && player.pitStops, boosts: player && player.boosts, boostT: player && +player.boostT.toFixed(2), used: player && player.boostsUsed, crashed: race && race.crashed,
+export function pitForTest() { return { open: pitsOpen(), PIT, at: player && player.pitAt, lat: player && +player.lastLat.toFixed(2), hint: lastPitHint, miss: player && player.pitMiss, shown: !!(pitMarks && pitMarks.visible), pit: race && player.pit && { taps: player.pit.taps, time: player.pit.time }, stops: player && player.pitStops, boosts: player && player.boosts, boostT: player && +player.boostT.toFixed(2), used: player && player.boostsUsed, crashed: race && player.crashed,
     rivals: rivals.map(r => r.ps && [r.ps.plan, r.ps.state || (r.ps.done ? 'done' : '-'), r.ps.bay, r.boosts, r.boostOn ? 1 : 0]) }; }   // testing only
 export function pitTapForTest(i) { pitTap(i); }   // testing only
 export function testLap(n) { player.lap = n; player.half = true; }   // testing only: pretend you are on another lap (0 is the first)
 export function pitOverlapForTest() { let n = 0; for (const a of rivals) for (const b of rivals) if (a !== b && a.ps && (a.ps.state || race.raceTime < a.ps.out) && Math.hypot(a.x - b.x, a.z - b.z) < 1.8) n++; return n; }   // testing only: rivals driving through a car in or near the pits
-export function lapsForTest() { return [player, ...rivals].map(r => ({ laps: r.laps.map(t => +t.toFixed(2)), plan: r.ps ? r.ps.plan : null, lap: r.lap, fin: r.finished })); }   // testing only: every car's lap times
+export function lapsForTest() { return field.map(r => ({ laps: r.laps.map(t => +t.toFixed(2)), plan: r.ps ? r.ps.plan : null, lap: r.lap, fin: r.finished })); }   // testing only: every car's lap times
 export function rivalsBoostForTest() { return rivals.map(r => !!r.boostOn); }   // testing only
 export function rivalBoostNow(k = 0) { const r = rivals[k]; if (r) { r.boostT = BOOST_TIME; } return !!r; }   // testing only: make rival k fire a boost
-export function towerForTest() { const o = raceOrder(), p2 = o[0] === player ? o[1] : null; return tower && { shown: tower.order.map(c => c.design.driver.split(' ').pop()), raw: o.map(c => c.design.driver.split(' ').pop()), slots: tower.rows.map(r => r.slot), lead: p2 ? +((progressOf(player) - progressOf(p2)) / Math.max(30, (player.v + p2.v) / 2)).toFixed(2) : null, leadM: p2 ? Math.round(progressOf(player) - progressOf(p2)) : null, chase: rivals.map(r => +r.chase.toFixed(2)), chaser: race.chaser ? race.chaser.tk : null }; }   // testing only: the cards' order, the true order, your lead over second place (seconds and metres), and who is chasing
+export function towerForTest() { const o = raceOrder(), p2 = o[0] === player ? o[1] : null; return tower && { shown: tower.order.map(c => c.design.driver.split(' ').pop()), raw: o.map(c => c.design.driver.split(' ').pop()), slots: seats[0].rows.map(r => r.slot), lead: p2 ? +((progressOf(player) - progressOf(p2)) / Math.max(30, (player.v + p2.v) / 2)).toFixed(2) : null, leadM: p2 ? Math.round(progressOf(player) - progressOf(p2)) : null, chase: rivals.map(r => +r.chase.toFixed(2)), chaser: race.chaser ? race.chaser.tk : null }; }   // testing only: the cards' order, the true order, your lead over second place (seconds and metres), and who is chasing
 export function trackForTest() { return T; }   // testing only
 export function testTime(t) { if (!SC.TIMES[t]) return false; timeOfDay = t; if (world && TRACK) setAtmosphere(TRACK.theme); return true; }   // testing only: 'day', 'sunset' or 'night'
 export function rivalsForTest() { return rivals.map(r => [Math.round(((r.d % trackLen) + trackLen) % trackLen), Math.round(r.v * 3.6), +r.y.toFixed(1)]); }   // testing only: where each rival is, its speed (km/h) and height

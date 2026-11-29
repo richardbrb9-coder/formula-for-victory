@@ -137,7 +137,7 @@ export function buildPitMarks(T, P) {
 // race.js owns the rules and the clock; this only draws the panel and passes the taps on.
 export class PitPanel {
     constructor(wrap, before, onTap, onLeave) {
-        const el = this.el = document.createElement('div'); el.className = 'pit-panel'; el.id = 'race-pit'; el.hidden = true;
+        const el = this.el = document.createElement('div'); el.className = 'pit-panel'; if (!document.getElementById('race-pit')) el.id = 'race-pit'; el.hidden = true; this.cur = -1;
         el.innerHTML = `<div class="pit-box"><span class="kicker">Pit stop</span>
             <div class="pit-clock" id="pit-clock" aria-live="off">0.0<small>s</small></div>
             <p class="pit-how" id="pit-how"></p>
@@ -146,26 +146,28 @@ export class PitPanel {
                 ${[['fl', 'front left'], ['fr', 'front right'], ['rl', 'rear left'], ['rr', 'rear right']].map(([c, name], i) => `<button class="pit-wheel ${c}" data-wheel="${i}" aria-label="Wheel ${i + 1}, ${name}"><i aria-hidden="true"></i><b>${i + 1}</b></button>`).join('')}
             </div>
             <button class="act-btn ghost pit-leave" id="pit-leave">Drive on: no new wheels</button></div>`;
-        wrap.insertBefore(el, before);   // (under the pause box, which must still cover it)
+        wrap.insertBefore(el, before);   // (in the driver's own part of the screen, under the pause box, which must still cover it)
         this.clock = el.querySelector('#pit-clock'); this.how = el.querySelector('#pit-how'); this.wheels = [...el.querySelectorAll('.pit-wheel')]; this.leave = el.querySelector('#pit-leave');
         // (pointerdown, not click: the tap counts the moment the finger lands)
         el.addEventListener('pointerdown', e => { const b = e.target.closest('.pit-wheel'); if (b) { e.preventDefault(); onTap(+b.dataset.wheel); } });
         this.leave.addEventListener('click', () => onLeave());
         el.addEventListener('contextmenu', e => e.preventDefault());
     }
-    // keys: also say which keys to press (a laptop); side: which side of the screen the panel sits (the pit wall's side,
-    // so the road, and the rivals going by, stay in view); design: the car's colours
-    open(keys, side = -1, design = null) {
+    // how: what to do, in words (race.js writes them for fingers, keys or a game controller); side: which side of the
+    // screen the panel sits (the pit wall's side, so the road, and the rivals going by, stay in view); design: the car's colours
+    open(how, side = -1, design = null) {
         this.el.classList.toggle('left', side > 0);
         if (design) { this.el.style.setProperty('--c1', design.paint); this.el.style.setProperty('--c2', design.stripeColour || '#F4F6F8'); }
         this.wheels.forEach(w => { w.className = w.className.replace(/ (off|new)\b/g, ''); w.disabled = false; });
-        this.how.textContent = `Change all four wheels! Tap each wheel twice: old one off, new one on.${keys ? ' Or press 1, 2, 3 and 4.' : ''}`;
-        this.how.classList.remove('done'); this.leave.hidden = false; this.shown = ''; this.time(0);
+        this.how.innerHTML = how;
+        this.how.classList.remove('done'); this.leave.hidden = false; this.shown = ''; this.time(0); this.cursor(-1);
         this.el.hidden = false;
     }
     // a wheel's taps so far: 1 = the old wheel is off, 2 = the new one is on
     wheel(i, taps) { const w = this.wheels[i]; if (!w) return; w.classList.toggle('off', taps === 1); w.classList.toggle('new', taps >= 2); if (taps >= 2) w.disabled = true; }
     time(t) { const s = t.toFixed(1); if (s !== this.shown) { this.shown = s; this.clock.firstChild.nodeValue = s; } }
     result(text) { this.how.textContent = text; this.how.classList.add('done'); this.leave.hidden = true; }
+    // a game controller's ring: on wheel 0 to 3, or 4 for "Drive on"; -1 takes it away (fingers and keys don't need it)
+    cursor(i) { this.cur = i; this.wheels.forEach((w, k) => w.classList.toggle('cur', k === i)); this.leave.classList.toggle('cur', i === 4); }
     close() { this.el.hidden = true; }
 }

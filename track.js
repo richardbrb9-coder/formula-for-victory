@@ -358,11 +358,15 @@ export function buildTrackMeshes(T, GRID) {
 
     // far-away details are switched off (rubber marks, posts, fences): checked a few times a second
     let tick = 0;
-    const update = cam => {
+    // (cam2: a second camera, in a two-player race: something is kept if it is near either of them)
+    const update = (cam, cam2 = null) => {
         if (tick++ % 12) return;
         for (const l of lod) {
             let d2 = Infinity;
-            for (const p of l.pts || [l.c]) { const dx = p.x - cam.x, dz = p.z - cam.z; d2 = Math.min(d2, dx * dx + dz * dz); }
+            for (const p of l.pts || [l.c]) {
+                const dx = p.x - cam.x, dz = p.z - cam.z; d2 = Math.min(d2, dx * dx + dz * dz);
+                if (cam2) { const ex = p.x - cam2.x, ez = p.z - cam2.z; d2 = Math.min(d2, ex * ex + ez * ez); }
+            }
             l.o.visible = d2 < l.far * l.far;
         }
     };

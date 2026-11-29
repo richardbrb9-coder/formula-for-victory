@@ -87,15 +87,18 @@ export class Effects {
         return [Math.sin(t * 61) * s, Math.sin(t * 47 + 1) * s * 0.7];
     }
     // speed lines drawn on a 2D layer over the 3D view, getting stronger with speed (and with slipstream)
-    drawSpeedLines(speedFrac, boost, dt) {
+    // (view: { x, y, w, h }, one driver's part of the screen in a two-player race; left out, the whole screen)
+    drawSpeedLines(speedFrac, boost, dt, view = null) {
         const c = this.overlay, x = this.ctx2d;
-        const w = c.clientWidth, h = c.clientHeight;
-        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-        x.clearRect(0, 0, w, h);
+        const W = c.clientWidth, H = c.clientHeight;
+        if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+        const vx = view ? view.x : 0, vy = view ? view.y : 0, w = view ? view.w : W, h = view ? view.h : H;
+        x.clearRect(vx, vy, w, h);
         const strength = Math.max(0, (speedFrac - 0.55) / 0.45) + (boost ? 0.5 : 0);
         if (!this.enabled || strength <= 0) return;
-        const cx = w / 2, cy = h * 0.42, R = Math.hypot(w, h) / 2;
+        const cx = vx + w / 2, cy = vy + h * 0.42, R = Math.hypot(w, h) / 2;
         x.lineCap = 'round';
+        if (view) { x.save(); x.beginPath(); x.rect(vx, vy, w, h); x.clip(); dt *= 0.5; }   // (kept inside that part; the lines are shared, so each view moves them half as far)
         for (const l of this.lines) {
             l.r += dt * l.speed * (1.2 + strength * 2.5);
             if (l.r > 1) { l.r = 0.25 + Math.random() * 0.2; l.a = Math.random() * Math.PI * 2; }
@@ -104,6 +107,7 @@ export class Effects {
             x.lineWidth = 1.5 + l.speed * 1.5;
             x.beginPath(); x.moveTo(cx + Math.cos(l.a) * r0, cy + Math.sin(l.a) * r0 * 0.7); x.lineTo(cx + Math.cos(l.a) * r1, cy + Math.sin(l.a) * r1 * 0.7); x.stroke();
         }
+        if (view) x.restore();
     }
     // in the chase cameras in the rain, now and then a drop lands on the 'camera lens' and fades away (call after drawSpeedLines)
     lensDrops(dt, raining) {
