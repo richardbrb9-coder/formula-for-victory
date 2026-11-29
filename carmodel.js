@@ -3,6 +3,7 @@
 import * as THREE from './lib/three.module.min.js';
 import { flakeTexture } from './reflections.js';
 import { curve, lerp } from './curves.js';
+export { setDrsFlap } from './formula.js';
 import { isFormula, createFormulaCar, formulaStats, formulaTwoTone, formulaTeam, formulaMarks, formulaPanelLines } from './formula.js';
 import { isOffroad, createOffroadCar, offroadStats, offroadPanelLines, isOffroadTexture, OFFROAD_LIMITS, V_SIDE, V_TOP } from './offroad.js';
 

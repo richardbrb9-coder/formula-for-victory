@@ -242,7 +242,7 @@ const DISPLAY = { w: 0.094, h: 0.059, y: 0.0255 };   // the screen and the row o
 // every button and dial on the wheel's face: [z, y, radius, colour, label, is it a dial?]. Made-up labels, no brands.
 const CONTROLS = [
     [-0.0595, 0.047, 0.0062, '#19c15a', 'N'], [-0.0595, 0.026, 0.0062, '#ffc21a', 'PIT'], [-0.0595, 0.005, 0.0062, '#2f7dff', 'RAIN'],
-    [0.0595, 0.047, 0.0062, '#e5231b', 'BOOST'], [0.0595, 0.026, 0.0062, '#f2f4f7', 'TALK'], [0.0595, 0.005, 0.0062, '#ff7a1a', 'OK'],
+    [0.0595, 0.047, 0.0062, '#e5231b', 'DRS'], [0.0595, 0.026, 0.0062, '#f2f4f7', 'TALK'], [0.0595, 0.005, 0.0062, '#ff7a1a', 'OK'],
     [-0.024, -0.014, 0.0052, '#b05cff', '+'], [0.024, -0.014, 0.0052, '#19d3e0', '-'],
     [-0.044, -0.038, 0.0105, '#2f6fe0', 'MIX', true], [0, -0.039, 0.012, '#d7261e', 'BRAKES', true], [0.044, -0.038, 0.0105, '#e8b21a', 'GRIP', true]
 ];

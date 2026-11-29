@@ -264,13 +264,13 @@ function renderHelp() {
     // the game controller's card comes first while a controller is plugged in or in use, or on a TV
     const pad = G && (G.count() > 0 || G.inUse || G.tv);
     const padCard = `<div class="panel help-card pad-card ${pad ? 'first' : ''}"><h3>🎮 With a game controller</h3>
-                <div class="pad-keys" aria-hidden="true"><span>${g('gas')} Go</span><span>${g('brake')} Brake</span><span>${g('stick')} Steer</span><span>${g('ok')} Boost</span><span>${g('camera')} Camera</span><span>${g('pause')} Pause</span></div>
+                <div class="pad-keys" aria-hidden="true"><span>${g('gas')} Go</span><span>${g('brake')} Brake</span><span>${g('stick')} Steer</span><span>${g('ok')} DRS</span><span>${g('camera')} Camera</span><span>${g('pause')} Pause</span></div>
                 <p>Squeeze the <b>right trigger</b> to go and the <b>left trigger</b> to brake: the harder you squeeze, the more you get. (The buttons above the triggers do the same, all or nothing.) Steer with the <b>left stick</b> or the D-pad.</p>
-                <p>${g('ok')} (or ${g('square')}) fires an overtake boost. ${g('camera')} changes the camera. ${g('pause')} pauses, and ${g('pause')} or ${g('back')} carries on. At a pit stop, press ${g('ok')} twice on each wheel.</p>
+                <p>${g('ok')} (or ${g('square')}) opens DRS for a burst of speed. ${g('camera')} changes the camera. ${g('pause')} pauses, and ${g('pause')} or ${g('back')} carries on. At a pit stop, press ${g('ok')} twice on each wheel.</p>
                 <p class="small">In the menus: the D-pad or stick moves the yellow ring, ${g('ok')} chooses and ${g('back')} goes back. The controller shakes gently on walls and kerbs: you can turn that off in Settings.</p></div>`;
     const twoCard = `<div class="panel help-card"><h3>🧑‍🤝‍🧑 Two players</h3>
-                <p>In a <b>Quick race</b> or a <b>Time trial</b>, choose <b>2 players</b>. The screen splits in two, and each of you gets your own car, camera, map and boosts. Each picks a team: you can't both have the same one.</p>
-                <p><b>Player 1</b> uses controller 1 (or the arrow keys, with B to boost). <b>Player 2</b> uses controller 2 (or W A S D, with Shift to boost and Q for the camera).</p>
+                <p>In a <b>Quick race</b> or a <b>Time trial</b>, choose <b>2 players</b>. The screen splits in two, and each of you gets your own car, camera, map and DRS. Each picks a team: you can't both have the same one.</p>
+                <p><b>Player 1</b> uses controller 1 (or the arrow keys, with B for DRS). <b>Player 2</b> uses controller 2 (or W A S D, with Shift for DRS and Q for the camera).</p>
                 <p class="small">When one of you takes the flag, the other has 45 seconds to finish. Two-player races are just for fun: no records, trophies or championship points.</p></div>`;
     document.getElementById('help').innerHTML = `
         <div class="help-grid">
@@ -281,7 +281,7 @@ function renderHelp() {
                 <p class="small">Like tilting instead? Tap <b>📱 Tilt</b> at the top of the racing screen and steer by tipping the tablet.</p></div>
             <div class="panel help-card"><h3>⌨️ On a laptop</h3>
                 <div class="help-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span><span>or</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
-                <p><b>Up</b> to go, <b>Down</b> or <b>Space</b> to brake, <b>Left</b> and <b>Right</b> to steer. <b>B</b> fires an overtake boost. <b>C</b> changes the camera and <b>Esc</b> pauses.</p></div>
+                <p><b>Up</b> to go, <b>Down</b> or <b>Space</b> to brake, <b>Left</b> and <b>Right</b> to steer. <b>B</b> opens DRS. <b>C</b> changes the camera and <b>Esc</b> pauses.</p></div>
             ${pad ? '' : padCard}
             ${twoCard}
             <div class="panel help-card"><h3>🛞 Driving help</h3>
@@ -293,8 +293,8 @@ function renderHelp() {
                 <p class="small">The other cars' red lights tell you when they are slowing down, too.</p></div>
             <div class="panel help-card"><h3>💨 Racing tips</h3>
                 <p><b>Slipstream:</b> tuck in close behind another car on a straight. It punches a hole in the air and you go faster: the word SLIPSTREAM lights up. Then pull out and pass!</p>
-                <p><b>Overtake boost:</b> tap <b>⚡ BOOST</b> for three seconds of extra speed. You get three in a race, so save them for the straights.</p>
-                <p><b>Pit stop:</b> in a 5-lap race, steer into the yellow lane by the start line and let go of GO: your crew stop you in the PIT box. Then tap all four wheels to change them: you get your boosts back and a car that looks like new.</p>
+                <p><b>DRS:</b> tap <b>⚡ DRS</b> and the flap on your rear wing opens for seven seconds of extra speed. It works best on a straight, tucked in behind the car you want to pass. You get three in a race.</p>
+                <p><b>Pit stop:</b> in a 5-lap race, steer into the yellow lane by the start line and let go of GO: your crew stop you in the PIT box. Then tap all four wheels to change them: you get your DRS back and a car that looks like new.</p>
                 <p><b>Stay on the road:</b> grass and gravel slow you right down. <b>🎥 Camera</b> swaps between four views, one from the driver's seat.</p>
                 <p class="small">Rain and grey skies only change how things look. The car grips just the same.</p></div>
             <div class="panel help-card"><h3>🎬 After the flag</h3>

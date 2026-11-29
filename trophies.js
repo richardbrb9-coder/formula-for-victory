@@ -30,7 +30,7 @@
         { id: 'pole', name: 'Pole position', how: 'Set the quickest lap in qualifying.', shape: 'medal', metal: 'silver', sign: '⏱' },
         { id: 'pit_fast', name: 'Lightning crew', how: 'Do a pit stop in under 3 seconds.', shape: 'star', metal: 'gold', sign: '🔧' },
         { id: 'clean', name: 'Clean racer', how: 'Finish a race without a crash.', shape: 'star', metal: 'silver', sign: '✨' },
-        { id: 'boost_win', name: 'Full boost', how: 'Use all 3 boosts in a race, and still win it.', shape: 'star', metal: 'silver', sign: '⚡' },
+        { id: 'boost_win', name: 'Full DRS', how: 'Use DRS all 3 times in a race, and still win it.', shape: 'star', metal: 'silver', sign: '⚡' },
         { id: 'hard_win', name: 'Tough cookie', how: 'Win a race against Hard rivals.', shape: 'cup', metal: 'gold', sign: '💪' },
         { id: 'night', name: 'Night rider', how: 'Finish a race at night.', shape: 'medal', metal: 'bronze', sign: '🌙' },
         { id: 'rain', name: 'Rain master', how: 'Finish a race in the rain.', shape: 'medal', metal: 'bronze', sign: '🌧️' },

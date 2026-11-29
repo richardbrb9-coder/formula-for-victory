@@ -142,7 +142,7 @@ function renderChampSetup(el, old) {
                 <div class="team-dots">${teamDots(d.team, 'draft')}</div>
                 <p class="team-name">${teamLine(d.team)}</p>
                 <p class="b-label">Laps in each race</p>
-                ${x ? `<div class="opts"><span class="opt active x-laps">${S.X_LAPS} laps 🔧</span></div><p class="small opt-note">Always ${S.X_LAPS} laps in an extreme season. The pit box is open from lap 2 (new tyres bring your three boosts back), and the rivals pit too. A race takes 15 to 20 minutes.</p>`
+                ${x ? `<div class="opts"><span class="opt active x-laps">${S.X_LAPS} laps 🔧</span></div><p class="small opt-note">Always ${S.X_LAPS} laps in an extreme season. The pit box is open from lap 2 (new tyres bring your three goes of DRS back), and the rivals pit too. A race takes 15 to 20 minutes.</p>`
                     : `${row('laps', [[2, '2 laps'], [3, '3 laps'], [5, '5 laps 🔧']])}
                 ${d.laps === 5 ? '<p class="small opt-note">5 laps: the pit box is open from lap 2, and the rivals pit too.</p>' : ''}`}
                 <p class="b-label">Rivals</p>

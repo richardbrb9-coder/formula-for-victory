@@ -4,7 +4,7 @@
 //   getAudio()        the sound system (made on the first tap; null while the app is hidden)
 //   audioOut()        where every sound must be sent (never straight to the speakers), so the volume and mute work
 //   playSound(name)   'click', 'go', 'back', 'rev', 'win', 'lose', 'low', 'high' (countdown), 'cheer', 'bigcheer', 'fanfare',
-//                     'flip' and 'deal' (the Driver Cards), 'whoosh' (the overtake boost), 'gun', 'pit' and 'pitdone'
+//                     'flip' and 'deal' (the Driver Cards), 'whoosh' and 'drs' (the rush of air; DRS opening), 'gun', 'pit' and 'pitdone'
 //                     (the pit stop), 'trophy' (a trophy won)
 //   stopLongSounds()  cut off a cheer or fanfare that is still playing (leaving a screen, pausing)
 //   FFVSound          { on, volume, setOn(bool), setVolume(1|2|3) }: remembered as ffv_raceSound and ffv_volume
@@ -146,6 +146,9 @@
             case 'deal':  for (let i = 0; i < 3; i++) swish(0.07, 1800, 2600, 0.1, i * 0.09); break;                                           // cards sliding across the table
             // the overtake boost: a rush of air that rises, with a rising note under it
             case 'whoosh': swish(0.7, 500, 4200, 0.2); swish(0.5, 300, 1800, 0.12, 0.05); tone({ freq: 180, to: 760, dur: .55, type: 'sawtooth', vol: .035 }); break;
+            // DRS: the flap snaps open (a quick click and clunk), then the rush of air as the car slips through it
+            case 'drs': tone({ freq: 1500, to: 900, dur: .05, type: 'square', vol: .06 }); tone({ freq: 140, to: 70, dur: .09, type: 'triangle', vol: .12, delay: .03 });
+                swish(0.9, 600, 4600, 0.2, 0.06); swish(0.6, 300, 2000, 0.12, 0.1); tone({ freq: 200, to: 820, dur: .7, type: 'sawtooth', vol: .035, delay: .06 }); break;
             // the pit stop: the wheel gun's quick zip, the car dropping off its jacks, and a finished stop
             case 'gun':  tone({ freq: 240, to: 1250, dur: .13, type: 'sawtooth', vol: .07 }); swish(0.13, 2400, 5200, 0.1); break;
             case 'pit':  tone({ freq: 392, dur: .1, type: 'square', vol: .07 }); tone({ freq: 523, dur: .16, type: 'square', vol: .07, delay: .1 }); break;

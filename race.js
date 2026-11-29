@@ -13,7 +13,7 @@ import { RaceSound } from './soundfx.js';
 import { Weather, WEATHERS, weatherLook } from './weather.js';
 import * as BD from './backdrop.js';
 import { Post } from './post.js';
-import { createCar, carStats, setPaintGloss } from './carmodel.js';
+import { createCar, carStats, setPaintGloss, setDrsFlap } from './carmodel.js';
 import { teamDesign } from './teamdesign.js';
 import { pitLayout, buildPitMarks, PitPanel, BAY_GAP } from './pitstop.js';
 import { buildFlag, winFlag } from './flag.js';
@@ -190,9 +190,17 @@ let onGrid = null;                                // told the grid as soon as qu
 let champ = null;                                 // a championship race: { round, of, field, points, onFinish } (see start)
 let race = null;                                  // { phase: 'grid'|'lights'|'go'|'done', t, lightsT, results }
 const CHASE = { medium: 0.03, hard: 0.05 }, CHASE_FROM = 1.5, CHASE_FULL = 4, CHASE_PUSH = 5, CHASE_EASE = 1.5;   // jeopardy when you lead: see driveRival
-// OVERTAKE BOOSTS (races only): three a race, each a few seconds of extra top speed and push. Speed only: a boost never
-// changes the grip or the steering. A pit stop gives them back. On Medium and Hard the rivals have some too.
-const BOOSTS = 3, BOOST_TIME = 3, BOOST_TOP = 1.07, BOOST_PUSH = 1.45, RIVAL_BOOSTS = { easy: 0, medium: 2, hard: 3 }, RIVAL_BOOST_TOP = 1.06, RIVAL_BOOST_PUSH = 1.35;
+// DRS (races only; in the code it is still called a "boost"): three a race. The flap on the rear wing opens for
+// BOOST_TIME seconds and the car slips through the air: less air drag (DRS_DRAG: the share that is left), a higher top
+// speed (BOOST_TOP) and a stronger push (BOOST_PUSH). Close behind another car it does more still, the tow: full
+// within DRS_TOW_NEAR metres and fading out by DRS_TOW_FAR, worth DRS_TOW_TOP more top speed and DRS_TOW_DRAG less of
+// the drag that is left. Speed only: DRS never changes the grip, the steering or the braking. A pit stop gives all
+// three back. On Medium and Hard the rivals have some too: theirs is exactly what it was before DRS (RIVAL_BOOST_TIME
+// seconds of RIVAL_BOOST_TOP and RIVAL_BOOST_PUSH). A rival's top speed has no air drag to fight, so your numbers would
+// do far more for it; and even one second longer was enough to keep a driver who leans on the driving help stuck in
+// the pack on Medium (see the read-me).
+const BOOSTS = 3, BOOST_TIME = 7, BOOST_TOP = 1.03, BOOST_PUSH = 1.5, DRS_DRAG = 0.6, DRS_TOW_NEAR = 25, DRS_TOW_FAR = 45, DRS_TOW_TOP = 0.04, DRS_TOW_DRAG = 0.3,
+    RIVAL_BOOSTS = { easy: 0, medium: 2, hard: 3 }, RIVAL_BOOST_TIME = 3, RIVAL_BOOST_TOP = 1.06, RIVAL_BOOST_PUSH = 1.35;
 // PIT STOPS (5-lap races only, and never forced): see pitstop.js for the painted box and the wheel-changing game.
 // PIT: where this circuit's box, lane and bays are. The crew help you in (see pitGuide) all along the painted lane
 // (PIT.lane: up to 260 m before the box); PIT_HARD how hard they can slow the car (1.4 times its own brake pedal: a pit limiter, so a
@@ -235,7 +243,7 @@ function seatUi(i) {
     // the second driver's part of the screen: the same dials again (its boost button only shows how many are left)
     const view = document.createElement('div'); view.className = 'race-view two'; view.id = 'race-view-2'; view.hidden = true;
     view.innerHTML = '<div class="race-hud"></div><div class="race-tower"></div><canvas class="race-map" width="180" height="180"></canvas><div class="race-flash"></div><div class="race-corner"></div><div class="race-slip">SLIPSTREAM</div>'
-        + '<div class="pad pad-right"><div class="boost-btn" role="img" aria-label="Overtake boost">⚡<b>3</b><small>BOOST</small></div></div><div class="race-pit-hint" hidden></div>';
+        + '<div class="pad pad-right"><div class="boost-btn" role="img" aria-label="DRS">⚡<b>3</b><small>DRS</small></div></div><div class="race-pit-hint" hidden></div>';
     $('race-view').after(view);
     const q = c => view.querySelector(c);
     return { view, hud: q('.race-hud'), tower: q('.race-tower'), map: q('.race-map'), flash: q('.race-flash'), corner: q('.race-corner'), slip: q('.race-slip'), pitHint: q('.race-pit-hint'), boost: q('.boost-btn'), boostN: q('.boost-btn b'), count: null, wait: null };
@@ -655,7 +663,7 @@ function drivePlayer(dt) {
         steerIn = r.botSteer; gas = true; brake = false;
     }
     if (ap) {                                 // test driver: follow the racing line like a rival
-        const here = samples[r.idx].d, tgt = sampleAt(here + (TRACK.tightWalls ? 7 + r.v * 0.16 : 14 + r.v * 0.3)), off = tgt.line * (TRACK.tightWalls ? 0.5 : 0.9);   // (between close walls: look less far ahead, cut the corners less)
+        const here = samples[r.idx].d, tgt = sampleAt(here + (TRACK.tightWalls ? 7 + r.v * 0.16 : 14 + r.v * 0.3)), off = tgt.line * (TRACK.tightWalls ? 0.5 : 0.9) + (typeof window.__autoLat === 'function' ? window.__autoLat(r) : window.__autoLat || 0);   // (between close walls: look less far ahead, cut the corners less. __autoLat: testing only, the test driver keeps this far to one side)
         const tx = tgt.p.x + tgt.n.x * off, tz = tgt.p.z + tgt.n.z * off;
         let want = Math.atan2(-(tz - r.z), tx - r.x) - r.heading; while (want > Math.PI) want -= Math.PI * 2; while (want < -Math.PI) want += Math.PI * 2;
         steerIn = Math.max(-1, Math.min(1, want * 3));
@@ -707,12 +715,16 @@ function drivePlayer(dt) {
     const onGrass = off && surface !== 'asphalt';
     r.onGrass = onGrass;
     // slipstream: tucked in close behind another car, the air is easier to push through
-    r.slip = false;
+    // (and the tow, which only counts while DRS is open: how much of a car there is in front to follow, 0 to 1, from further back)
+    r.slip = false; let tow = 0;
     if (go && r.v > 20) for (const o of field) {
         if (o === r) continue;
         const dx = o.x - r.x, dz = o.z - r.z, fx2 = Math.cos(r.heading), fz2 = -Math.sin(r.heading);
         const ahead = dx * fx2 + dz * fz2, side = Math.abs(-dx * fz2 + dz * fx2);
-        if (ahead > 3 && ahead < 22 && side < 2.6 && Math.abs(o.y - r.y) < 3) { r.slip = true; break; }   // (not a car on a bridge above you)
+        if (!(ahead > 3 && ahead < DRS_TOW_FAR && side < 2.6 && Math.abs(o.y - r.y) < 3)) continue;   // (not a car on a bridge above you)
+        if (ahead < 22) r.slip = true;
+        tow = Math.max(tow, Math.min(1, (DRS_TOW_FAR - ahead) / (DRS_TOW_FAR - DRS_TOW_NEAR)));
+        if (r.slip && tow >= 1) break;
     }
     if (go) { r.driveTime = (r.driveTime || 0) + dt; if (onGrass) r.grassTime = (r.grassTime || 0) + dt; }
     const vmax = onGrass ? Math.min(P.vmax, gravel ? 24 : 30) : P.vmax;
@@ -721,16 +733,18 @@ function drivePlayer(dt) {
     if (brake && (ap || brakeK <= 0.02)) brakeK = 1;
     r.throttle = go && gas; r.gasK = gas ? gasK : 0;          // (for the sounds: pops when you lift off, the turbo)
     let a = 0;
-    // an overtake boost: for a few seconds a higher top speed and a stronger push. Only those two: the grip, the steering
-    // and the braking are exactly as always (and off the road it does nothing at all)
+    // DRS: for a few seconds the rear wing's flap is open: a higher top speed, a stronger push and less air drag, and
+    // more of the first and last in another car's tow. Only those: the grip, the steering and the braking are exactly
+    // as always (and off the road it does nothing at all)
     const boosting = r.boostT > 0 && race.phase === 'go'; if (r.boostT > 0) r.boostT -= dt; r.boostOn = boosting;
-    const vTop = (r.slip ? vmax * 1.05 : vmax) * (boosting && !onGrass ? BOOST_TOP : 1);
-    if (go && gas) a += P.a0 * Math.max(0.1, 1 - (r.v / vTop) ** 2) * (r.slip ? 1.15 : 1) * (boosting && !onGrass ? BOOST_PUSH : 1) * gasK;
+    const drs = boosting && !onGrass; r.tow = drs ? tow : 0;
+    const vTop = (r.slip ? vmax * 1.05 : vmax) * (drs ? BOOST_TOP * (1 + DRS_TOW_TOP * tow) : 1);
+    if (go && gas) a += P.a0 * Math.max(0.1, 1 - (r.v / vTop) ** 2) * (r.slip ? 1.15 : 1) * (drs ? BOOST_PUSH : 1) * gasK;
     if (brake) a -= (r.v > 0.5 ? P.brake : 3) * brakeK;   // brake, then gently reverse
     if (brake && r.v > 0.5) lamp = 1;                   // (your own braking shows red, even if the help is braking too)
     if (crew && crew.slow) { a -= P.brake * PIT_HARD - (brake && r.v > 0.5 ? P.brake * brakeK : 0); lamp = lamp || 2; }   // (the crew slowing the car: PIT_HARD in all, your own braking included, never on top of it)
     r.brakeLamp = go ? lamp : 0; holdLamp(r);
-    a -= 0.25 + r.v * r.v * 0.0004 + (onGrass ? r.v * (gravel ? 0.1 : 0.06) : 0);  // rolling and air drag
+    a -= 0.25 + r.v * r.v * 0.0004 * (drs ? DRS_DRAG * (1 - DRS_TOW_DRAG * tow) : 1) + (onGrass ? r.v * (gravel ? 0.1 : 0.06) : 0);  // rolling and air drag (less of it with DRS open)
     if (!gas && !brake && Math.abs(r.v) < 0.3) r.v = 0;
     r.v = go ? Math.max(-6, r.v + a * dt) : 0;
     if (crew) r.v = Math.max(0, r.v);   // (never backwards)
@@ -949,9 +963,9 @@ function pitHint() {
 // =====================================================================
 function useBoost() {
     const r = player; if (!race || mode !== 'race' || race.phase !== 'go' || race.paused || player.pit || !r || r.finished != null || r.boostT > 0) return;
-    if (r.boosts <= 0) { flash(pitsOpen() ? 'No boosts left. A pit stop gives them back' : 'No boosts left', 1400); return; }
+    if (r.boosts <= 0) { flash(pitsOpen() ? 'No DRS left. A pit stop gives it back' : 'No DRS left', 1400); return; }
     r.boosts--; r.boostsUsed++; r.boostT = BOOST_TIME; r.lapBoosted = true;
-    getAudioStart(); if (soundOn && window.playSound) window.playSound('whoosh');
+    getAudioStart(); if (soundOn && window.playSound) window.playSound('drs');
 }
 // the big button: how many are left, lit while one is firing
 let lastBoostHud = '';
@@ -960,7 +974,7 @@ function showBoosts() {
     if (key === lastBoostHud) return; lastBoostHud = key;
     const b = ui.boost, n = ui.boostN; if (!b || !n) return;
     n.textContent = r.boosts; b.classList.toggle('empty', r.boosts <= 0 && !(r.boostT > 0)); b.classList.toggle('firing', r.boostT > 0);
-    b.setAttribute('aria-label', `Overtake boost: ${r.boosts} left`);
+    b.setAttribute('aria-label', `DRS: ${r.boosts} left`);
 }
 // The glowing streak behind a boosting car: two crossed sheets of light, shared by every car (one picture, one shape),
 // stretched and flickered a little each frame. Made the first time anyone boosts.
@@ -988,6 +1002,8 @@ function trailOf(r) {
     return m;
 }
 function showTrail(r, dt) {
+    // (DRS: your own car's rear-wing flap swings open, and shuts again when the time is up)
+    if (r.model.group.userData.drsFlap) { r.flapK = Math.max(0, Math.min(1, (r.flapK || 0) + (r.boostOn ? dt * 6 : -dt * 4))); setDrsFlap(r.model.group, r.flapK * r.flapK * (3 - 2 * r.flapK)); }
     if (!r.boostOn && !r.trail) return;
     const m = trailOf(r); r.trailK = Math.max(0, Math.min(1, r.trailK + (r.boostOn ? dt * 7 : -dt * 3.5)));
     m.visible = r.trailK > 0.02;
@@ -1084,7 +1100,7 @@ function driveRival(r, dt) {
     if (go && r.boosts > 0 && !boosting && !pitting && straight && r.v > 45 && r.lap >= 0 && r.finished == null && race.raceTime > r.boostWait) {
         r.boostWait = race.raceTime + 1;
         const gapTo = d => (((d - r.d) % trackLen) + trackLen) % trackLen, near = g => g > 4 && g < 45;
-        if ((humans.some(h => near(gapTo(samples[h.idx].d))) || rivals.some(o => o !== r && near(gapTo(o.d)))) && Math.random() < 0.3) { r.boosts--; r.boostT = BOOST_TIME; r.boostWait = race.raceTime + 14 + Math.random() * 16; }
+        if ((humans.some(h => near(gapTo(samples[h.idx].d))) || rivals.some(o => o !== r && near(gapTo(o.d)))) && Math.random() < 0.3) { r.boosts--; r.boostT = RIVAL_BOOST_TIME; r.boostWait = race.raceTime + 14 + Math.random() * 16; }
     }
     // a car standing in the pits ahead (you in your box, or a rival in a bay or on its way in or out): go round it
     if (PIT && !pitting && r.ps) {
@@ -2158,7 +2174,9 @@ function updateEffects(dt, lead = true) {   // (lead: the first seat of the fram
     efx.drawSpeedLines(player.cut ? 0 : r.v / r.perf.vmax, !player.cut && (r.slip || r.boostOn), dt, live ? seatRect(seat) : null);   // (none from the trackside camera; two players: in this driver's own part of the screen)
     if (!live) efx.lensDrops(dt, weatherKind === 'rain' && camMode < 2);
     carLamps(r, fwdX, fwdZ);
-    ui.slip.classList.toggle('show', !!r.slip);
+    // (the words above the speed: DRS OPEN while the flap is open, with TOW when a car in front is helping; otherwise SLIPSTREAM)
+    const slipKey = r.boostOn ? (r.tow > 0.05 ? 'DRS OPEN + TOW' : 'DRS OPEN') : r.slip ? 'SLIPSTREAM' : '';
+    if (slipKey !== ui.slipKey) { ui.slipKey = slipKey; if (slipKey) ui.slip.textContent = slipKey; ui.slip.classList.toggle('show', !!slipKey); ui.slip.classList.toggle('drs', !!r.boostOn); }
 }
 // keep the shadow area centred on the player, and the sky around the camera
 function followSun(x = player.x, z = player.z, y = player.y) {
@@ -2333,7 +2351,7 @@ function feel() {
 function padHints() {
     const el = document.getElementById('race-pause-pad'), G = window.FFVPad; if (!el || !G) return;
     const g = G.glyph;
-    el.innerHTML = `<span>${g('gas')} Go</span><span>${g('brake')} Brake</span><span>${g('stick')} Steer</span><span>${g('ok')} Boost</span><span>${g('camera')} Camera</span><span>${g('pause')} or ${g('back')} Keep racing</span>`;
+    el.innerHTML = `<span>${g('gas')} Go</span><span>${g('brake')} Brake</span><span>${g('stick')} Steer</span><span>${g('ok')} DRS</span><span>${g('camera')} Camera</span><span>${g('pause')} or ${g('back')} Keep racing</span>`;
 }
 // The buttons on the racing screen are part of the page for good, so their listeners are added once (bindControls).
 // The listeners on the window and the document only matter while the racing screen is up: they are added as a race
@@ -2691,8 +2709,14 @@ export function pitTapForTest(i) { pitTap(i); }   // testing only
 export function testLap(n) { player.lap = n; player.half = true; }   // testing only: pretend you are on another lap (0 is the first)
 export function pitOverlapForTest() { let n = 0; for (const a of rivals) for (const b of rivals) if (a !== b && a.ps && (a.ps.state || race.raceTime < a.ps.out) && Math.hypot(a.x - b.x, a.z - b.z) < 1.8) n++; return n; }   // testing only: rivals driving through a car in or near the pits
 export function lapsForTest() { return field.map(r => ({ laps: r.laps.map(t => +t.toFixed(2)), plan: r.ps ? r.ps.plan : null, lap: r.lap, fin: r.finished })); }   // testing only: every car's lap times
+// testing only: put rival k anywhere on the lap (metres from the line) at a speed, and optionally give it another pace (1 is your own car's)
+export function rivalSetForTest(k, d, v, pace) { const r = rivals[k]; if (!r) return false; r.d = Math.floor(r.d / trackLen) * trackLen + d; r.v = v; if (pace) r.perf = perf(r.stats, pace); r.boostWait = 1e9; return true; }
+// testing only: a pass seen from outside: how far you are ahead of rival k along the lap (metres, negative while behind), both speeds, and what your car is getting
+export function passForTest(k = 0) { const r = rivals[k], d = samples[player.idx].d; let g = (((d - r.d) % trackLen) + trackLen) % trackLen; if (g > trackLen / 2) g -= trackLen; return { gap: +g.toFixed(1), d: Math.round(d), v: +player.v.toFixed(2), rv: +r.v.toFixed(2), slip: !!player.slip, on: !!player.boostOn, left: player.boosts, top: +player.perf.vmax.toFixed(2), rtop: +r.perf.vmax.toFixed(2) }; }
 export function rivalsBoostForTest() { return rivals.map(r => !!r.boostOn); }   // testing only
-export function rivalBoostNow(k = 0) { const r = rivals[k]; if (r) { r.boostT = BOOST_TIME; } return !!r; }   // testing only: make rival k fire a boost
+export function rivalBoostNow(k = 0) { const r = rivals[k]; if (r) { r.boostT = RIVAL_BOOST_TIME; } return !!r; }
+export function aheadForTest() { const d = progressOf(player); let g = 1e9; for (const r of rivals) { const x = progressOf(r) - d; if (x > 0 && x < g) g = x; } return { gap: +g.toFixed(1), v: +player.v.toFixed(1), left: player.boosts, on: player.boostT > 0, lap: player.lap }; }   // testing only: metres to the next car in front of you
+export function boostsForTest(n = BOOSTS) { player.boosts = n; player.boostT = 0; return n; }   // testing only: your DRS count   // testing only: make rival k fire a boost
 export function towerForTest() { const o = raceOrder(), p2 = o[0] === player ? o[1] : null; return tower && { shown: tower.order.map(c => c.design.driver.split(' ').pop()), raw: o.map(c => c.design.driver.split(' ').pop()), slots: seats[0].rows.map(r => r.slot), lead: p2 ? +((progressOf(player) - progressOf(p2)) / Math.max(30, (player.v + p2.v) / 2)).toFixed(2) : null, leadM: p2 ? Math.round(progressOf(player) - progressOf(p2)) : null, chase: rivals.map(r => +r.chase.toFixed(2)), chaser: race.chaser ? race.chaser.tk : null }; }   // testing only: the cards' order, the true order, your lead over second place (seconds and metres), and who is chasing
 export function trackForTest() { return T; }   // testing only
 export function testTime(t) { if (!SC.TIMES[t]) return false; timeOfDay = t; if (world && TRACK) setAtmosphere(TRACK.theme); return true; }   // testing only: 'day', 'sunset' or 'night'

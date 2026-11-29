@@ -108,6 +108,12 @@ const UNDER = 0.36;                                          // undersides tuck 
 // along the edges of the picture (one for each side of the car): heights 0.3 m to 1.0 m fill the strip
 const stripV = (y, right) => { const v = 0.006 + 0.113 * (y - 0.3) / 0.7; return right ? v : 1 - v; };
 
+// DRS: swing a car's upper rear-wing flap open (k: 0 shut, 1 fully open, nearly flat) about its back edge. Looks only.
+export function setDrsFlap(car, k) {
+    const f = car.userData.drsFlap; if (!f || f.k === k) return; f.k = k;
+    const a = 0.5 * k, c = Math.cos(a), s = Math.sin(a);
+    f.mesh.rotation.z = a; f.mesh.position.set(f.x - (f.x * c - f.y * s), f.y - (f.x * s + f.y * c), 0);
+}
 // A wing element: a thin curved blade running across the car. where(z) gives its front edge [x, y], its length front to
 // back (chord), its tilt (the back edge raised) and its thickness at that point across the car.
 function wingElement(zs, where) {
@@ -279,7 +285,9 @@ export function createFormulaCar(design, { merge = false, lite = false, draft = 
     // ---- the rear wing: main plane, upper flap, end plates, a swan-neck pylon and a beam wing low down ----
     const zsR = (lite ? [-1, 0, 1] : [-1, -0.6, -0.2, 0.2, 0.6, 1]).map(t => t * 0.53 * kz), spoon = z => 0.03 * Math.pow(z / (0.53 * kz), 2);
     add(wingElement(zsR, z => ({ x: at(5.1), y: 0.765 + dy + spoon(z), chord: 0.3, tilt: 0.24, th: 0.022, camber: 0.045 })), mats.carbon);
-    add(wingElement(zsR, z => ({ x: at(5.36), y: 0.865 + dy + spoon(z) * 0.6, chord: 0.14, tilt: 0.55, th: 0.012, camber: 0.02 })), mats.paintPlain);
+    const flap = add(wingElement(zsR, z => ({ x: at(5.36), y: 0.865 + dy + spoon(z) * 0.6, chord: 0.14, tilt: 0.55, th: 0.012, camber: 0.02 })), mats.paintPlain);
+    // (DRS: on your own car the upper flap stays a part of its own, so the race can swing it open about its back edge. See setDrsFlap)
+    if (!lite) { flap.userData.keep = true; car.userData.drsFlap = { mesh: flap, x: at(5.36) - Math.cos(0.55) * 0.14, y: 0.865 + dy + Math.sin(0.55) * 0.14 }; }
     add(wingElement(zsR, () => ({ x: at(5.06), y: 0.4 + dy, chord: 0.17, tilt: 0.28, th: 0.014, camber: 0.025 })), mats.carbon);
     if (!lite) add(wingElement(zsR, () => ({ x: at(5.2), y: 0.455 + dy, chord: 0.11, tilt: 0.52, th: 0.01, camber: 0.015 })), mats.carbon);
     const plate = [[5.02, 0.34], [4.985, 0.5], [5.0, 0.7], [5.05, 0.86], [5.1, 0.925], [5.17, 0.945], [5.5, 0.945], [5.5, 0.5], [5.44, 0.4], [5.34, 0.34]].map(([m, y]) => [at(m), y + dy]);
