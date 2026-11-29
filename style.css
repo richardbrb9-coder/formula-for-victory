@@ -949,3 +949,129 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
 @media (max-width: 760px) { .champ-pick { grid-template-columns: 1fr; } }
 @media (max-height: 500px) { .hud-x { margin-top: 1px; font-size: .52rem; padding: 2px 8px 1px 6px; } }   /* (a phone on its side: the badge fits between the lap count and the little map) */
 @media (max-height: 500px) and (min-width: 641px) { .pick-card .pick-what { margin: 2px 0 8px; font-size: .9rem; } .pick-card .rr-actions { margin-top: 10px; } .pick-card .rr-actions .big-btn { padding: 12px 22px; font-size: .95rem; } }
+
+/* =====================================================================
+   STAGE 11: GAME CONTROLLERS, A TV, AND TWO PLAYERS
+   ===================================================================== */
+/* ---------- The yellow ring that shows which button a controller (or the arrow keys) is on: see gamepad.js ----------
+   One box drawn over the page and moved to the chosen button. (An ordinary outline would be cut away by the cut-off
+   corners many buttons have.) Thick, bright and edged in black, so it can be seen from a sofa on any background. */
+#pad-ring { position: fixed; left: 0; top: 0; z-index: 400; pointer-events: none; box-sizing: content-box; margin: -8px 0 0 -8px; padding: 4px; border: 4px solid #FFC400; border-radius: 12px;
+    box-shadow: 0 0 0 2px #05060a, inset 0 0 0 2px #05060a, 0 0 24px 5px rgba(255,196,0,.75); transition: transform .11s ease-out, width .11s ease-out, height .11s ease-out; animation: pad-ring 1s ease-in-out infinite alternate; }
+#pad-ring[hidden] { display: none; }
+@keyframes pad-ring { to { box-shadow: 0 0 0 2px #05060a, inset 0 0 0 2px #05060a, 0 0 34px 10px rgba(255,196,0,.95); border-color: #FFE27A; } }
+.pad-focus:focus-visible { outline: none; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { #pad-ring { transition: none; animation: none; } }
+html.tv #pad-ring { border-width: 5px; margin: -10px 0 0 -10px; padding: 5px; border-radius: 14px; }
+/* ---------- The controller's buttons, drawn as plain shapes (no maker's name or logo) ---------- */
+kbd.pb { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.9em; padding: 0 .35em; border-radius: 999px; background: #0b0c0f; border: 2px solid #cfd5dd; border-bottom-width: 2px; color: #fff; font-family: var(--display); font-weight: 900; font-size: .82em; line-height: 1; vertical-align: middle; text-shadow: none; }
+kbd.pb-gas, kbd.pb-brake, kbd.pb-gas1, kbd.pb-brake1 { border-radius: .55em .55em .9em .9em; font-size: .72em; min-width: 2.4em; }
+kbd.pb-pause { border-radius: .7em; font-size: .78em; }
+.pad-keys { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; font-weight: 700; color: var(--muted); }
+.pad-keys span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.help-card.pad-card.first { border-color: #FFC400; }
+/* what cross and circle do, in the corner of the menus, while a controller is in use */
+#pad-bar { display: none; position: fixed; right: 18px; bottom: 14px; z-index: 110; gap: 16px; padding: 7px 16px; background: rgba(10,11,14,.9); border: 1px solid var(--line-2); border-radius: 999px; font-weight: 700; font-size: .85rem; color: var(--text); pointer-events: none; }
+#pad-bar span { display: inline-flex; align-items: center; gap: 6px; }
+html.pad-on #pad-bar { display: flex; }
+html.tv #pad-bar { right: 5vw; bottom: 4.5vh; }
+/* in the pause box: the driving buttons (only while a controller is in use), and "your controller has come unplugged" */
+#race-pause-pad { display: none; justify-content: center; margin: 16px 0 0; font-size: .86rem; }
+html.pad-on #race-pause-pad { display: flex; }
+.pause-lost { margin: 6px 0 10px; padding: 8px 12px; background: rgba(225,6,0,.22); border-left: 4px solid var(--red-2); font-weight: 700; text-align: left; }
+.pause-lost[hidden] { display: none; }
+#race-pause-panel .rr-box { max-width: 520px; }
+/* ---------- A controller is driving: the touch buttons step aside (a finger on the screen brings them back). The boost
+   button stays, as the count of boosts left, in the bottom corner. Two players: the same, always. ---------- */
+html.pad-on .pad-left, html.pad-on .pad-btn, .split .pad-left, .split .pad-btn { display: none; }
+html.pad-on .boost-btn, .split .boost-btn { position: static; pointer-events: none; align-items: center; justify-content: center; flex-direction: column; }
+@media (min-width: 641px) and (min-height: 501px) { html.pad-on .boost-on .race-canvas-wrap, .split.boost-on .race-canvas-wrap { --tw-at: 122px; } }
+.pit-wheel.cur i { box-shadow: 0 0 0 6px #fff, 0 0 0 11px #FFC400, 0 0 30px 12px rgba(255,196,0,.95); animation: none; }
+.pit-wheel.cur { transform: scale(1.1); z-index: 1; }
+.pit-leave.cur { outline: 4px solid #FFC400; outline-offset: 3px; }
+
+/* ---------- One driver's part of the racing screen: all of it, or half of it in a two-player race ----------
+   --sl, --sr, --st, --sb: how far this view's dials keep from its left, right, top and bottom edges (nothing on a
+   tablet; 5% on a TV, whose picture can be cut off at the edges; a little at a split screen's middle). */
+.race-view { position: absolute; inset: 0; --sl: 0px; --sr: 0px; --st: 0px; --sb: 0px; }
+.race-view[hidden] { display: none; }
+.split-line { display: none; position: absolute; left: calc(50% - 2px); top: 0; bottom: 0; width: 4px; background: #05060a; box-shadow: 0 0 0 1px rgba(255,255,255,.12); pointer-events: none; }
+.split-live .split-line { display: block; }
+.split-live.stack .split-line { left: 0; right: 0; top: calc(50% - 2px); bottom: auto; width: auto; height: 4px; }
+.split-live .race-view { right: 50%; --sr: 34px; } .split-live .race-view.two { left: 50%; right: 0; --sr: 0px; --sl: 34px; }
+.split-live.stack .race-view { right: 0; bottom: 50%; --sr: 0px; } .split-live.stack .race-view.two { left: 0; top: 50%; bottom: 0; --sl: 0px; }
+.race-stage.split:not(.split-live) .race-view.two { display: none; }   /* (the podium and the replay fill the screen) */
+html.tv .race-view { --sl: 5vw; --sr: 5vw; --st: 5vh; --sb: 5vh; }
+html.tv .split-live .race-view:not(.two) { --sl: 5vw; --sr: 34px; } html.tv .split-live .race-view.two { --sl: 34px; --sr: 5vw; }
+html.tv .split-live.stack .race-view:not(.two) { --sl: 5vw; --sr: 5vw; --sb: 0px; } html.tv .split-live.stack .race-view.two { --sl: 5vw; --sr: 5vw; --st: 0px; }
+/* (the dials' places, measured from the view's safe edges: only on a TV or a split screen, so tablets and phones are untouched) */
+html.tv .hud-left, .split-live .hud-left { left: calc(16px + var(--sl)); top: calc(14px + var(--st)); }
+html.tv .hud-right { right: calc(16px + var(--sr)); top: calc(64px + var(--st)); }
+html.tv .hud-speed, .split-live .hud-speed { bottom: calc(18px + var(--sb)); }
+html.tv .race-slip, .split-live .race-slip { bottom: calc(128px + var(--sb)); }
+html.tv .race-tower, .split-live .race-tower { right: calc(12px + var(--sr)); bottom: calc(var(--tw-at) + var(--sb)); }
+html.tv .race-map, .split-live .race-map { right: calc(12px + var(--sr)); bottom: calc(var(--tw-at) + var(--tw-h) + 5px + var(--sb)); }
+html.tv .pad, .split-live .pad { bottom: calc(18px + var(--sb)); } html.tv .pad-left { left: calc(18px + var(--sl)); } html.tv .pad-right, .split-live .pad-right { right: calc(18px + var(--sr)); }
+html.tv .race-corner { top: calc(58px + var(--st)); }
+html.tv .race-pit-hint, .split-live .race-pit-hint { top: calc(var(--ph-top) + var(--st)); }
+html.tv .race-top, html.tv .race-replay { top: calc(12px + 5vh); }
+html.tv .race-panel { padding: 5vh 5vw; } html.tv .race-panel.podium { padding: 10px 5vw 5vh; }
+html.tv .pit-panel { padding: 5vh 5vw; }
+html.tv #toast { bottom: calc(24px + 5vh); }
+/* ---------- Two players: each view's own dials ---------- */
+.hud-who { display: inline-block; margin-bottom: 4px; padding: 3px 9px 2px; border-radius: 4px; font-size: .7rem; font-weight: 900; letter-spacing: .16em; color: #15171b; text-shadow: none; background: var(--amber); }
+.hud-who.p2, .you-tag.p2, .who.p2 { background: #00B4FF; }
+.who { display: inline-block; padding: 1px 7px 0; border-radius: 4px; color: #15171b; background: var(--amber); }
+.b-label .who { letter-spacing: .16em; }
+.split-live .hud-right { right: calc(16px + var(--sr)); top: calc(14px + var(--st)); }
+.split-live .race-corner { display: none; }
+.split .race-top .opt:not([data-race="pause"]) { display: none; }   /* (only Pause, in the middle: the rest are each driver's own buttons on the controller or the keys, or in Settings) */
+.split .race-top { gap: 4px; } .split .race-top .opt span { display: none; }
+.split-live.stack .race-top, html.tv .split-live.stack .race-top { top: 50%; left: 27%; transform: translate(-50%, -50%); }   /* (on the line between the views, clear of both drivers' dials) */
+.split-live .race-flash { font-size: clamp(1.2rem, 2.6vw, 2.4rem); width: 92%; text-align: center; }
+.split-live .race-count { font-size: clamp(3rem, 6vw, 6rem); }
+.split-live.stack .race-count { top: 30%; } .split-live.stack .race-flash { top: 34%; }
+.split-live .race-map { height: 130px; }
+.split-live.narrow .race-tower { display: none; } .split-live.narrow .race-canvas-wrap { --tw-n: 0; } .split-live.narrow .race-map { height: 104px; }
+.split-live.narrow .hud-pos b { font-size: 2.1rem; } .split-live.narrow .hud-speed b { font-size: 2.3rem; } .split-live.narrow .hud-time { font-size: 1.3rem; }
+.split-live.narrow .boost-btn { width: 70px; height: 70px; font-size: 1.15rem; } .split-live.narrow .boost-btn b { font-size: 1rem; } .split-live.narrow .boost-btn small { font-size: .5rem; }
+.split-live.narrow .race-canvas-wrap { --tw-at: 100px; --ph-max: 300px; } .split-live.narrow .hud-done { display: none; }
+.split-live.squat .race-canvas-wrap { --tw-n: 0; --tw-at: 14px; } .split-live.squat .race-tower { display: none; } .split-live.squat .race-map { height: 96px; right: calc(118px + var(--sr)); }
+.split-live.squat .hud-done { display: none; } .split-live.squat .hud-pos b { font-size: 2rem; } .split-live.squat .hud-speed b { font-size: 2.2rem; }
+.split-live.squat .boost-btn { width: 70px; height: 70px; font-size: 1.15rem; } .split-live.squat .boost-btn b { font-size: 1rem; } .split-live.squat .boost-btn small { font-size: .5rem; }
+.split-live.squat .race-slip { bottom: calc(84px + var(--sb)); }
+/* "You finished 2nd. Waiting for player 2…" and the seconds left for the driver still racing */
+.race-wait { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); width: max-content; max-width: 88%; display: grid; gap: 2px; justify-items: center; padding: 10px 18px 9px; text-align: center; color: #fff; background: rgba(10,11,14,.82); border: 2px solid var(--amber); border-radius: 10px; font-family: var(--display); pointer-events: none; }
+.race-wait[hidden] { display: none; }
+.race-wait b { font-size: 1.35rem; font-weight: 900; color: var(--lime); } .race-wait span { font-family: var(--body); font-weight: 700; font-size: .9rem; color: var(--text); }
+.podium-on .race-wait, .replaying .race-wait { display: none; }
+/* the pit stop's panel, in half a screen: the same panel, a little smaller, in the middle of the view */
+.split-live .pit-panel { justify-items: center; padding: 8px; background: rgba(5,6,8,.3); }
+.split-live .pit-box { width: min(380px, 96%); padding: 10px 12px 12px; }
+.split-live .pit-car { width: min(230px, 62%); height: auto; }
+.split-live.narrow .pit-box, .split-live.squat .pit-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "k car" "clock car" "how car" "leave car"; align-items: center; column-gap: 10px; width: min(560px, 98%); padding: 8px 10px; }
+.split-live.narrow .pit-box .kicker, .split-live.squat .pit-box .kicker { grid-area: k; } .split-live.narrow .pit-clock, .split-live.squat .pit-clock { grid-area: clock; font-size: 2.4rem; }
+.split-live.narrow .pit-how, .split-live.squat .pit-how { grid-area: how; font-size: .8rem; } .split-live.narrow .pit-leave, .split-live.squat .pit-leave { grid-area: leave; justify-self: center; font-size: .72rem; padding: 8px 14px; }
+.split-live.narrow .pit-car, .split-live.squat .pit-car { grid-area: car; width: 190px; height: auto; margin: 0; }
+/* the results of a two-player race */
+.rr-two { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 6px 0 2px; font-weight: 700; }
+.rr-two b { margin-left: 4px; font-family: var(--display); color: var(--lime); }
+.rr-fun { margin: 4px 0 0; }
+.champ-table tr.me.p2 td { background: rgba(0,180,255,.2); }
+.team-dot:disabled { opacity: .28; cursor: default; filter: grayscale(1); }
+.team-dots.two .team-dot.active { box-shadow: 0 0 0 3px #00B4FF; }
+
+/* ---------- A TV: a big screen on its side, seen from a sofa, with no touch ('tv' on <html>: see gamepad.js) ----------
+   Words grow with the height of the screen (a 1080-line picture gets words half as big again), and everything keeps
+   5% away from the edges, which a TV may cut off. */
+html.tv { font-size: clamp(16px, 2.2vh, 44px); }
+html.tv .topbar { padding-left: 5vw; padding-right: 5vw; padding-top: max(10px, 4vh); }
+html.tv main { max-width: none; padding: 3vh 5vw 9vh; }
+html.tv .title-wrap { min-height: calc(100vh - 130px - 12vh); }
+html.tv .menu-cards { width: min(100%, 1500px); } html.tv .menu-card { min-height: clamp(150px, 20vh, 300px); }
+html.tv .subtitle { max-width: 60rem; }
+html.tv .team-dot { width: clamp(46px, 6.4vh, 84px); height: clamp(46px, 6.4vh, 84px); }
+html.tv .circuit-grid { grid-template-columns: repeat(auto-fill, minmax(max(212px, 16rem), 1fr)); }
+html.tv .rr-box { max-width: 30rem; } html.tv .rr-box.champ-box { max-width: 42rem; } html.tv #race-pause-panel .rr-box { max-width: 36rem; }
+html.tv .settings { max-width: 62rem; }
+html.tv .opt { padding: .6em .9em; } html.tv .act-btn { padding: .75em 1.4em; } html.tv .big-btn { padding: .85em 1.7em; } html.tv .chip-btn { padding: .6em 1em; }

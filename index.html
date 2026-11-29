@@ -176,19 +176,23 @@
     <!-- THE RACE (fills the screen) -->
     <div class="race-stage" id="race-stage" hidden>
         <div class="race-canvas-wrap" id="race-canvas-wrap">
+            <!-- one driver's part of the screen: all of it, or half in a two-player race (race.js makes the second one) -->
+            <div class="race-view" id="race-view">
             <div class="race-hud" id="race-hud"></div>
             <div class="race-tower" id="race-tower"></div>
             <canvas class="race-map" id="race-map" width="180" height="180"></canvas>
             <div class="race-flash" id="race-flash"></div>
             <div class="race-corner" id="race-corner"></div>
             <div class="race-slip" id="race-slip">SLIPSTREAM</div>
-            <div class="race-top">
-                <button class="opt" data-race="pause" aria-label="Pause">❚❚<span> Pause</span></button><button class="opt" id="race-cam" aria-label="Change camera">🎥<span> Camera</span></button><button class="opt" id="race-help" aria-label="Driving help">🛞<span> Driving help</span></button><button class="opt" id="race-tilt" aria-label="Tilt steering">📱<span> Tilt</span></button><button class="opt" id="race-sound" aria-label="Sound">🔊<span> Sound</span></button><button class="opt" id="race-engine" aria-label="Engine sound">🏎️<span> Engine</span></button><button class="opt" id="race-units" aria-label="Switch between mph and km/h">MPH</button>
-            </div>
             <div class="pad pad-left"><button class="pad-btn" data-pad="left" aria-label="Steer left">◀</button><button class="pad-btn" data-pad="right" aria-label="Steer right">▶</button></div>
             <div class="pad pad-right"><button class="boost-btn" id="race-boost" aria-label="Overtake boost">⚡<b id="race-boost-n">3</b><small>BOOST</small></button><button class="pad-btn brake" data-pad="brake" aria-label="Brake">BRAKE</button><button class="pad-btn gas" data-pad="gas" aria-label="Accelerate">GO</button></div>
             <div class="race-pit-hint" id="race-pit-hint" hidden></div>
-            <div class="race-panel" id="race-pause-panel" hidden><div class="rr-box"><h2>Paused</h2><p class="small" id="race-pause-note" hidden>Your season is saved. If you quit now, this race starts again from the grid next time.</p><div class="rr-actions"><button class="big-btn" data-race="resume">Keep racing</button><button class="act-btn" id="race-qskip" data-race="qskip" hidden>Skip qualifying</button><button class="act-btn ghost" data-race="menu">Quit to menu</button></div></div></div>
+            </div>
+            <div class="split-line" aria-hidden="true"></div>
+            <div class="race-top">
+                <button class="opt" data-race="pause" aria-label="Pause">❚❚<span> Pause</span></button><button class="opt" id="race-cam" aria-label="Change camera">🎥<span> Camera</span></button><button class="opt" id="race-help" aria-label="Driving help">🛞<span> Driving help</span></button><button class="opt" id="race-tilt" aria-label="Tilt steering">📱<span> Tilt</span></button><button class="opt" id="race-sound" aria-label="Sound">🔊<span> Sound</span></button><button class="opt" id="race-engine" aria-label="Engine sound">🏎️<span> Engine</span></button><button class="opt" id="race-units" aria-label="Switch between mph and km/h">MPH</button>
+            </div>
+            <div class="race-panel" id="race-pause-panel" hidden><div class="rr-box"><h2>Paused</h2><p class="pause-lost" id="race-pause-lost" hidden></p><p class="small" id="race-pause-note" hidden>Your season is saved. If you quit now, this race starts again from the grid next time.</p><div class="rr-actions"><button class="big-btn" data-race="resume">Keep racing</button><button class="act-btn" id="race-qskip" data-race="qskip" hidden>Skip qualifying</button><button class="act-btn ghost" data-race="menu">Quit to menu</button></div><div class="pad-keys" id="race-pause-pad" aria-label="What the controller's buttons do"></div></div></div>
             <div class="race-panel" id="race-result" hidden></div>
         </div>
     </div>
@@ -205,6 +209,7 @@
     <script src="records.js"></script>
     <script src="trophies.js"></script>
     <script src="app.js"></script>
+    <script src="gamepad.js"></script>
     <script src="championship.js"></script>
     <script src="cards.js"></script>
 </body>
