@@ -1133,10 +1133,13 @@ function collisions() {
             const push = (min - dist) / 2, nx = dx / dist, nz = dz / dist;
             if (a.isPlayer && b.isPlayer) {   // (two players touching: each gives way by half, and each feels the bump)
                 a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
-                // (nose to tail, the one behind is slowed to the speed of the one in front, who gets a small shove: nobody
-                // is held back for long, and nobody can be shunted off the road. Side by side they just rub.)
-                const bAhead = dx * Math.cos(a.heading) - dz * Math.sin(a.heading) > 0, back = bAhead ? a : b, front = bAhead ? b : a, over = back.v - front.v, was = Math.abs(a.v - b.v);
-                if (over > 0) { back.v -= over * 0.5; front.v += over * 0.12; }
+                // (Only as much as they are nose to tail: k is 1 straight behind and 0 side by side. Straight behind, the one
+                // behind is slowed to the speed of the one in front, who gets a small shove, so it has to steer round, as
+                // behind a rival. Alongside, neither holds the other: they rub (each pushed half the overlap apart) and the
+                // quicker car goes by. Before, two cars side by side were held at one speed and neither could ever pass.)
+                const fx = Math.cos(a.heading), fz = -Math.sin(a.heading), along = nx * fx + nz * fz, k = along * along;
+                const back = along > 0 ? a : b, front = along > 0 ? b : a, over = back.v - front.v, was = Math.abs(a.v - b.v);
+                if (over > 0) { back.v -= over * 0.5 * k; front.v += over * 0.12 * k; }
                 if (was > 4) { bump(0.2); jolt(a, 0.25); jolt(b, 0.25); shake(a.seat, 0.3, 0.25, 110); shake(b.seat, 0.3, 0.25, 110); efx.sparksAt((a.x + b.x) / 2, a.y + 0.5, (a.z + b.z) / 2, -nx, -nz, 14); if (race.phase === 'go') { if (!a.pit) a.crashed = true; if (!b.pit) b.crashed = true; } }
                 crash(a, b, nx, nz, was);
             }

@@ -544,8 +544,10 @@ and what the game does about each:
   nobody gets it.
 - **Pit stops, boosts and damage are each player's own:** three boosts each, a pit stop each (in a 5-lap race) with
   its own wheel-changing panel in that player's half, and the rivals steer round either of you standing in the box.
-  You can slipstream each other. Nose to tail, the one behind is slowed to the speed of the one in front, who gets a
-  small shove: nobody is held back for long.
+  You can slipstream each other. Straight nose to tail, the one behind is slowed to the speed of the one in front, who
+  gets a small shove, so the one behind steers round (as behind a rival). Only as much as they are nose to tail:
+  side by side they just rub, and the quicker car goes by (before the review, two cars alongside were held at one
+  speed and neither could pass).
 - **Jeopardy with two** (Medium and Hard): it follows whoever is **leading**. If one of you leads and the car in
   second is a rival, that rival chases as usual. If the other player is second, nobody chases: you are already
   racing each other.
