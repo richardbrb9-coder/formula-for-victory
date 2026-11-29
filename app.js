@@ -216,7 +216,7 @@ function renderSetup() {
                     <button class="link-btn inline" data-intent="${trial ? 'race' : 'trial'}">${trial ? 'Race here instead' : 'Do a time trial here instead'}</button></p>
             </div>
         </div>
-        <div class="panel how"><h3>How to drive</h3><p><b>Tablet and phone:</b> hold the arrows on the left to steer, and the pedals on the right to go and brake. <b>Laptop:</b> arrow keys or W A S D. <b>Game controller:</b> the right trigger to go, the left trigger to brake, the left stick to steer. <b>Driving help</b> (on at the start) slows you down in time for the corners. Lower Graphics if the racing feels jerky. <button class="link-btn inline" data-screen="help">More in How to play</button></p></div>`;
+        <div class="panel how"><h3>How to drive</h3><p><b>Tablet and phone:</b> slide the thumb stick on the left to steer, and hold the pedals on the right to go and brake. <b>Laptop:</b> arrow keys or W A S D. <b>Game controller:</b> the right trigger to go, the left trigger to brake, the left stick to steer. <b>Driving help</b> (on at the start) slows you down in time for the corners. Lower Graphics if the racing feels jerky. <button class="link-btn inline" data-screen="help">More in How to play</button></p></div>`;
     drawOutline(document.getElementById('setup-map'), c.geo, Math.min(300, window.innerWidth - 90), 4, c.crossover);
 }
 document.getElementById('setup').addEventListener('click', e => {
@@ -276,8 +276,9 @@ function renderHelp() {
         <div class="help-grid">
             ${pad ? padCard : ''}
             <div class="panel help-card"><h3>🎮 On a tablet or phone</h3>
-                <div class="help-pads" aria-hidden="true"><span class="hp round">◀</span><span class="hp round">▶</span><i></i><span class="hp brake">BRAKE</span><span class="hp gas">GO</span></div>
-                <p>Hold the <b>arrows</b> on the left to steer. Hold <b>GO</b> on the right to speed up and <b>BRAKE</b> to slow down. You can use both thumbs at once.</p>
+                <div class="help-pads" aria-hidden="true"><span class="hp round stick">🕹</span><i></i><span class="hp brake">BRAKE</span><span class="hp gas">GO</span></div>
+                <p>Put your left thumb anywhere on the <b>left of the screen</b>: a <b>thumb stick</b> appears under it. Slide a little to steer a little, or a lot to steer a lot. Hold <b>GO</b> on the right to speed up and <b>BRAKE</b> to slow down. You can use both thumbs at once.</p>
+                <p class="small">Like buttons better? In <b>Settings</b>, set <b>Steering</b> to <b>Buttons</b> for a left and a right arrow.</p>
                 <p class="small">Like tilting instead? Tap <b>📱 Tilt</b> at the top of the racing screen and steer by tipping the tablet.</p></div>
             <div class="panel help-card"><h3>⌨️ On a laptop</h3>
                 <div class="help-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span><span>or</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
@@ -323,6 +324,8 @@ function renderHelp() {
 // =====================================================================
 //  SETTINGS (each one is remembered on this device)
 // =====================================================================
+// touch steering: the thumb stick unless Buttons was chosen (on a device with no touch screen, the buttons)
+const steerSetting = () => { const v = store('steer', null); return v === 'stick' || v === 'buttons' ? v : (navigator.maxTouchPoints > 0 || 'ontouchstart' in window ? 'stick' : 'buttons'); };
 function renderSettings() {
     const line = (label, key, value, list, note = '') => `<div class="set-row"><div class="set-label"><b>${label}</b>${note ? `<small>${note}</small>` : ''}</div><div class="opts">${list.map(([v, text]) => `<button class="opt ${value === v ? 'active' : ''}" data-set="${key}" data-val="${v}" aria-pressed="${value === v}">${text}</button>`).join('')}</div></div>`;
     document.getElementById('settings').innerHTML =
@@ -330,6 +333,7 @@ function renderSettings() {
         line('Volume', 'volume', FFVSound.volume, [[1, 'Quiet'], [2, 'Medium'], [3, 'Loud']]) +
         line('Engine sound', 'engine', store('raceEngine', true) !== false, [[true, 'On'], [false, 'Off']], 'Off keeps the other sounds but hushes your engine.') +
         line('Speed shown in', 'units', units, [['mph', 'MPH'], ['kmh', 'KM/H']]) +
+        line('Steering', 'steer', steerSetting(), [['stick', '🕹 Stick'], ['buttons', '◀ ▶ Buttons']], 'On a touch screen. Stick: touch the left of the screen and slide your thumb to steer, a little or a lot. Buttons: a left and a right button.') +
         line('Driving help', 'help', store('raceHelp', true) !== false, [[true, 'On'], [false, 'Off']], 'Slows you for the corners and nudges you back onto the road.') +
         line('Graphics', 'quality', opts.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Auto picks for you. Choose Low if the racing feels jerky. A two-player race runs one step lower.') +
         line('Controller shake', 'rumble', !window.FFVPad || FFVPad.rumbleOn, [[true, 'On'], [false, 'Off']], 'A game controller shakes gently on walls and kerbs.') +
@@ -344,6 +348,7 @@ document.getElementById('settings').addEventListener('click', e => {
     if (k === 'volume') { FFVSound.setVolume(+v); if (!FFVSound.on) FFVSound.setOn(true); playSound('go'); return; }
     if (k === 'engine') storeSet('raceEngine', yes);
     if (k === 'help') storeSet('raceHelp', yes);
+    if (k === 'steer') storeSet('steer', v === 'buttons' ? 'buttons' : 'stick');
     if (k === 'units' && v !== units) { window.toggleUnits(); return; }
     if (k === 'quality') { opts.quality = v; storeSet('raceQuality', v); }
     if (k === 'rumble' && window.FFVPad) FFVPad.setRumble(yes);

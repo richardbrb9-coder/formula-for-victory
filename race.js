@@ -221,7 +221,8 @@ const pitsOpen = () => mode === 'race' && (raceLaps() >= 5 || !!window.__pits); 
 // =====================================================================
 // what a driver is pressing. left/right/gas/brake: a key or a touch button (all or nothing); steer, gasA and brakeA:
 // a game controller's stick and triggers, which say how far they are pushed (steer: 1 fully left; the others 0 to 1)
-const newInput = () => ({ left: false, right: false, gas: false, brake: false, tilt: 0, steer: 0, gasA: 0, brakeA: 0 });
+// stick: the thumb stick on a touch screen, which also says how far (1 fully left)
+const newInput = () => ({ left: false, right: false, gas: false, brake: false, tilt: 0, steer: 0, gasA: 0, brakeA: 0, stick: 0 });
 let input = newInput();
 let allSeats = [], seats = [], seat = null, split = false, splitStack = false, splitTurn = 0, humans = [], field = [];   // (allSeats: every seat ever made; seats: the ones in this race; split: two players; splitStack: one view above the other)
 let ui = null;                                    // this seat's part of the page: its view, dials, map, messages and boost button
@@ -236,7 +237,7 @@ function use(s) {
 // do something for each seat in the race, or for one seat, and come back to the seat we were on
 function each(fn) { const was = seat; for (const s of seats) { use(s); fn(s); keep(); } use(was); }
 function as(s, fn) { const was = seat; use(s); try { return fn(); } finally { keep(); use(was); } }
-function clearInput(s = null) { for (const k of s ? [s] : allSeats) Object.assign(k.input, { left: false, right: false, gas: false, brake: false, steer: 0, gasA: 0, brakeA: 0 }); }
+function clearInput(s = null) { for (const k of s ? [s] : allSeats) Object.assign(k.input, { left: false, right: false, gas: false, brake: false, steer: 0, gasA: 0, brakeA: 0, stick: 0 }); if (!s || s === allSeats[0]) stickLetGo(); }
 function seatUi(i) {
     const $ = id => document.getElementById(id);
     if (i === 0) return { view: $('race-view'), hud: $('race-hud'), tower: $('race-tower'), map: $('race-map'), flash: $('race-flash'), corner: $('race-corner'), slip: $('race-slip'), pitHint: $('race-pit-hint'), boost: $('race-boost'), boostN: $('race-boost-n'), count: $('race-count'), wait: null };
@@ -644,7 +645,7 @@ function drivePlayer(dt) {
     // steering: keys/buttons, tilt, or a controller's stick (which says how far it is pushed)
     let steerIn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
     if (Math.abs(input.tilt) > 0.05) steerIn = Math.max(-1, Math.min(1, input.tilt));
-    if (input.steer) steerIn = Math.max(-1, Math.min(1, steerIn + input.steer));
+    if (input.steer || input.stick) steerIn = Math.max(-1, Math.min(1, steerIn + input.steer + input.stick));   // (the thumb stick goes the same way in as a controller's stick)
     // The pedals. A key or a touch button is all or nothing; a controller's trigger says how far it is pressed, so half
     // a squeeze is half the push or half the braking (gasK and brakeK, 0 to 1). Only the push and the braking: the grip,
     // the steering and the top speed are exactly the same however the pedals are worked.
@@ -2203,7 +2204,7 @@ function frame(now) {
     const dt = Math.min(0.05, (now - lastT) / 1000 || 0) * (window.__timeScale || 1), t0 = performance.now(); if (window.__bench) window.__bench.gap.push(now - lastT);   // (__timeScale: testing only, a test lap in less time; the driving still runs in the same small steps)
     lastT = now;
     if (window.__mapView && T) { mapFrame(); return; }   // (testing: the whole circuit from above, with the OpenStreetMap outline drawn over it)
-    readPads();
+    readPads(); stickTick(dt / (window.__timeScale || 1));
     if (!race || race.paused || race.phase === 'qintro' || race.phase === 'qdone') { if (sky) sky.position.copy(camera.position); drawFrame(); return; }   // (paused, or reading a qualifying panel: a still picture)
     if (race.replay) { use((race.star || humans[0]).seat); replayFrame(dt); use(seats[0]); return; }   // (the replay follows the driver who did best)
     if (race.podium) { podiumFrame(dt); return; }
@@ -2381,11 +2382,55 @@ function bindControls() {
         btn.addEventListener('pointerdown', on); btn.addEventListener('pointerup', off); btn.addEventListener('pointercancel', off); btn.addEventListener('lostpointercapture', off);
         btn.addEventListener('contextmenu', e => e.preventDefault());
     });
-    // the overtake boost: it fires the moment the thumb lands
+    bindStick();
+    // DRS: it fires the moment the thumb lands
     const boost = document.getElementById('race-boost');
     if (boost) { boost.addEventListener('pointerdown', e => { e.preventDefault(); as(allSeats[0], useBoost); }); boost.addEventListener('contextmenu', e => e.preventDefault()); }
     // a tap anywhere on the picture skips the grid flyover (the buttons along the top still do their own jobs)
     document.getElementById('race-stage').addEventListener('pointerdown', e => { if (race && race.grid && !e.target.closest('.race-top, .race-panel')) skipGridCam(); });
+}
+// THE THUMB STICK (touch screens; Settings: Steering: Stick or Buttons, kept as ffv_steer). Touch anywhere in the left
+// zone: the base appears under the thumb and the knob follows it. How far the thumb is to the left or right of where it
+// landed is how much steering you get: nothing in a small dead zone in the middle (STICK_DEAD), then gently at first
+// (STICK_CURVE) up to full lock at the rim. Dragged past the rim, the base follows the thumb, so full lock the other way
+// is never far off. Letting go centres it over about a tenth of a second. It is only ever the first driver's.
+const STICK_DEAD = 0.1, STICK_CURVE = 1.5, STICK_BACK = 14;
+let stick = null;   // { zone, id (the finger holding it), ox, oy (where the base is), R (the rim), val }
+const steerMode = () => { const v = store('steer', null); return v === 'stick' || v === 'buttons' ? v : (navigator.maxTouchPoints > 0 || 'ontouchstart' in window ? 'stick' : 'buttons'); };
+function stickShape(x) { const a = Math.abs(x); return a <= STICK_DEAD ? 0 : Math.sign(x) * Math.pow((Math.min(1, a) - STICK_DEAD) / (1 - STICK_DEAD), STICK_CURVE); }
+function stickLetGo() {
+    if (!stick || stick.id == null) return;
+    try { stick.zone.releasePointerCapture(stick.id); } catch (e) { /* already gone */ }
+    stick.id = null; stick.val = 0; stick.zone.classList.remove('held'); stick.zone.style.setProperty('--kx', '0px'); stick.zone.style.setProperty('--ky', '0px');
+}
+function bindStick() {
+    const zone = document.getElementById('race-stick'); if (!zone) return;
+    stick = { zone, id: null, ox: 0, oy: 0, R: 50, val: 0 };
+    const mine = allSeats[0], base = zone.querySelector('.stick-base');
+    const put = () => { const b = zone.getBoundingClientRect(); zone.style.setProperty('--bx', (stick.ox - b.left - base.offsetWidth / 2) + 'px'); zone.style.setProperty('--by', (stick.oy - b.top - base.offsetHeight / 2) + 'px'); };
+    const move = e => {
+        let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy; const R = stick.R;
+        if (Math.abs(dx) > R) { stick.ox += dx - Math.sign(dx) * R; dx = Math.sign(dx) * R; put(); }   // (past the rim: the base comes along)
+        const len = Math.hypot(dx, dy), k = len > R ? R / len : 1;
+        zone.style.setProperty('--kx', (dx * k).toFixed(1) + 'px'); zone.style.setProperty('--ky', (dy * k).toFixed(1) + 'px');
+        stick.val = -stickShape(dx / R);   // (left is 1, as with a controller's stick)
+    };
+    zone.addEventListener('pointerdown', e => {
+        if (stick.id != null || (race && race.grid)) return;   // (one thumb at a time; and a tap during the grid flyover only skips it)
+        e.preventDefault(); stick.id = e.pointerId; try { zone.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+        const half = base.offsetWidth / 2, b = zone.getBoundingClientRect(); stick.R = half * 0.62;
+        stick.ox = Math.max(b.left + half + 4, Math.min(b.right - half, e.clientX)); stick.oy = Math.max(b.top + half, Math.min(b.bottom - half - 4, e.clientY));
+        zone.classList.add('held'); put(); move(e); mine.padNow = false; getAudioStart();
+    });
+    zone.addEventListener('pointermove', e => { if (e.pointerId === stick.id) { e.preventDefault(); move(e); } });
+    const up = e => { if (e.pointerId === stick.id) { e.preventDefault(); stickLetGo(); } };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(type, up);
+    zone.addEventListener('contextmenu', e => e.preventDefault());
+}
+// each frame: what the stick says goes to the first driver's controls (held: at once; let go: easing back to the middle)
+function stickTick(dt) {
+    if (!stick) return; const inp = allSeats[0].input;
+    if (stick.id != null) inp.stick = stick.val; else if (inp.stick) { inp.stick *= Math.max(0, 1 - dt * STICK_BACK); if (Math.abs(inp.stick) < 0.02) inp.stick = 0; }
 }
 let tiltOn = false;
 function getAudioStart() { if (race && !race.paused && !race.replay && !race.podium && seats.some(s => !(s === seat ? engine : s.engine))) startEngines(); }   // (not while paused or watching a replay)
@@ -2614,6 +2659,7 @@ export function start(opts) {
     if (!renderer) return false;
     // (these can also be changed on the Settings screen between races)
     soundOn = store('raceSound', true) !== false; engineOn = store('raceEngine', true) !== false; help = store('raceHelp', true) !== false;
+    document.getElementById('race-stage').classList.toggle('steer-stick', steerMode() === 'stick'); stickLetGo();
     document.getElementById('race-sound').classList.toggle('active', soundOn);
     document.getElementById('race-engine').classList.toggle('active', engineOn);
     document.getElementById('race-help').classList.toggle('active', help);
@@ -2716,6 +2762,8 @@ export function passForTest(k = 0) { const r = rivals[k], d = samples[player.idx
 export function rivalsBoostForTest() { return rivals.map(r => !!r.boostOn); }   // testing only
 export function rivalBoostNow(k = 0) { const r = rivals[k]; if (r) { r.boostT = RIVAL_BOOST_TIME; } return !!r; }
 export function aheadForTest() { const d = progressOf(player); let g = 1e9; for (const r of rivals) { const x = progressOf(r) - d; if (x > 0 && x < g) g = x; } return { gap: +g.toFixed(1), v: +player.v.toFixed(1), left: player.boosts, on: player.boostT > 0, lap: player.lap }; }   // testing only: metres to the next car in front of you
+export function stickId() { return stick ? stick.id : null; }   // testing only
+export function stickForTest() { const i = allSeats[0].input; return { mode: steerMode(), held: !!(stick && stick.id != null), val: stick ? +stick.val.toFixed(3) : null, stick: +i.stick.toFixed(3), left: i.left, right: i.right, gas: i.gas, brake: i.brake, steer: player ? +player.steer.toFixed(4) : null, cls: document.getElementById('race-stage').className }; }   // testing only: the thumb stick
 export function boostsForTest(n = BOOSTS) { player.boosts = n; player.boostT = 0; return n; }   // testing only: your DRS count   // testing only: make rival k fire a boost
 export function towerForTest() { const o = raceOrder(), p2 = o[0] === player ? o[1] : null; return tower && { shown: tower.order.map(c => c.design.driver.split(' ').pop()), raw: o.map(c => c.design.driver.split(' ').pop()), slots: seats[0].rows.map(r => r.slot), lead: p2 ? +((progressOf(player) - progressOf(p2)) / Math.max(30, (player.v + p2.v) / 2)).toFixed(2) : null, leadM: p2 ? Math.round(progressOf(player) - progressOf(p2)) : null, chase: rivals.map(r => +r.chase.toFixed(2)), chaser: race.chaser ? race.chaser.tk : null }; }   // testing only: the cards' order, the true order, your lead over second place (seconds and metres), and who is chasing
 export function trackForTest() { return T; }   // testing only

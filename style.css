@@ -106,6 +106,21 @@ body.racing .topbar { display: none; }
 .pad-btn.gas { width: 110px; height: 130px; border-radius: 18px; background: rgba(67,160,71,.55); font-size: 1.3rem; }
 .pad-btn.brake { width: 96px; height: 110px; border-radius: 18px; background: rgba(225,6,0,.5); font-size: 1rem; align-self: flex-end; }
 .pad-btn.down { background: rgba(255,255,255,.35); transform: scale(.95); }
+/* ---------- The thumb stick (Settings: Steering: Stick). A zone over the bottom left of the picture: touch anywhere in
+   it and the stick's base appears under your thumb; slide left or right to steer, a little or a lot. Until then the
+   base waits, faint, where the steering buttons used to be. ---------- */
+.stick-zone { display: none; position: absolute; left: 0; bottom: 0; width: 46%; height: 68%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; --sb-size: 148px; }
+.steer-stick .stick-zone { display: block; } .steer-stick .pad-left { display: none; }
+.stick-base { position: absolute; left: calc(max(22px, env(safe-area-inset-left)) + var(--sx, 0px)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--sy, 0px)); width: var(--sb-size); height: var(--sb-size); border-radius: 50%;
+    border: 3px solid rgba(255,255,255,.42); background: radial-gradient(circle, rgba(17,19,23,.2) 0 42%, rgba(17,19,23,.5) 100%); box-shadow: inset 0 0 18px rgba(0,0,0,.35); opacity: .78; transition: opacity .2s; pointer-events: none; }
+.stick-zone.held .stick-base { left: var(--bx); bottom: auto; top: var(--by); opacity: 1; border-color: rgba(255,255,255,.55); }
+.stick-knob { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23% 0 0 -23%; border-radius: 50%; border: 3px solid rgba(255,255,255,.75); background: radial-gradient(circle at 50% 36%, rgba(255,255,255,.75), rgba(0,229,255,.5) 62%, rgba(0,150,200,.5));
+    box-shadow: 0 3px 12px rgba(0,0,0,.45); transform: translate(var(--kx, 0px), var(--ky, 0px)); transition: transform .14s ease-out; }
+.stick-zone.held .stick-knob { transition: none; }
+.stick-arrow { position: absolute; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 1.05rem; color: rgba(255,255,255,.6); } .stick-arrow.l { left: 7px; } .stick-arrow.r { right: 7px; }
+@media (max-width: 640px), (max-height: 500px) { .stick-zone { --sb-size: 112px; } .stick-arrow { font-size: .85rem; } }
+html.pad-on .stick-zone, .split .stick-zone, .replaying .stick-zone, .podium-on .stick-zone, .pitting .stick-zone, .win-cut .stick-zone, body.shots .stick-zone { display: none; }
+.grid-cam .stick-zone { opacity: 0; }
 .race-panel[hidden] { display: none; }
 .race-panel { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(5,6,8,.6); padding: 16px; }
 .rr-box { background: linear-gradient(180deg, var(--panel), var(--bg)); border: 1px solid var(--line-2); padding: 26px 28px; text-align: center; max-width: 460px; width: 100%;
