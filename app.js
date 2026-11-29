@@ -153,15 +153,23 @@ document.getElementById('circuit-grid').addEventListener('click', e => {
 const TEAMS = FFV.TEAMS;   // (the eleven made-up teams and their drivers: see teams.js)
 const opts = { laps: [3, 5].includes(store('laps', 3)) ? store('laps', 3) : 3, difficulty: ['easy', 'medium', 'hard'].includes(store('difficulty', 'easy')) ? store('difficulty', 'easy') : 'easy',
     quali: store('quali', false) === true,   // qualifying before a quick race: off unless it has been switched on
+    players: 1,   // one player, or two on a split screen (always one when the game is opened; see TWO PLAYERS below)
+    team2: Math.max(0, Math.min(TEAMS.length - 1, store('team2', 2) | 0)), split: store('split', 'side') === 'stack' ? 'stack' : 'side',
     weather: 'sunny', team: Math.max(0, Math.min(TEAMS.length - 1, store('team', 5) | 0)), quality: ['auto', 'low', 'medium', 'high'].includes(store('raceQuality', 'auto')) ? store('raceQuality', 'auto') : 'auto' };
 // the row of round team badges to choose from, and the line under it naming the one chosen
-function teamDots(active, kind) {
-    return TEAMS.map((t, i) => `<button class="team-dot ${i === active ? 'active' : ''} ${FFV.logoUrl(t.id) ? 'has-logo' : ''}" data-${kind}="team" data-val="${i}" style="background:${t.paint};--stripe:${t.stripe}" aria-label="${escapeHtml(t.team)}" title="${escapeHtml(t.team)}">${FFV.logoUrl(t.id) ? `<img src="${FFV.logoUrl(t.id)}" alt="">` : ''}</button>`).join('');
+// (key: which choice the badges set, 'team' or player 2's 'team2'; taken: a team the other player already has, which can't be chosen)
+function teamDots(active, kind, key = 'team', taken = -1) {
+    return TEAMS.map((t, i) => `<button class="team-dot ${i === active ? 'active' : ''} ${FFV.logoUrl(t.id) ? 'has-logo' : ''}" data-${kind}="${key}" data-val="${i}" ${i === taken ? 'disabled aria-disabled="true"' : ''} style="background:${t.paint};--stripe:${t.stripe}" aria-label="${escapeHtml(t.team)}" title="${escapeHtml(t.team)}">${FFV.logoUrl(t.id) ? `<img src="${FFV.logoUrl(t.id)}" alt="">` : ''}</button>`).join('');
 }
 const teamLine = i => `${escapeHtml(TEAMS[i].team)} <small>car ${TEAMS[i].number}</small>`;
+// TWO PLAYERS: a quick race or a time trial on a split screen, each with a game controller (or sharing a keyboard).
+// Player 2 can't have player 1's team: if player 1 takes it, player 2 moves along to the next one.
+const twoUp = () => opts.players === 2;
+function keepTeamsApart() { if (opts.team2 === opts.team) { opts.team2 = (opts.team + 1) % TEAMS.length; storeSet('team2', opts.team2); } }
 function renderSetup() {
     if (!chosen) { show('circuits'); return; }
-    const c = chosen.data, rec = FFV.records.get(c.id), best = rec.lap ? rec.lap.t : null, medals = store('medals', {}), trial = intent === 'trial';
+    const c = chosen.data, rec = FFV.records.get(c.id), best = rec.lap ? rec.lap.t : null, medals = store('medals', {}), trial = intent === 'trial', two = twoUp();
+    keepTeamsApart();
     const raceRec = rec[FFV.records.raceKind(opts.laps)];   // (your best race here over this many laps)
     const medalFor = k => ({ 1: '🥇', 2: '🥈', 3: '🥉' }[medals[c.id + '_' + k]] || '');
     const km = c.geo.realLength / 1000, len = units === 'mph' ? `${(km * 0.621371).toFixed(2)} miles` : `${km.toFixed(3)} km`;
@@ -178,15 +186,23 @@ function renderSetup() {
                 <div class="setup-facts"><span>Lap <b>${len}</b></span><span>Your best lap <b>${fmtTime(best)}</b></span>${trial ? '' : `<span>Best ${opts.laps}-lap race <b>${fmtTime(raceRec ? raceRec.t : null)}</b></span>`}${rec.quali && !trial ? `<span>Best qualifying lap <b>${fmtTime(rec.quali.t)}</b></span>` : ''}<button class="link-btn inline" data-screen="records">All records</button></div>
             </div>
             <div class="panel">
-                <p class="b-label" style="margin-top:0">Your team</p>
+                <p class="b-label" style="margin-top:0">Players</p>
+                ${row('players', [[1, '🧑 1 player'], [2, '🧑‍🤝‍🧑 2 players']])}
+                ${two ? `<p class="small opt-note">Two players: the screen is split in two. Player 1 has controller 1 (or the arrow keys), player 2 has controller 2 (or W A S D). Just for fun: no records or trophies (and the championship is for one player).</p>
+                <p class="b-label">Split the screen</p>
+                ${row('split', [['side', '◧ Side by side'], ['stack', '⬒ Top and bottom']])}` : ''}
+                <p class="b-label">${two ? '<span class="who p1">Player 1</span> team' : 'Your team'}</p>
                 <div class="team-dots">${teamDots(opts.team, 'opt')}</div>
                 <p class="team-name">${teamLine(opts.team)}</p>
+                ${two ? `<p class="b-label"><span class="who p2">Player 2</span> team</p>
+                <div class="team-dots two">${teamDots(opts.team2, 'opt', 'team2', opts.team)}</div>
+                <p class="team-name">${teamLine(opts.team2)}</p>` : ''}
                 ${trial ? '' : `<p class="b-label">Race length</p>
                 ${row('laps', [[3, '3 laps'], [5, '5 laps 🔧']])}
                 <p class="small opt-note">${opts.laps === 5 ? '5 laps: the pit box is open from lap 2, and the rivals pit too.' : '3 laps: a short race with no pit stops.'}</p>
                 <p class="b-label">Rivals</p>
                 ${row('difficulty', [['easy', 'Easy ' + medalFor('easy')], ['medium', 'Medium ' + medalFor('medium')], ['hard', 'Hard ' + medalFor('hard')]])}`}
-                ${trial ? '' : `<p class="b-label">Qualifying</p>
+                ${trial || two ? '' : `<p class="b-label">Qualifying</p>
                 ${row('quali', [[false, 'Off'], [true, '⏱ On']])}
                 <p class="small opt-note">${opts.quali ? 'On: before the race you drive one flying lap on your own. The quicker your lap, the nearer the front you start.' : 'Off: you start the race at the back of the grid.'}</p>`}
                 ${timeRow}
@@ -195,18 +211,20 @@ function renderSetup() {
                 <p class="b-label">Graphics</p>
                 ${row('quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])}
                 <div class="mode-btns">${trial ? '<button class="big-btn" data-go="trial">⏱ Start the time trial</button>' : '<button class="big-btn" data-go="race">🏁 Race</button>'}</div>
-                <p class="small" style="margin-top:10px">${trial ? 'Time trial: the track to yourself, chasing your own best lap. Beat it and a see-through ghost of your best lap races you.' : opts.quali ? 'Race: eleven cars. First, one flying lap to decide where you start. Can you take pole position?' : 'Race: eleven cars, and you start at the back. How many can you pass?'}
+                <p class="small" style="margin-top:10px">${two ? (trial ? 'Time trial for two: the track to yourselves, side by side from the line. Who can set the quicker lap?' : 'Race: the two of you and nine rivals. You both start at the back, and take turns at who starts in front.')
+                    : trial ? 'Time trial: the track to yourself, chasing your own best lap. Beat it and a see-through ghost of your best lap races you.' : opts.quali ? 'Race: eleven cars. First, one flying lap to decide where you start. Can you take pole position?' : 'Race: eleven cars, and you start at the back. How many can you pass?'}
                     <button class="link-btn inline" data-intent="${trial ? 'race' : 'trial'}">${trial ? 'Race here instead' : 'Do a time trial here instead'}</button></p>
             </div>
         </div>
-        <div class="panel how"><h3>How to drive</h3><p><b>Tablet and phone:</b> hold the arrows on the left to steer, and the pedals on the right to go and brake. <b>Laptop:</b> arrow keys or W A S D. <b>Driving help</b> (on at the start) slows you down in time for the corners. Lower Graphics if the racing feels jerky. <button class="link-btn inline" data-screen="help">More in How to play</button></p></div>`;
+        <div class="panel how"><h3>How to drive</h3><p><b>Tablet and phone:</b> hold the arrows on the left to steer, and the pedals on the right to go and brake. <b>Laptop:</b> arrow keys or W A S D. <b>Game controller:</b> the right trigger to go, the left trigger to brake, the left stick to steer. <b>Driving help</b> (on at the start) slows you down in time for the corners. Lower Graphics if the racing feels jerky. <button class="link-btn inline" data-screen="help">More in How to play</button></p></div>`;
     drawOutline(document.getElementById('setup-map'), c.geo, Math.min(300, window.innerWidth - 90), 4, c.crossover);
 }
 document.getElementById('setup').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.opt) {
-        const k = b.dataset.opt, v = k === 'laps' || k === 'team' ? +b.dataset.val : k === 'quali' ? b.dataset.val === 'true' : b.dataset.val;
-        opts[k] = v; if (k !== 'weather') storeSet(k === 'quality' ? 'raceQuality' : k, v);
+        const k = b.dataset.opt, v = k === 'laps' || k === 'team' || k === 'team2' || k === 'players' ? +b.dataset.val : k === 'quali' ? b.dataset.val === 'true' : b.dataset.val;
+        if (k === 'team2' && v === opts.team) return;   // (player 1's team)
+        opts[k] = v; if (k !== 'weather' && k !== 'players') storeSet(k === 'quality' ? 'raceQuality' : k, v);
         renderSetup(); return;
     }
     if (b.dataset.intent) { intent = b.dataset.intent === 'trial' ? 'trial' : 'race'; renderSetup(); return; }
@@ -218,6 +236,7 @@ let raceModule = null;
 function startRace(mode, o = {}) {
     const veil = document.getElementById('loading'); if (!veil.hidden) return;   // (a second tap while it is loading)
     getAudio(); playSound('rev');
+    const two = twoUp() && !o.champ && !o.circuit; if (two) keepTeamsApart();
     veil.hidden = false;
     // (two frames' grace, so the "warming up" message is on screen before the circuit is built)
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -226,8 +245,10 @@ function startRace(mode, o = {}) {
             .then(m => {
                 const ok = m.start({ circuit: o.circuit || chosen.data, mode, laps: o.laps || opts.laps, difficulty: o.difficulty || opts.difficulty, weather: o.weather || opts.weather,
                     team: o.team ?? opts.team, quality: opts.quality, champ: o.champ || null, onExit: o.onExit || (() => show('setup')),
+                    // two players on a split screen: a quick race or a time trial from the set-up screen only, never the championship
+                    players: two ? 2 : 1, team2: opts.team2, layout: opts.split,
                     // qualifying first, if it is switched on (a championship race says for itself, and may already know its grid)
-                    quali: mode === 'race' && ('quali' in o ? !!o.quali : opts.quali), grid: o.grid || null, onGrid: o.onGrid || null });
+                    quali: mode === 'race' && !two && ('quali' in o ? !!o.quali : opts.quali), grid: o.grid || null, onGrid: o.onGrid || null });
                 veil.hidden = true;
                 if (!ok) toast("This device or browser can't show 3D graphics, so racing can't start.", 5000);
             })
@@ -239,9 +260,21 @@ function startRace(mode, o = {}) {
 //  HOW TO PLAY
 // =====================================================================
 function renderHelp() {
-    const pts = FFV.season.POINTS;
+    const pts = FFV.season.POINTS, G = window.FFVPad, g = G ? G.glyph : () => '';
+    // the game controller's card comes first while a controller is plugged in or in use, or on a TV
+    const pad = G && (G.count() > 0 || G.inUse || G.tv);
+    const padCard = `<div class="panel help-card pad-card ${pad ? 'first' : ''}"><h3>🎮 With a game controller</h3>
+                <div class="pad-keys" aria-hidden="true"><span>${g('gas')} Go</span><span>${g('brake')} Brake</span><span>${g('stick')} Steer</span><span>${g('ok')} Boost</span><span>${g('camera')} Camera</span><span>${g('pause')} Pause</span></div>
+                <p>Squeeze the <b>right trigger</b> to go and the <b>left trigger</b> to brake: the harder you squeeze, the more you get. (The buttons above the triggers do the same, all or nothing.) Steer with the <b>left stick</b> or the D-pad.</p>
+                <p>${g('ok')} (or ${g('square')}) fires an overtake boost. ${g('camera')} changes the camera. ${g('pause')} pauses, and ${g('pause')} or ${g('back')} carries on. At a pit stop, press ${g('ok')} twice on each wheel.</p>
+                <p class="small">In the menus: the D-pad or stick moves the yellow ring, ${g('ok')} chooses and ${g('back')} goes back. The controller shakes gently on walls and kerbs: you can turn that off in Settings.</p></div>`;
+    const twoCard = `<div class="panel help-card"><h3>🧑‍🤝‍🧑 Two players</h3>
+                <p>In a <b>Quick race</b> or a <b>Time trial</b>, choose <b>2 players</b>. The screen splits in two, and each of you gets your own car, camera, map and boosts. Each picks a team: you can't both have the same one.</p>
+                <p><b>Player 1</b> uses controller 1 (or the arrow keys, with B to boost). <b>Player 2</b> uses controller 2 (or W A S D, with Shift to boost and Q for the camera).</p>
+                <p class="small">When one of you takes the flag, the other has 45 seconds to finish. Two-player races are just for fun: no records, trophies or championship points.</p></div>`;
     document.getElementById('help').innerHTML = `
         <div class="help-grid">
+            ${pad ? padCard : ''}
             <div class="panel help-card"><h3>🎮 On a tablet or phone</h3>
                 <div class="help-pads" aria-hidden="true"><span class="hp round">◀</span><span class="hp round">▶</span><i></i><span class="hp brake">BRAKE</span><span class="hp gas">GO</span></div>
                 <p>Hold the <b>arrows</b> on the left to steer. Hold <b>GO</b> on the right to speed up and <b>BRAKE</b> to slow down. You can use both thumbs at once.</p>
@@ -249,6 +282,8 @@ function renderHelp() {
             <div class="panel help-card"><h3>⌨️ On a laptop</h3>
                 <div class="help-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span><span>or</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
                 <p><b>Up</b> to go, <b>Down</b> or <b>Space</b> to brake, <b>Left</b> and <b>Right</b> to steer. <b>B</b> fires an overtake boost. <b>C</b> changes the camera and <b>Esc</b> pauses.</p></div>
+            ${pad ? '' : padCard}
+            ${twoCard}
             <div class="panel help-card"><h3>🛞 Driving help</h3>
                 <p>Driving help is <b>on</b> when you start. It slows the car in time for each corner and nudges you back onto the road, so you can keep your thumb on GO and enjoy the race.</p>
                 <p>Feeling brave? Tap <b>🛞 Driving help</b> at the top of the racing screen to turn it off. Then the braking is all up to you: brake <b>before</b> the corner, then steer.</p></div>
@@ -296,7 +331,10 @@ function renderSettings() {
         line('Engine sound', 'engine', store('raceEngine', true) !== false, [[true, 'On'], [false, 'Off']], 'Off keeps the other sounds but hushes your engine.') +
         line('Speed shown in', 'units', units, [['mph', 'MPH'], ['kmh', 'KM/H']]) +
         line('Driving help', 'help', store('raceHelp', true) !== false, [[true, 'On'], [false, 'Off']], 'Slows you for the corners and nudges you back onto the road.') +
-        line('Graphics', 'quality', opts.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Auto picks for you. Choose Low if the racing feels jerky.') +
+        line('Graphics', 'quality', opts.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Auto picks for you. Choose Low if the racing feels jerky. A two-player race runs one step lower.') +
+        line('Controller shake', 'rumble', !window.FFVPad || FFVPad.rumbleOn, [[true, 'On'], [false, 'Off']], 'A game controller shakes gently on walls and kerbs.') +
+        line('Two-player screen', 'split', opts.split, [['side', '◧ Side by side'], ['stack', '⬒ Top and bottom']], 'How the screen is split when two people race.') +
+        line('TV layout', 'tv', window.FFVPad ? FFVPad.tvSetting() : 'auto', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], 'Bigger words, kept away from the edges of the screen. Auto: on a big screen with no touch.') +
         `<div class="set-row"><div class="set-label"><b>My teams</b><small>Give the teams your own names, colours and logos. They stay on this device only.</small></div><div class="opts"><button class="act-btn" data-screen="teams">🎨 My teams</button></div></div>`;
 }
 document.getElementById('settings').addEventListener('click', e => {
@@ -308,6 +346,9 @@ document.getElementById('settings').addEventListener('click', e => {
     if (k === 'help') storeSet('raceHelp', yes);
     if (k === 'units' && v !== units) { window.toggleUnits(); return; }
     if (k === 'quality') { opts.quality = v; storeSet('raceQuality', v); }
+    if (k === 'rumble' && window.FFVPad) FFVPad.setRumble(yes);
+    if (k === 'split') { opts.split = v === 'stack' ? 'stack' : 'side'; storeSet('split', opts.split); }
+    if (k === 'tv' && window.FFVPad) FFVPad.setTv(v);
     renderSettings();
 });
 
@@ -412,6 +453,8 @@ function drawTitleArt() {
 window.addEventListener('resize', drawTitleArt);
 renderTitle(); if (document.fonts) document.fonts.ready.then(drawTitleArt);
 loadCircuits().then(() => { if (current === 'title') renderTitle(); }).catch(() => { /* no list yet: the circuit trophies show once it has loaded */ });
+// a game controller has been plugged in, unplugged or picked up: How to play shows (or hides) its card
+document.addEventListener('ffv-pad', () => { if (current === 'help' && !racing()) renderHelp(); });
 // a teams.csv has been loaded: its first team becomes the one you drive for (you can still choose another)
 document.addEventListener('ffv-first-team', () => { opts.team = 0; storeSet('team', 0); if (typeof champDraft !== 'undefined') { champDraft.team = 0; storeSet('champSetup', champDraft); } });
 // a family's own team names or logos have changed (or have just been read): redraw whichever screen shows them
@@ -432,7 +475,8 @@ document.addEventListener('ffv-teams', () => { if (racing()) return; if (current
     const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (isApple) btn.hidden = false;
     btn.addEventListener('click', async () => {
-        if (installPrompt) { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; btn.hidden = true; }
+        // (a browser only lets a tap, a click or a key start the install: pressed with a game controller, it says how instead)
+        if (installPrompt) { try { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; btn.hidden = true; } catch (e) { toast("To install: use your browser's menu, or tap this button with a finger or the mouse.", 5000); } }
         else if (isApple) toast('Tap the Share button ⬆️ then "Add to Home Screen"', 5000);
     });
 })();
