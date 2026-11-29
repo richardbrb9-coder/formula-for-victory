@@ -596,10 +596,12 @@ only place for a family's own names and logos.)
     wall, inside it, so nothing behind can clash with them, and they are never on the road, the kerbs or the apex of a
     tight corner. **Tyre walls get covers**: a run of covers, then a run of bare tyres.
   - **taller boards behind the barrier** in runs of three, at the spots each circuit had already cleared for boards
-    (its `skip` rule: not at the pits, a grandstand, a bridge or a building), on both sides.
+    (its `skip` rule: not at the pits, a grandstand, a bridge or a building), on both sides. Their dark backs reach
+    well down into the ground, so a board still stands on the ground where it falls away behind the barrier.
   - **big logos painted on the asphalt run-off** of the corners that have one (never on grass, gravel or the road),
     written to be read from the track side, the title partner's among them.
-  - **hoardings on posts** just past the end of a few grandstands, and the race's name on the **start gantry** and on
+  - **hoardings on posts** a little way past the end of a few grandstands (clear of the roof; not on the street
+    circuits, where buildings stand right behind the stands), and the race's name on the **start gantry** and on
     the **footbridges** (Monza, Silverstone).
 - **Night races** (Las Vegas, Jeddah, Singapore): the boards are lit from inside. Their picture is also their glow,
   which the race turns up in the dark as it does for lit windows.

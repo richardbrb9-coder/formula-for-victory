@@ -72,7 +72,7 @@ export function dress(ctx, { skip = () => false, braking = [], every = 78, gap =
         const c = T.pathAt(d, lat, 0), ax = Math.cos(c.heading) * w / 2, az = -Math.sin(c.heading) * w / 2, sg = Math.sign(lat), n = at(d).n, o = 0.07 * sg;
         const p = (k, y) => [c.x + ax * k * sg, c.y + y, c.z + az * k * sg], b = (k, y) => [c.x + ax * k * sg + n.x * o, c.y + y, c.z + az * k * sg + n.z * o];
         lit.add(p(-1, y0), p(1, y0), p(-1, y1), p(1, y1), uv);
-        backs.add(b(1, y0 - 0.75), b(-1, y0 - 0.75), b(1, y1 + 0.05), b(-1, y1 + 0.05));
+        backs.add(b(1, y0 - 2.4), b(-1, y0 - 2.4), b(1, y1 + 0.05), b(-1, y1 + 0.05));   // (the back reaches well into the ground: where the ground falls away behind the barrier, the board still stands on it)
     };
     const nearNumber = d => braking.some(b => [300, 200, 100].some(m => Math.abs(wrapD(d - (b - m), L)) < 9.5));   // (the 300, 200, 100 boards stand here)
     let k = 0;
@@ -85,13 +85,14 @@ export function dress(ctx, { skip = () => false, braking = [], every = 78, gap =
             for (const e of [-1, 0, 1]) { const dd = d + e * BOARD_PITCH * (side > 0 ? 1 : -1); board(dd, side * (wallOf(at(dd), side) + gap), BOARD, 1.0, 2.1, uv); }
         }
     }
-    // a few big hoardings on posts just past the end of a grandstand, turned a little towards the cars coming
+    // a few big hoardings on posts just past the end of a grandstand, turned a little towards the cars coming. Far enough
+    // past it to clear the stand's roof, and never on a street circuit, where the buildings stand right behind the stands
     const placed = [];
-    if (!low) {
+    if (!low && !C.tightWalls) {
         const max = high ? 6 : 4, title = SP.cellUV(SP.CELLS.titleBig), race = SP.cellUV(SP.CELLS.race);
         for (const [sd, side, len, , sgap] of stands) {
             if (placed.length >= max) break;
-            const d = sd + len / 2 + 9, s = at(d);
+            const d = sd + len / 2 + 16, s = at(d);
             if (Math.abs(s.ks) > 0.006 || skip(d, side) || skip(d + 5, side) || placed.some(d2 => Math.abs(wrapD(d - d2, L)) < 260)) continue;
             if (stands.some(([d2, s2, l2]) => s2 === side && Math.abs(wrapD(d - d2, L)) < l2 / 2 + 7)) continue;   // (another stand is in the way)
             const lat = side * (wallOf(s, side) + (sgap || 3) + 2.2), c = T.pathAt(d, lat, 0), turn = c.heading + side * 0.3, W = 14, y0 = 5, y1 = 8.5;
@@ -100,7 +101,7 @@ export function dress(ctx, { skip = () => false, braking = [], every = 78, gap =
             lit.add(p(-1, y0), p(1, y0), p(-1, y1), p(1, y1), placed.length % 2 ? race : title);
             backs.add(p(1, y0 - 0.1, 0.1), p(-1, y0 - 0.1, 0.1), p(1, y1 + 0.1, 0.1), p(-1, y1 + 0.1, 0.1));
             for (const q of [-0.7, 0.7]) {   // two square posts
-                const a = q - 0.026, b = q + 0.026, e0 = 0.11, e1 = 0.36, yb = -0.4;
+                const a = q - 0.026, b = q + 0.026, e0 = 0.11, e1 = 0.36, yb = -2.5;   // (down into the ground: on a slope too)
                 backs.add(p(a, yb, e0), p(b, yb, e0), p(a, y1, e0), p(b, y1, e0)); backs.add(p(a, yb, e1), p(b, yb, e1), p(a, y1, e1), p(b, y1, e1));
                 backs.add(p(a, yb, e0), p(a, yb, e1), p(a, y1, e0), p(a, y1, e1)); backs.add(p(b, yb, e0), p(b, yb, e1), p(b, y1, e0), p(b, y1, e1));
             }
