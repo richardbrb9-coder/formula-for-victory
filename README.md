@@ -17,10 +17,15 @@ works with no internet):
   **📲 Install** in the game shows the same hint.)
 - **Laptop (Chrome or Edge):** click **📲 Install** at the top of the game, or the install icon at the right of the
   address bar.
+- **A TV with a game controller:** open the link in the TV's browser. See "Playing on a TV with controllers" below.
+  (Making it into a TV app of its own is a separate, later step.)
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Stage 10 (this version):** pit stops made easy to see and easy to do. The pit box is four times as long, a yellow
+**Stage 11 (this version):** game controllers, a TV, and two players. Drive with a controller's triggers and stick
+(half a squeeze is half the push), get round every menu with the D-pad and a big yellow ring, and race a friend on a
+split screen: two cars, two cameras, two sets of dials, nine rivals.
+**Stage 10:** pit stops made easy to see and easy to do. The pit box is four times as long, a yellow
 lane of arrows leads up to it with boards counting down the metres, and the pit crew slow the car and steer it in as
 soon as you let go of GO. The PIT message moved from the middle of the screen to a small banner under the buttons
 along the top, so it never covers the road or your car.
@@ -50,6 +55,7 @@ championship is still six races; the Extreme championship has all ten.
 | File | What it does |
 | --- | --- |
 | `index.html`, `style.css`, `app.js` | The app: title and main menu, choose a circuit, set up a race, How to play, Settings, credits, Install button |
+| `gamepad.js` | Game controllers (finding them, reading their sticks, triggers and buttons, the gentle shake) and getting round the menus without touch: the yellow ring, the button hints, the TV layout |
 | `teams.js` | **The one place** for every team name, driver name, team colour and car number |
 | `myteams.js` | My teams: a family's own names, colours and logos, kept on their device only |
 | `teamdesign.js` | Turns a team into a car for the car builder (paint, pattern, logo, helmet colours): used by the racing and by the cards' pictures |
@@ -62,7 +68,7 @@ championship is still six races; the Extreme championship has all ten.
 | `season.js` | The championship's rules, for the normal season and the Extreme one: the races, the points, the tables, saving and mending a season |
 | `championship.js` | The championship's screens: the first screen with both championships, a new season, the season so far, after each race, the champion |
 | `sound.js` | The volume control every sound goes through, menu taps, countdown beeps, the crowd and the fanfare |
-| `race.js` | The racing: driving, rivals, cameras, HUD, minimap, the position tower, results, podium, replay, sound |
+| `race.js` | The racing: driving, rivals, cameras, HUD, minimap, the position tower, results, podium, replay, sound; one driver's "seat" or two on a split screen |
 | `track.js` | Turns a circuit's data into the road: samples every 2 m, road, kerbs, run-off, barriers, grid, gantry |
 | `circuits/index.js` | The list of circuits |
 | `circuits/monza.geo.js` | Monza's centre line, made from OpenStreetMap by `tools/build_circuit.py` (do not edit by hand) |
@@ -424,6 +430,129 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 - Best laps from before the records board (`ffv_raceBest_<circuit>`) are carried over without a date, and that key is
   still kept up to date for the racing screen's "Best".
 
+## Playing on a TV with controllers (`gamepad.js`, `race.js`)
+
+Made for an Android TV box with two game controllers, and it works the same in any Chrome-like browser: plug a
+controller into a laptop to try it. Any controller the browser describes with the "standard" layout works. No
+maker's name or logo is shown anywhere: the buttons are drawn as plain shapes (✕ ○ △ □).
+
+| Button | Driving | In the menus |
+| --- | --- | --- |
+| Right trigger (R2), or R1 above it | GO: the trigger works by how far you squeeze it | |
+| Left trigger (L2), or L1 above it | BRAKE: the same | |
+| Left stick, or the D-pad | Steer (the stick by how far you push it) | Move the yellow ring |
+| ✕ cross (or □ square while driving) | Overtake boost | Choose |
+| △ triangle | Change the camera | |
+| ☰ options | Pause, and carry on | |
+| ○ circle | Carry on (when paused); close a replay | Back |
+| Right stick | | Scroll a long page |
+
+- **How far, not just on or off.** A key or a touch button is all or nothing. A trigger says how far it is squeezed,
+  so half a squeeze is half the push or half the braking (`gasK`, `brakeK` in `drivePlayer`). **Only the push and the
+  braking change: never the grip, the steering limit or the top speed.** Weather and boosts never change grip either.
+  The stick has a small dead zone in the middle (`DEAD`, 0.12) and is gentle at first, so a nudge is a small turn.
+- **Controller 1 and controller 2.** The first controller to be used is number 1 and the next is number 2; a little
+  message says "Controller 1 connected". On your own, either one drives. Unplug one that was driving (or let its
+  battery run out) and the race pauses, with a message saying which one, until you carry on.
+- **The yellow ring** (`#pad-ring`) shows which button you are on: thick, bright and edged in black, so it can be seen
+  from a sofa. The D-pad or stick moves it to the nearest button in that direction (straight ahead beats off to the
+  side); where there is none, a long page scrolls instead. It is one box drawn over the page, because many of this
+  game's buttons have cut-off corners that would clip an ordinary outline. **The arrow keys, Enter and Escape do the
+  same** (that is what a TV remote sends), except while typing in a box and while driving.
+- **Every screen works with the ring:** the menus, the circuits, setting up a race, the championship (the "Start
+  again?" question too), Driver Cards, the trophies, the records, Settings, My teams, the pause box, the results, the
+  podium and the replay. A test walks the ring over every screen and checks that it can reach every button
+  (`FFVPad.targets()` lists them). Nothing needs a hover or a long press. A box for words (My teams) gets the TV's own
+  on-screen keyboard; a drop-down list steps to its next choice each time it is pressed.
+- **A panel that has only just appeared in a race can't be pressed for half a second**, so the thumb that was on the
+  boost button at the flag cannot choose "Race again" by accident.
+- **The pit stop:** the ring starts on the front left wheel. ✕ twice on each wheel (old one off, new one on); it
+  steps to the next wheel by itself, so four wheels are eight presses. The D-pad moves it by hand, and down from the
+  rear wheels is "Drive on".
+- **Hints.** While a controller is in use (`pad-on` on `<html>`): How to play puts the controller's card first, the
+  pause box shows what each button does, a small bar in the corner of the menus says ✕ Choose and ○ Back, and the
+  pit banner says "Let go of R2!" instead of "Let go of GO!". **The touch buttons step aside** (the boost button stays
+  in the corner as the count of boosts left); one touch of the screen brings them back.
+- **A gentle shake** (`rumble`, "dual-rumble") on barriers, on bumps with another car and, very lightly, on kerbs:
+  short and mild, only on controllers that can, and Settings has "Controller shake" to turn it off (`ffv_rumble`).
+- **The TV layout** (`tv` on `<html>`): on a big screen on its side with no touch, words grow with the height of the
+  screen (half as big again at 1080 lines) and everything keeps 5% away from the edges, which a TV may cut off (the
+  racing screen's dials too: `--sl`, `--sr`, `--st`, `--sb` in `style.css`). It switches itself on when the device has
+  no touch and no mouse, or once a controller is used on a screen with no touch. Settings has "TV layout": Auto, On
+  or Off (`ffv_tv`); adding `?tv` to the address forces it, for testing.
+- **Sound may need one real press first.** Browsers only start sound after a key, a click or a tap, and some do not
+  count a game controller's buttons. In a plain browser on a TV, press OK on the remote once if the game is silent.
+  (The same rule is why the Install button, pressed with a controller, only says how to install.)
+
+### Inside a TV app (an Android WebView wrapped round the game)
+
+The game is meant to be wrapped for the TV box as an app (a Capacitor Android WebView). Two things the wrapper does,
+and what the game does about each:
+
+- **The remote's Back button** arrives as a made-up key press, `keydown` then `keyup` with the key `GoBack`, sent to
+  the window. The game treats it like ○: in the menus it goes back one screen (out of a pop-up first; on the title
+  screen it does nothing); in a race it pauses, and pressed again it carries on; after the flag it closes a replay,
+  then leaves the results. While typing in a box it just leaves the box.
+- **One unseen tap to wake the sound.** On the first controller button the wrapper sets `window.__nativeTap = true`
+  and sends one tap at the top left corner, (2, 2). `gamepad.js` (`helpingTap`) catches that tap before anything else
+  hears of it: it wakes the sound system and stops there. So the tap presses no button, does not skip the grid
+  flyover, does not close a pop-up, does not hide the yellow ring and does not bring the touch buttons back. Only a
+  tap within 8 pixels of that corner while the flag is set is treated this way, and the flag is cleared afterwards.
+  Nothing that can be pressed sits in that corner anyway.
+- **Nothing else is needed from the wrapper.** The game does not use the full-screen API, and the Install button
+  only appears if the browser offers an install (a WebView never does). The TV layout switches itself on from the
+  device's name (it says it is a TV) or from having no touch, and "TV layout: On" in Settings forces it. Offline
+  saving (`sw.js`) is skipped where the WebView has no service workers; the app's own files are inside it anyway.
+
+## Two players (`race.js`, `app.js`)
+
+- Choose **2 players** when setting up a **Quick race** or a **Time trial**. Each player picks a team; player 2 cannot
+  have player 1's (it is greyed out, and if player 1 takes player 2's team, player 2 moves along to the next one).
+  **The championship stays a one-player game.** There is no qualifying with two.
+- **The grid is the two of you and nine rivals**, eleven cars as ever. You both start at the back, in the last two
+  boxes, and take turns at who has the one in front. In a time trial you start side by side with no rivals.
+- **The screen splits in two, side by side:** each half has its own camera (and choice of the four views), place,
+  lap, clock, speed, boosts, little map, three position cards, cockpit steering wheel and pit banner. "Two-player
+  screen" in Settings (or on the set-up screen) changes it to top and bottom (`ffv_split`).
+  Measured on a 16:9 screen: side by side, each view is 8:9 and sees about 65 degrees across (the whole screen sees
+  about 90); top and bottom, each is 32:9 and sees about 104 degrees across, but is only half as tall, so less of the
+  road ahead fits in. Both are comfortable to race in. Side by side is the usual one because each player's half is
+  on their own side of the sofa. The angle of view is adjusted for each shape (`viewFov`).
+- **Player 1 has controller 1 and player 2 has controller 2.** Sharing a laptop's keyboard instead: player 1 has the
+  arrow keys (Space to brake, B to boost, C for the camera) and player 2 has W A S D (Shift to boost, Q for the
+  camera; at a pit stop W A S D moves the ring and Shift presses). Either player can pause; it pauses both.
+- **One picture, drawn twice.** There is one renderer and one scene. Each frame the cars are driven once (in the same
+  small steps as always), then the scene is drawn twice, once from each camera into its own part of the screen (two
+  "scissor" views). Drawing twice never moves anything twice. Each driver has a "seat" (`seats` in `race.js`): the
+  car, camera, controls, dials and engine sound; `use(seat)` points the one-driver code at it.
+- **Keeping it affordable** (the TV box's graphics chip is about as strong as a mid-range tablet's): a two-player
+  race runs one Graphics level lower than the setting (High becomes Medium, Medium becomes Low) and a tenth less
+  sharp; there are no live reflections on the paint and no pictures in the cockpit mirrors; the sun's shadows are
+  worked out once for both views while the two of you are close together (and once each when far apart, as one shadow
+  picture cannot cover two places); only the few cars nearest either camera are drawn in full; far-off scenery is
+  kept if it is near either camera. There is no grid flyover.
+  Measured at 1920 by 1080 on Medium with the processor slowed four times (first chicane at Monza, the whole field in
+  view): one player 3.9 ms of work a frame; two players 5.9 ms (1.5 times); two players without the lower level about
+  7.2 ms (1.85 times), which is why the level drops. The graphics chip's own time, on the test laptop: one player
+  5.5 ms, two players 3.9 ms (less than one player, with no film effects and fewer pixels), two players without the
+  lower level 7.7 ms.
+- **The finish.** When the first of you takes the flag, that car is driven gently on and the other has 45 seconds to
+  finish (`WAIT_FOR`); the seconds count down in their view. Then the results show the whole field with **P1** and
+  **P2** tags, and the podium and the replay fill the whole screen. The replay follows whichever of you did better.
+  **The chequered-flag shot** by the marshal is for whichever of you wins, in that player's half; if a rival wins,
+  nobody gets it.
+- **Pit stops, boosts and damage are each player's own:** three boosts each, a pit stop each (in a 5-lap race) with
+  its own wheel-changing panel in that player's half, and the rivals steer round either of you standing in the box.
+  You can slipstream each other. Nose to tail, the one behind is slowed to the speed of the one in front, who gets a
+  small shove: nobody is held back for long.
+- **Jeopardy with two** (Medium and Hard): it follows whoever is **leading**. If one of you leads and the car in
+  second is a rival, that rival chases as usual. If the other player is second, nobody chases: you are already
+  racing each other.
+- **Records and trophies: none in a two-player race.** No lap or race records, no ghost, no medals, no trophies and
+  nothing added to your Driver Card. The records board, the ghost and the cabinet belong to one driver, and with two
+  people on one screen the game cannot tell whose lap it was (player 2's best lap would otherwise become player 1's
+  ghost). Two-player races are for fun, and the results say so.
+
 ## What is saved on the device
 
 Everything starts with `ffv_`. Every one is read carefully: anything missing or damaged is simply left out.
@@ -438,6 +567,7 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
 | `ffv_medals`, `ffv_stats`, `ffv_cardWins`, `ffv_cardsSetup` | Medals for each circuit and level, what you have done (for your Driver Card), card games |
 | `ffv_names`, and the databases `ffv_teams` and `ffv_cards` | My teams: names and colours, logos, and the cards' pictures |
 | `ffv_laps`, `ffv_difficulty`, `ffv_quali`, `ffv_team`, `ffv_units`, `ffv_raceCam`, `ffv_raceHelp`, `ffv_raceSound`, `ffv_raceEngine`, `ffv_volume`, `ffv_raceQuality`, `ffv_autoLevel` | Your choices on the menus and the racing screen |
+| `ffv_team2`, `ffv_raceCam2`, `ffv_split`, `ffv_rumble`, `ffv_tv` | Player 2's team and camera, how the screen splits, the controller's shake, the TV layout (new in Stage 11) |
 
 ## Sound
 
@@ -635,6 +765,8 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
   the app is opened it fetches any saved picture or sound that is missing (a patchy connection while installing could
   leave one out), and a road picture that fails to load is asked for again (`photoTex` in `scenery.js`).
 - Touch targets are at least 44 px each way, the buttons along the top of the racing screen included.
+- Every screen must work with a game controller alone: anything new that can be pressed must be a real button (so the
+  ring can find it), and nothing may need a hover or a long press. No controller maker's name or logo, ever.
 - Keep the number of separate things drawn low (tablets): build scenery, then bake it with `SC.mergeStatic` (one mesh per
   material), share materials between copies (`shareMaterials` in `circuits/common.js` does it for buildings made one at a time, like
   a pit building in several blocks), and plant all of a circuit's trees in one `SC.plantTrees` call. Rivals are drawn
