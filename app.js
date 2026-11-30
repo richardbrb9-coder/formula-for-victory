@@ -325,7 +325,7 @@ function renderHelp() {
 //  SETTINGS (each one is remembered on this device)
 // =====================================================================
 // touch steering: the thumb stick unless Buttons was chosen (on a device with no touch screen, the buttons)
-const steerSetting = () => { const v = store('steer', null); return v === 'stick' || v === 'buttons' ? v : (navigator.maxTouchPoints > 0 || 'ontouchstart' in window ? 'stick' : 'buttons'); };
+const steerSetting = () => store('steer2', null) === 'stick' ? 'stick' : 'buttons';   // the arrows unless the stick is picked (the old ffv_steer is ignored, so everyone starts on the arrows again)
 function renderSettings() {
     const line = (label, key, value, list, note = '') => `<div class="set-row"><div class="set-label"><b>${label}</b>${note ? `<small>${note}</small>` : ''}</div><div class="opts">${list.map(([v, text]) => `<button class="opt ${value === v ? 'active' : ''}" data-set="${key}" data-val="${v}" aria-pressed="${value === v}">${text}</button>`).join('')}</div></div>`;
     document.getElementById('settings').innerHTML =
@@ -333,7 +333,7 @@ function renderSettings() {
         line('Volume', 'volume', FFVSound.volume, [[1, 'Quiet'], [2, 'Medium'], [3, 'Loud']]) +
         line('Engine sound', 'engine', store('raceEngine', true) !== false, [[true, 'On'], [false, 'Off']], 'Off keeps the other sounds but hushes your engine.') +
         line('Speed shown in', 'units', units, [['mph', 'MPH'], ['kmh', 'KM/H']]) +
-        line('Steering', 'steer', steerSetting(), [['stick', '🕹 Stick'], ['buttons', '◀ ▶ Buttons']], 'On a touch screen. Stick: touch the left of the screen and slide your thumb to steer, a little or a lot. Buttons: a left and a right button.') +
+        line('Steering', 'steer', steerSetting(), [['buttons', '◀ ▶ Buttons'], ['stick', '🕹 Stick']], 'On a touch screen. Buttons: a left and a right button. Stick: touch the left of the screen and slide your thumb to steer, a little or a lot.') +
         line('Driving help', 'help', store('raceHelp', true) !== false, [[true, 'On'], [false, 'Off']], 'Slows you for the corners and nudges you back onto the road.') +
         line('Graphics', 'quality', opts.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Auto picks for you. Choose Low if the racing feels jerky. A two-player race runs one step lower.') +
         line('Controller shake', 'rumble', !window.FFVPad || FFVPad.rumbleOn, [[true, 'On'], [false, 'Off']], 'A game controller shakes gently on walls and kerbs.') +
@@ -348,7 +348,7 @@ document.getElementById('settings').addEventListener('click', e => {
     if (k === 'volume') { FFVSound.setVolume(+v); if (!FFVSound.on) FFVSound.setOn(true); playSound('go'); return; }
     if (k === 'engine') storeSet('raceEngine', yes);
     if (k === 'help') storeSet('raceHelp', yes);
-    if (k === 'steer') storeSet('steer', v === 'buttons' ? 'buttons' : 'stick');
+    if (k === 'steer') storeSet('steer2', v === 'stick' ? 'stick' : 'buttons');
     if (k === 'units' && v !== units) { window.toggleUnits(); return; }
     if (k === 'quality') { opts.quality = v; storeSet('raceQuality', v); }
     if (k === 'rumble' && window.FFVPad) FFVPad.setRumble(yes);

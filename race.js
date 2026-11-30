@@ -2392,14 +2392,14 @@ function bindControls() {
     // a tap anywhere on the picture skips the grid flyover (the buttons along the top still do their own jobs)
     document.getElementById('race-stage').addEventListener('pointerdown', e => { if (race && race.grid && !e.target.closest('.race-top, .race-panel')) skipGridCam(); });
 }
-// THE THUMB STICK (touch screens; Settings: Steering: Stick or Buttons, kept as ffv_steer). Touch anywhere in the left
+// THE THUMB STICK (touch screens; Settings: Steering: Buttons or Stick, kept as ffv_steer2; Buttons unless picked). Touch anywhere in the left
 // zone: the base appears under the thumb and the knob follows it. How far the thumb is to the left or right of where it
 // landed is how much steering you get: nothing in a small dead zone in the middle (STICK_DEAD), then gently at first
 // (STICK_CURVE) up to full lock at the rim. Dragged past the rim, the base follows the thumb, so full lock the other way
 // is never far off. Letting go centres it over about a tenth of a second. It is only ever the first driver's.
 const STICK_DEAD = 0.1, STICK_CURVE = 1.5, STICK_BACK = 14;
 let stick = null;   // { zone, id (the finger holding it), ox, oy (where the base is), R (the rim), val }
-const steerMode = () => { const v = store('steer', null); return v === 'stick' || v === 'buttons' ? v : (navigator.maxTouchPoints > 0 || 'ontouchstart' in window ? 'stick' : 'buttons'); };
+const steerMode = () => store('steer2', null) === 'stick' ? 'stick' : 'buttons';   // the arrows unless Settings picks the stick
 function stickShape(x) { const a = Math.abs(x); return a <= STICK_DEAD ? 0 : Math.sign(x) * Math.pow((Math.min(1, a) - STICK_DEAD) / (1 - STICK_DEAD), STICK_CURVE); }
 function stickLetGo() {
     if (!stick || stick.id == null) return;

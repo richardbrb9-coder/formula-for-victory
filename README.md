@@ -539,8 +539,9 @@ and what the game does about each:
 
 ## The thumb stick (`bindStick` in `race.js`)
 
-- **Settings: Steering: Stick or Buttons** (`ffv_steer`). Stick is what a device with a touch screen starts with; the
-  two arrow buttons of before are still there under Buttons, exactly as they were.
+- **Settings: Steering: Buttons or Stick** (`ffv_steer2`). Everyone starts on the two arrow buttons (the family tried
+  the stick and preferred the arrows); the stick is only used if it is picked in Settings. The old `ffv_steer` key is
+  ignored on purpose, so devices that had the stick by default went back to the arrows.
 - **Touch anywhere in the bottom left of the picture** (`.stick-zone`: 46% of the width, 68% of the height) and the
   stick's base appears under your thumb; the knob follows it. Until then the base waits, faint, where the arrow buttons
   used to be, clear of the edges of a phone with a notch (the safe-area insets).
