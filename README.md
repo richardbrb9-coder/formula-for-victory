@@ -59,7 +59,7 @@ championship is still six races; the Extreme championship has all ten.
 | File | What it does |
 | --- | --- |
 | `index.html`, `style.css`, `app.js` | The app: title and main menu, choose a circuit, set up a race, How to play, Settings, credits, Install button |
-| `gamepad.js` | Game controllers (finding them, reading their sticks, triggers and buttons, the gentle shake) and getting round the menus without touch: the yellow ring, the button hints, the TV layout |
+| `gamepad.js` | Game controllers (from the browser, or from the TV app itself: finding them, reading their sticks, triggers and buttons, the gentle shake) and getting round the menus without touch: the yellow ring, the button hints, the TV layout |
 | `teams.js` | **The one place** for every team name, driver name, team colour and car number |
 | `myteams.js` | My teams: a family's own names, colours and logos, kept on their device only |
 | `teamdesign.js` | Turns a team into a car for the car builder (paint, pattern, logo, helmet colours): used by the racing and by the cards' pictures |
@@ -519,8 +519,27 @@ maker's name or logo is shown anywhere: the buttons are drawn as plain shapes (�
 
 ### Inside a TV app (an Android WebView wrapped round the game)
 
-The game is meant to be wrapped for the TV box as an app (a Capacitor Android WebView). Two things the wrapper does,
-and what the game does about each:
+The game is wrapped for the TV box as an app (a Capacitor Android WebView, in `android-tv-formula`). Three things the
+wrapper does, and what the game does about each:
+
+- **The app reads the game controllers itself** (new in v29). The WebView's own reading of some controllers is
+  scrambled: a PlayStation-style pad arrived with ○ doing what ✕ should and with no triggers at all, so nothing made
+  the car go. So the app takes every controller button, stick and trigger before the WebView sees it and hands it to
+  the game already in the standard order:
+  - `window.__nativePadBridge = true`: "the app is doing the controllers". The app sets it as each page loads and
+    again with every message. While it is set, `gamepad.js` does not look at the browser's own pads
+    (`navigator.getGamepads()`) at all; a pad it had already taken from the browser is let go, quietly.
+  - `window.__nativePads.set(index, name, buttons, axes)`: controller `index` (0 for the first to be used, 1 for the
+    second) as it is now. `buttons` is 17 numbers from 0 to 1 in the standard order (0 ✕, 1 ○, 2 □, 3 △, 4 L1, 5 R1,
+    6 L2 and 7 R2 by how far they are squeezed, 8 create, 9 options, 10 and 11 the sticks pressed in, 12 to 15 the
+    D-pad up, down, left, right, 16 the middle button); `axes` is the 4 stick numbers. `__nativePads.drop(index)`: it
+    has gone. `gamepad.js` makes `__nativePads` itself; a message that arrives before it has loaded waits in
+    `window.__nativePadQ`.
+  - Each one is kept in the same shape as a browser's pad (`mapping: 'standard'`), so the driving, the ring, the
+    hints, two players and "Controller 2 has come unplugged" all work exactly as in a browser. **An ordinary browser
+    never sets the flag and uses the Gamepad API as before.**
+  - The controller does not shake inside the TV app (the app has no shake of its own yet), so there How to play does
+    not mention the shake and Settings does not offer "Controller shake" (`FFVPad.shakes`). Nothing else differs.
 
 - **The remote's Back button** arrives as a made-up key press, `keydown` then `keyup` with the key `GoBack`, sent to
   the window. The game treats it like ○: in the menus it goes back one screen (out of a pop-up first; on the title

@@ -3,6 +3,7 @@
 //   DualSense-style standard mapping: 0 cross, 1 circle, 2 square, 3 triangle, 4/5 the shoulder buttons, 6/7 the
 //   triggers (which say how far they are pressed), 9 options, 12 to 15 the D-pad, axes 0 and 1 the left stick.
 //   The first pad to be used is controller 1 and the next is controller 2; a pad that is unplugged frees its number.
+// - Inside the TV app the controllers come from the app itself, not from the browser (see THE TV APP'S OWN CONTROLLERS).
 // - Menus: the D-pad or left stick (or the arrow keys, or a TV remote's arrows) moves a big yellow ring from button to
 //   button, to whichever is nearest in that direction; cross (or Enter) presses it; circle (or Escape) goes back.
 // - The racing itself is in race.js: it reads the sticks and triggers from here every frame (FFVPad.read) and is told
@@ -23,8 +24,41 @@
     const REPEAT_FIRST = 380, REPEAT_NEXT = 130;  // holding a direction: the wait before it repeats, and between repeats (ms)
     const slots = [null, null];                  // which of the browser's pads is controller 1 and controller 2 (its index)
     const was = [{}, {}];                        // each controller's buttons and directions a moment ago, and when a held direction next repeats
-    let looping = false, lastPoll = 0, rumbleOn = store('rumble', true) !== false;
-    const pads = () => { try { return navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { return []; } };
+    let api = null, looping = false, lastPoll = 0, rumbleOn = store('rumble', true) !== false;
+    // THE TV APP'S OWN CONTROLLERS. Inside the TV app (an Android WebView) the browser's own reading of some pads is
+    // scrambled: a PlayStation-style pad arrived with circle where cross should be and no triggers at all. So the app
+    // reads the controllers itself and hands them over already in the standard order:
+    //   window.__nativePadBridge = true              "I am doing the controllers" (set by the app, as early as it can)
+    //   __nativePads.set(i, name, buttons, axes)     pad i (0 for the first, 1 for the second) as it is now: 17 numbers
+    //                                                from 0 to 1 in the standard order, and the 4 stick numbers
+    //   __nativePads.drop(i)                         pad i has gone
+    // Each one is kept in the same shape as a browser's pad, so nothing else here can tell the difference. While the
+    // flag is set the browser's own pads are not looked at AT ALL. An ordinary browser never sets it, and carries on
+    // exactly as before. (__nativePadQ: pads the app sent before this file had loaded.)
+    const nat = [];
+    let fromApp = false;
+    function natSet(i, name, b, a) {
+        i = +i; if (!(i >= 0 && i < 4)) return;
+        let g = nat[i];
+        if (!g) g = nat[i] = { index: i, id: '', connected: true, mapping: 'standard', native: true, timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+        if (name) g.id = String(name);
+        for (let j = 0; j < 17; j++) { const v = Math.max(0, Math.min(1, +(b && b[j]) || 0)), x = g.buttons[j]; x.value = v; x.pressed = x.touched = v > 0.5; }
+        for (let j = 0; j < 4; j++) g.axes[j] = Math.max(-1, Math.min(1, +(a && a[j]) || 0));
+        g.timestamp = performance.now();
+        window.__nativePadBridge = true;
+        pads(); adopt(g);
+    }
+    function natDrop(i) { i = +i; if (!nat[i]) return; delete nat[i]; if (fromApp) drop(i); }
+    window.__nativePads = { set: natSet, drop: natDrop, list: nat };
+    const pads = () => {
+        const app = !!window.__nativePadBridge;
+        if (app !== fromApp) {                                  // (the app has just said so: any pad taken from the browser a moment ago is let go, quietly)
+            fromApp = app;
+            for (let k = 0; k < 2; k++) if (slots[k] != null) { slots[k] = null; was[k] = {}; if (api && api.onLost) { try { api.onLost(k); } catch (e) { console.error(e); } } document.dispatchEvent(new CustomEvent('ffv-pad', { detail: { controller: k, connected: false } })); }
+        }
+        if (app) return nat;
+        try { return navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { return []; }
+    };
     const padOf = k => { const i = slots[k]; if (i == null) return null; const g = pads()[i]; return g && g.connected ? g : null; };
     // a stick: nothing inside the dead zone, then gently at first (so a small push is a small turn) up to full
     const curve = (v, dead = DEAD) => { const a = Math.abs(v); if (a <= dead) return 0; const u = Math.min(1, (a - dead) / (1 - dead)); return Math.sign(v) * (0.55 * u + 0.45 * u * u * u); };
@@ -32,7 +66,7 @@
     const amount = (g, i) => { const b = g.buttons[i]; if (!b) return 0; const v = b.value || (b.pressed ? 1 : 0); return v <= TRIGGER_DEAD ? 0 : Math.min(1, (v - TRIGGER_DEAD) / (1 - TRIGGER_DEAD)); };
 
     function adopt(g) {
-        if (!g || !g.connected || g.mapping !== 'standard' || slots.includes(g.index)) return;
+        if (!g || !g.connected || g.mapping !== 'standard' || !!g.native !== !!window.__nativePadBridge || slots.includes(g.index)) return;   // (inside the TV app: only the app's own pads)
         const k = slots[0] == null ? 0 : slots[1] == null ? 1 : -1; if (k < 0) return;
         slots[k] = g.index; was[k] = {};
         say(`🎮 Controller ${k + 1} connected`, 2600);
@@ -301,11 +335,12 @@
     bar.innerHTML = `<span>${glyph('dpad')} Move</span><span>${glyph('ok')} Choose</span><span>${glyph('back')} Back</span>`;
     document.body.appendChild(bar);
 
-    const api = window.FFVPad = {
+    api = window.FFVPad = {
         poll, read, rumble, glyph, move, activate, back, use: () => used(true),
         connected: k => !!padOf(k), count: () => (padOf(0) ? 1 : 0) + (padOf(1) ? 1 : 0),
         get inUse() { return root.classList.contains('pad-on'); },
         get tv() { return root.classList.contains('tv'); },
+        get shakes() { pads(); return !fromApp; },             // (inside the TV app the controllers come from the app, which has no shake)
         get rumbleOn() { return rumbleOn; }, setRumble(on) { rumbleOn = !!on; storeSet('rumble', rumbleOn); if (rumbleOn) { shook[0] = shook[1] = 0; rumble(0, 0.5, 0.4, 180); rumble(1, 0.5, 0.4, 180); } },
         tvSetting: () => store('tv', 'auto'), setTv(v) { storeSet('tv', ['on', 'off'].includes(v) ? v : 'auto'); tvCheck(); },
         targets,                                                // (every button the ring can be on just now: for testing)
@@ -315,5 +350,6 @@
         onLost: null       // race.js: (controller) => a controller was unplugged
     };
     tvCheck();
+    if (window.__nativePadQ) { const q = window.__nativePadQ; window.__nativePadQ = null; for (const i in q) natSet(i, q[i][0], q[i][1], q[i][2]); }
     for (const g of pads()) adopt(g);
 })();

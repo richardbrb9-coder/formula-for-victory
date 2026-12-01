@@ -267,7 +267,7 @@ function renderHelp() {
                 <div class="pad-keys" aria-hidden="true"><span>${g('gas')} Go</span><span>${g('brake')} Brake</span><span>${g('stick')} Steer</span><span>${g('ok')} DRS</span><span>${g('camera')} Camera</span><span>${g('pause')} Pause</span></div>
                 <p>Squeeze the <b>right trigger</b> to go and the <b>left trigger</b> to brake: the harder you squeeze, the more you get. (The buttons above the triggers do the same, all or nothing.) Steer with the <b>left stick</b> or the D-pad.</p>
                 <p>${g('ok')} (or ${g('square')}) opens DRS for a burst of speed. ${g('camera')} changes the camera. ${g('pause')} pauses, and ${g('pause')} or ${g('back')} carries on. At a pit stop, press ${g('ok')} twice on each wheel.</p>
-                <p class="small">In the menus: the D-pad or stick moves the yellow ring, ${g('ok')} chooses and ${g('back')} goes back. The controller shakes gently on walls and kerbs: you can turn that off in Settings.</p></div>`;
+                <p class="small">In the menus: the D-pad or stick moves the yellow ring, ${g('ok')} chooses and ${g('back')} goes back.${G && !G.shakes ? '' : ' The controller shakes gently on walls and kerbs: you can turn that off in Settings.'}</p></div>`;
     const twoCard = `<div class="panel help-card"><h3>🧑‍🤝‍🧑 Two players</h3>
                 <p>In a <b>Quick race</b> or a <b>Time trial</b>, choose <b>2 players</b>. The screen splits in two, and each of you gets your own car, camera, map and DRS. Each picks a team: you can't both have the same one.</p>
                 <p><b>Player 1</b> uses controller 1 (or the arrow keys, with B for DRS). <b>Player 2</b> uses controller 2 (or W A S D, with Shift for DRS and Q for the camera).</p>
@@ -336,7 +336,7 @@ function renderSettings() {
         line('Steering', 'steer', steerSetting(), [['buttons', '◀ ▶ Buttons'], ['stick', '🕹 Stick']], 'On a touch screen. Buttons: a left and a right button. Stick: touch the left of the screen and slide your thumb to steer, a little or a lot.') +
         line('Driving help', 'help', store('raceHelp', true) !== false, [[true, 'On'], [false, 'Off']], 'Slows you for the corners and nudges you back onto the road.') +
         line('Graphics', 'quality', opts.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Auto picks for you. Choose Low if the racing feels jerky. A two-player race runs one step lower.') +
-        line('Controller shake', 'rumble', !window.FFVPad || FFVPad.rumbleOn, [[true, 'On'], [false, 'Off']], 'A game controller shakes gently on walls and kerbs.') +
+        (window.FFVPad && !FFVPad.shakes ? '' : line('Controller shake', 'rumble', !window.FFVPad || FFVPad.rumbleOn, [[true, 'On'], [false, 'Off']], 'A game controller shakes gently on walls and kerbs.')) +
         line('Two-player screen', 'split', opts.split, [['side', '◧ Side by side'], ['stack', '⬒ Top and bottom']], 'How the screen is split when two people race.') +
         line('TV layout', 'tv', window.FFVPad ? FFVPad.tvSetting() : 'auto', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], 'Bigger words, kept away from the edges of the screen. Auto: on a TV, or a big screen with no touch and no mouse.') +
         `<div class="set-row"><div class="set-label"><b>My teams</b><small>Give the teams your own names, colours and logos. They stay on this device only.</small></div><div class="opts"><button class="act-btn" data-screen="teams">🎨 My teams</button></div></div>`;
