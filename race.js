@@ -1191,9 +1191,10 @@ const SHUNT_BUILT = !(window.FFV && window.FFV.SHUNT_BUILT === false);
 // len, wid: how close two cars' middles can come, nose to tail and side by side (metres: a touch under the car's own
 // 5.5 by 2.0, so wheels can just overlap). bounce: how springy a bump is. lurch, shove: the most speed (m/s) a car can be
 // given, forwards and sideways; again: seconds for that allowance to come back (so leaning on a car does not keep
-// shoving it). scrub: how much of the sideways speed you drive into a car with comes off your own speed. slide: seconds for a sideways push to die away. spring, damp,
+// shoving it). scrub: how much of the sideways speed you drive into a car with comes off your own speed. slide: seconds for a sideways push to die away. stuck: seconds a rival
+// can be held still against other cars before it passes through the other rivals (see shuntBumps). spring, damp,
 // kick: the twitch of the nose after a side bump, by level of rivals (damp: higher settles at once; kick: how big).
-const SHUNT = { len: 4.7, wid: 1.95, bounce: 0.3, lurch: 9, shove: 3.4, again: 1.5, scrub: 0.5, slide: 0.3, spring: 60, damp: { easy: 16, medium: 11, hard: 6.5 }, kick: { easy: 0.3, medium: 0.55, hard: 0.95 } };
+const SHUNT = { len: 4.7, wid: 1.95, bounce: 0.3, lurch: 9, shove: 3.4, again: 1.5, scrub: 0.5, slide: 0.3, spring: 60, stuck: 2.5, damp: { easy: 16, medium: 11, hard: 6.5 }, kick: { easy: 0.3, medium: 0.55, hard: 0.95 } };
 let bumps = 'shunt';
 const shunting = () => SHUNT_BUILT && (window.__bumps || bumps) === 'shunt';   // (__bumps: testing only)
 // keep cars from driving through each other (h: the length of this step of the driving, in seconds)
@@ -1227,6 +1228,10 @@ function shuntBumps(h) {
         const S = shuntOf(c); S.fx = Math.cos(c.heading); S.fz = -Math.sin(c.heading); S.hit = false; S.touching = false;
         S.still = !go || (c.isPlayer ? !!c.pit : !!(c.ps && c.ps.state === 'stop'));   // (a car standing at its pit stop is not to be moved)
         S.got *= ease; S.gotSide *= ease;
+        // (a rival held nearly still against other cars for SHUNT.stuck seconds stops being bumped by the other rivals,
+        // and passes through them until it is going again: at a street circuit's square corners a knot of rivals could
+        // otherwise hold each other still for good. A car parked on the road must not hold the whole field up.)
+        if (!c.isPlayer) { if (S.touch > SHUNT.stuck && c.v < 4) S.ghost = true; else if (S.ghost && c.v > 9) S.ghost = false; }
     }
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < all.length; i++) for (let k = i + 1; k < all.length; k++) {
         const a = all[i], b = all[k], dx = b.x - a.x, dz = b.z - a.z;
@@ -1236,6 +1241,7 @@ function shuntBumps(h) {
         // it flat out and stop dead on the straight. So there, as with the Classic bumps, a rival passes through a rival
         // slowing for its bay, standing in it or pulling out. Your own car never does.)
         if (TRACK.tightWalls && !a.isPlayer && !b.isPlayer && (pitBusy(a) || pitBusy(b))) continue;
+        if (!a.isPlayer && !b.isPlayer && (A.ghost || B.ghost)) continue;   // (and a rival that has been stuck: see above)
         // the way the pair is going (if they point opposite ways, the first car's way), and the way across it
         let fx = A.fx + B.fx, fz = A.fz + B.fz; const fl = Math.hypot(fx, fz); if (fl < 0.5) { fx = A.fx; fz = A.fz; } else { fx /= fl; fz /= fl; }
         const along = dx * fx + dz * fz, across = dz * fx - dx * fz, pl = SHUNT.len - Math.abs(along), pw = SHUNT.wid - Math.abs(across);
