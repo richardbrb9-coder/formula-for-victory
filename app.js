@@ -326,6 +326,9 @@ function renderHelp() {
 // =====================================================================
 // touch steering: the thumb stick unless Buttons was chosen (on a device with no touch screen, the buttons)
 const steerSetting = () => store('steer2', null) === 'stick' ? 'stick' : 'buttons';   // the arrows unless the stick is picked (the old ffv_steer is ignored, so everyone starts on the arrows again)
+// The Shunt bumps (see BUMPS BETWEEN CARS in race.js) are switched on here, the one place both this screen and the race
+// can see. false: every race is on Classic, and Settings has no Bumps line at all.
+FFV.SHUNT_BUILT = true;
 function renderSettings() {
     const line = (label, key, value, list, note = '') => `<div class="set-row"><div class="set-label"><b>${label}</b>${note ? `<small>${note}</small>` : ''}</div><div class="opts">${list.map(([v, text]) => `<button class="opt ${value === v ? 'active' : ''}" data-set="${key}" data-val="${v}" aria-pressed="${value === v}">${text}</button>`).join('')}</div></div>`;
     document.getElementById('settings').innerHTML =
@@ -335,7 +338,7 @@ function renderSettings() {
         line('Speed shown in', 'units', units, [['mph', 'MPH'], ['kmh', 'KM/H']]) +
         line('Steering', 'steer', steerSetting(), [['buttons', '◀ ▶ Buttons'], ['stick', '🕹 Stick']], 'On a touch screen. Buttons: a left and a right button. Stick: touch the left of the screen and slide your thumb to steer, a little or a lot.') +
         line('Driving help', 'help', store('raceHelp', true) !== false, [[true, 'On'], [false, 'Off']], 'Slows you for the corners and nudges you back onto the road.') +
-        line('Bumps', 'bumps', store('bumps', 'shunt') === 'classic' ? 'classic' : 'shunt', [['shunt', '💥 Shunt'], ['classic', 'Classic']], 'Shunt: cars push each other about. Hit from behind, you lurch forward; from the side, you are pushed across the road. Classic: the gentler old way.') +
+        (FFV.SHUNT_BUILT === false ? '' : line('Bumps', 'bumps', store('bumps', 'shunt') === 'classic' ? 'classic' : 'shunt', [['shunt', '💥 Shunt'], ['classic', 'Classic']], 'Shunt: cars push each other about. Hit from behind, you lurch forward; from the side, you are pushed across the road. Classic: the gentler old way.')) +
         line('Graphics', 'quality', opts.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Auto picks for you. Choose Low if the racing feels jerky. A two-player race runs one step lower.') +
         (window.FFVPad && !FFVPad.shakes ? '' : line('Controller shake', 'rumble', !window.FFVPad || FFVPad.rumbleOn, [[true, 'On'], [false, 'Off']], 'A game controller shakes gently on walls and kerbs.')) +
         line('Two-player screen', 'split', opts.split, [['side', '◧ Side by side'], ['stack', '⬒ Top and bottom']], 'How the screen is split when two people race.') +

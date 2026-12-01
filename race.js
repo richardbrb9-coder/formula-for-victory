@@ -1184,9 +1184,10 @@ function crash(a, b, nx, nz, dv) {
 //  CLASSIC: exactly as the game was before (classicBumps below, not a line of it changed): cars are round, you are
 //  pushed out of a rival's way and lose a little speed, and the rivals pass through each other.
 //
-//  SHUNT_BUILT is the one switch in the code: false puts every race on Classic, whatever Settings says.
+//  SHUNT_BUILT is the one switch in the code (set as FFV.SHUNT_BUILT in app.js, so Settings can hide the choice too):
+//  false puts every race on Classic, whatever Settings says.
 // =====================================================================
-const SHUNT_BUILT = true;
+const SHUNT_BUILT = !(window.FFV && window.FFV.SHUNT_BUILT === false);
 // len, wid: how close two cars' middles can come, nose to tail and side by side (metres: a touch under the car's own
 // 5.5 by 2.0, so wheels can just overlap). bounce: how springy a bump is. lurch, shove: the most speed (m/s) a car can be
 // given, forwards and sideways; again: seconds for that allowance to come back (so leaning on a car does not keep

@@ -762,7 +762,8 @@ driver's sounds lean towards that driver's half of the screen.
 ## Bumps between cars: Shunt and Classic (`race.js`)
 
 Settings has **Bumps: Shunt / Classic** (kept as `ffv_bumps`; Shunt unless you choose otherwise). In the code,
-`SHUNT_BUILT = false` puts every race on Classic whatever Settings says.
+`FFV.SHUNT_BUILT = false` (in `app.js`, read by `race.js` as `SHUNT_BUILT`) puts every race on Classic whatever
+Settings says, and takes the Bumps line out of Settings.
 
 **Shunt** (`shuntBumps`). Cars push each other about:
 
