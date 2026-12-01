@@ -1220,6 +1220,7 @@ function shuntMove(c, mx, mz) {
     c.x += mx; c.z += mz;
     if (!c.isPlayer) { const S = c.sh, n = samples[c.idx].n; c.d += mx * S.fx + mz * S.fz; c.lat += mx * n.x + mz * n.z; S.hit = true; }
 }
+const pitBusy = c => !!(c.ps && (c.ps.state || race.raceTime < c.ps.out));   // (a rival slowing for its bay, in it, or pulling out)
 function shuntBumps(h) {
     const all = race.ff ? rivals : field, go = race.phase === 'go' || race.phase === 'done', ease = Math.max(0, 1 - h / SHUNT.again), st = race.shunt || (race.shunt = { n: 0, deep: 0, hold: 0, hardest: 0 });
     for (const c of all) {
@@ -1231,6 +1232,10 @@ function shuntBumps(h) {
         const a = all[i], b = all[k], dx = b.x - a.x, dz = b.z - a.z;
         if (dx * dx + dz * dz > 30 || Math.abs(a.y - b.y) >= 2) continue;   // (far apart, or one on a bridge above the other)
         const A = a.sh, B = b.sh;
+        // (between a street circuit's walls the rivals do not steer round a rival at its pit stop in time, and one would hit
+        // it flat out and stop dead on the straight. So there, as with the Classic bumps, a rival passes through a rival
+        // slowing for its bay, standing in it or pulling out. Your own car never does.)
+        if (TRACK.tightWalls && !a.isPlayer && !b.isPlayer && (pitBusy(a) || pitBusy(b))) continue;
         // the way the pair is going (if they point opposite ways, the first car's way), and the way across it
         let fx = A.fx + B.fx, fz = A.fz + B.fz; const fl = Math.hypot(fx, fz); if (fl < 0.5) { fx = A.fx; fz = A.fz; } else { fx /= fl; fz /= fl; }
         const along = dx * fx + dz * fz, across = dz * fx - dx * fz, pl = SHUNT.len - Math.abs(along), pw = SHUNT.wid - Math.abs(across);
