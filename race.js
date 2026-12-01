@@ -1100,7 +1100,9 @@ function driveRival(r, dt) {
             // (alongside: overlapping in length, and already clear to one side. A car on its tail is not alongside: it holds its line)
             if (Math.abs(gap) < 5.4) { const off = Math.abs(ol - r.lat); if (Math.abs(gap) < 4.2 && off > 1.7 && off < 4.6) (room || (room = [])).push(ol); continue; }
             // (it looks about a second and a half ahead at the speed it is catching the car: time enough to move across)
-            if (TRACK.tightWalls || gap < 0 || gap > nearest || gap > 12 + (r.v - o.v) * 1.5 || Math.abs(ol - r.lat) > 2.4 || o.v > r.v - 0.5) continue;   // (between close walls the rivals already wait their turn: see above)
+            // (between close walls the rivals already wait their turn (see above), but only from close by: a car stopped or
+            // crawling on the road ahead, 15 m/s or more slower, is looked out for here too, or it would be hit flat out)
+            if ((TRACK.tightWalls && o.v > r.v - 15) || gap < 0 || gap > nearest || gap > 12 + (r.v - o.v) * 1.5 || Math.abs(ol - r.lat) > 2.4 || o.v > r.v - 0.5) continue;
             nearest = gap; dodge = ol;
             // (it never waits for ever: held nearly at a standstill behind a car for a few seconds, it stops waiting and
             // squeezes by, with a nudge if it must. A car parked on the road must not hold the whole field up.)

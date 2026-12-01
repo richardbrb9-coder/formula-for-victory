@@ -779,8 +779,12 @@ Settings says, and takes the Bumps line out of Settings.
 - Any overlap is taken out at once (twice a step, for three cars in a heap): the car that drove into the other is the
   one put back; half each if neither did. Driving into the side of a car also scrubs a little off your own speed.
   Cars stay on the ground; a pushed rival is kept inside the walls, and your own car meets the barrier as it always has.
-- A car standing at its pit stop is not moved.
-- The rivals look where they are going (`driveRival`): on every circuit they go round a slower car ahead (or lift
+- A car standing at its pit stop is not moved. On a street circuit (`tightWalls`) a rival passes through a rival
+  slowing for its bay, standing in it or pulling out, as with Classic (your own car never does).
+- A rival held nearly still against other cars for 2.5 seconds (`SHUNT.stuck`) passes through the other rivals until
+  it is going again, so a knot of cars at a square corner can never hold each other still for good.
+- The rivals look where they are going (`driveRival`): on every circuit they go round a slower car ahead (between a street circuit's walls they queue instead, and
+  only look out from further off for a car 15 m/s or more slower) (or lift
   until they can, but never for more than a few seconds: a car parked on the road cannot hold the field up), leave a
   car alongside its room, and drift back to their line after a push.
 - The numbers are all in one place (`SHUNT` in `race.js`): the box, the bounce, the two caps, how soon they come
