@@ -34,20 +34,32 @@
     //   __nativePads.drop(i)                         pad i has gone
     // Each one is kept in the same shape as a browser's pad, so nothing else here can tell the difference. While the
     // flag is set the browser's own pads are not looked at AT ALL. An ordinary browser never sets it, and carries on
-    // exactly as before. (__nativePadQ: pads the app sent before this file had loaded.)
+    // exactly as before. (__nativePadQ: pads the app sent before this file had loaded.) The app also adds
+    // "FFVPadBridge/" to the browser's name, so the flag is there from the very start, before the app has said anything.
+    // A press that the app says began and ended before the game last looked (a very quick tap, or a busy moment) is
+    // kept down until the game has seen it once (unseen / late), so that no press is lost.
+    if (/\bFFVPadBridge\//.test(navigator.userAgent || '')) window.__nativePadBridge = true;
     const nat = [];
     let fromApp = false;
     function natSet(i, name, b, a) {
         i = +i; if (!(i >= 0 && i < 4)) return;
         let g = nat[i];
-        if (!g) g = nat[i] = { index: i, id: '', connected: true, mapping: 'standard', native: true, timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+        if (!g) g = nat[i] = { index: i, id: '', connected: true, mapping: 'standard', native: true, timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0, unseen: false, late: false })) };
         if (name) g.id = String(name);
-        for (let j = 0; j < 17; j++) { const v = Math.max(0, Math.min(1, +(b && b[j]) || 0)), x = g.buttons[j]; x.value = v; x.pressed = x.touched = v > 0.5; }
+        for (let j = 0; j < 17; j++) {
+            const v = Math.max(0, Math.min(1, +(b && b[j]) || 0)), x = g.buttons[j], on = v > 0.5;
+            if (on) { if (!x.pressed) x.unseen = true; x.late = false; }
+            else if (x.unseen) { x.late = true; continue; }        // (let go before the game saw it: stays down until it has)
+            x.value = v; x.pressed = x.touched = on;
+        }
         for (let j = 0; j < 4; j++) g.axes[j] = Math.max(-1, Math.min(1, +(a && a[j]) || 0));
         g.timestamp = performance.now();
         window.__nativePadBridge = true;
         pads(); adopt(g);
+        if (!slots.includes(i)) seenAll(g);                       // (not a player's controller: nothing waits to be seen)
     }
+    // the game has looked at this pad of the app's: its presses have been seen, and any that ended meanwhile end now
+    function seenAll(g) { for (const x of g.buttons) { x.unseen = false; if (x.late) { x.late = false; x.value = 0; x.pressed = x.touched = false; } } }
     function natDrop(i) { i = +i; if (!nat[i]) return; delete nat[i]; if (fromApp) drop(i); }
     window.__nativePads = { set: natSet, drop: natDrop, list: nat };
     const pads = () => {
@@ -118,6 +130,7 @@
             const g = list[slots[k]]; if (!g || !g.connected) { drop(slots[k]); continue; }
             const W = was[k];
             for (const i in BUTTONS) { const on = pressed(g, +i), name = BUTTONS[i]; if (on && !W[name]) press(k, name); W[name] = on; }
+            if (g.native) seenAll(g);
             // the left stick is a second D-pad for the menus (the D-pad's own presses are above); a held direction repeats
             const ax = g.axes[0] || 0, ay = g.axes[1] || 0, lim = W.stick ? 0.35 : 0.6;
             const stick = Math.abs(ax) > Math.abs(ay) ? (ax > lim ? 'right' : ax < -lim ? 'left' : '') : (ay > lim ? 'down' : ay < -lim ? 'up' : '');

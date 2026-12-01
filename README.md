@@ -526,15 +526,20 @@ wrapper does, and what the game does about each:
   scrambled: a PlayStation-style pad arrived with ○ doing what ✕ should and with no triggers at all, so nothing made
   the car go. So the app takes every controller button, stick and trigger before the WebView sees it and hands it to
   the game already in the standard order:
-  - `window.__nativePadBridge = true`: "the app is doing the controllers". The app sets it as each page loads and
-    again with every message. While it is set, `gamepad.js` does not look at the browser's own pads
+  - `window.__nativePadBridge = true`: "the app is doing the controllers". The app adds `FFVPadBridge/1` to the
+    browser's name (`navigator.userAgent`), so `gamepad.js` sets the flag itself as it loads, before the app has said
+    anything; the app also sets it with every message. While it is set, `gamepad.js` does not look at the browser's own pads
     (`navigator.getGamepads()`) at all; a pad it had already taken from the browser is let go, quietly.
   - `window.__nativePads.set(index, name, buttons, axes)`: controller `index` (0 for the first to be used, 1 for the
     second) as it is now. `buttons` is 17 numbers from 0 to 1 in the standard order (0 ✕, 1 ○, 2 □, 3 △, 4 L1, 5 R1,
     6 L2 and 7 R2 by how far they are squeezed, 8 create, 9 options, 10 and 11 the sticks pressed in, 12 to 15 the
     D-pad up, down, left, right, 16 the middle button); `axes` is the 4 stick numbers. `__nativePads.drop(index)`: it
     has gone. `gamepad.js` makes `__nativePads` itself; a message that arrives before it has loaded waits in
-    `window.__nativePadQ`.
+    `window.__nativePadQ`. A press that begins and ends between two looks by the game (a very quick tap, or a busy
+    moment) is kept down until the game has seen it once, so no press is lost.
+  - After each page load the app asks the page whether it has `__nativePads`. An older game (v28 or before, say one
+    still kept by the browser) says no, and the app then leaves the controllers to the WebView as it used to.
+    The middle (home) button is always left to the TV.
   - Each one is kept in the same shape as a browser's pad (`mapping: 'standard'`), so the driving, the ring, the
     hints, two players and "Controller 2 has come unplugged" all work exactly as in a browser. **An ordinary browser
     never sets the flag and uses the Gamepad API as before.**
