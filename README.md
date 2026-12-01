@@ -704,6 +704,7 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
 | `ffv_laps`, `ffv_difficulty`, `ffv_quali`, `ffv_team`, `ffv_units`, `ffv_raceCam`, `ffv_raceHelp`, `ffv_raceSound`, `ffv_raceEngine`, `ffv_volume`, `ffv_raceQuality`, `ffv_autoLevel` | Your choices on the menus and the racing screen |
 | `ffv_team2`, `ffv_raceCam2`, `ffv_split`, `ffv_rumble`, `ffv_tv` | Player 2's team and camera, how the screen splits, the controller's shake, the TV layout (new in Stage 11) |
 | `ffv_steer` | Touch steering: `stick` or `buttons` (new in Stage 12) |
+| `ffv_bumps` | Bumps between cars: `shunt` (the usual) or `classic` (new in Stage 13) |
 
 ## Sound
 
@@ -757,6 +758,39 @@ driver's sounds lean towards that driver's half of the screen.
 
 **Hearing them without the game.** `FFVSound.render(seconds, build)` plays the very same code into a recording
 (an `OfflineAudioContext`) instead of the speakers. The previews in `Stage 13/sounds/` were made that way.
+
+## Bumps between cars: Shunt and Classic (`race.js`)
+
+Settings has **Bumps: Shunt / Classic** (kept as `ffv_bumps`; Shunt unless you choose otherwise). In the code,
+`SHUNT_BUILT = false` puts every race on Classic whatever Settings says.
+
+**Shunt** (`shuntBumps`). Cars push each other about:
+
+- Each car is a box (two cars' middles can come within 4.7 m nose to tail, 1.95 m side by side). When two touch, the
+  speed they are closing at is shared between them along the line of the bump: equal weights, with a little bounce
+  (0.3).
+- **Hit from behind**, you lurch forward, and the car that hit you loses that speed. **Run into the back** of a car
+  and you are slowed to about its speed while it is shoved on. **From the side** you are pushed across the road, and
+  the nose twitches and straightens itself (under 1 degree on Easy, about 4 on Hard): never a spin.
+- Stopping a car that is driving into a bump is never capped (that is what keeps cars out of each other). The speed a
+  bump can *give* a car is: at most 9 m/s (20 mph) forwards and 3.4 m/s sideways, and the allowance takes about a
+  second and a half to come back. So it is a shove, never a launch, and leaning on a car does not bulldoze it along.
+- Any overlap is taken out at once (twice a step, for three cars in a heap): the car that drove into the other is the
+  one put back; half each if neither did. Driving into the side of a car also scrubs a little off your own speed.
+  Cars stay on the ground; a pushed rival is kept inside the walls, and your own car meets the barrier as it always has.
+- A car standing at its pit stop is not moved.
+- The rivals look where they are going (`driveRival`): on every circuit they go round a slower car ahead (or lift
+  until they can, but never for more than a few seconds: a car parked on the road cannot hold the field up), leave a
+  car alongside its room, and drift back to their line after a push.
+- The numbers are all in one place (`SHUNT` in `race.js`): the box, the bounce, the two caps, how soon they come
+  back, the scrub, and the twitch of the nose for each level of rivals.
+- A bump you are in shakes the camera a little, shakes the controller (not on the TV app, which has no shake) and
+  makes a thud, with a scrape for a side bump, from the side it came from.
+- **Grip, steering and braking are never touched.** Only speed and place change, and only at the moment of a bump.
+
+**Classic** (`classicBumps`) is the game exactly as it was before Stage 13, not a line changed: cars are round
+(2.6 m), you are pushed out of a rival's way and lose a little speed, and on open circuits the rivals pass through
+each other.
 
 ## Adding a circuit
 

@@ -1087,6 +1087,27 @@ function driveRival(r, dt) {
             }
         }
     }
+    // SHUNT bumps (see BUMPS BETWEEN CARS): now that cars push each other about, a rival looks where it is going on every
+    // circuit. A slower car ahead in its way: it goes round, and if there is no time for that it lifts until there is.
+    // A car right alongside: it leaves that car its room (see "room" below) instead of turning in on it.
+    let room = null;
+    if (shunting() && !stopped && !pitting && go && !window.__noDodge) {   // (__noDodge: testing only, rivals that look at nobody)
+        let nearest = 1e9;
+        for (const o of race.ff ? rivals : field) {
+            if (o === r || Math.abs(o.y - r.y) > 2) continue;
+            const od = o.isPlayer ? samples[o.idx].d : o.d, ol = o.isPlayer ? o.lastLat : o.lat;
+            let gap = (((od - r.d) % trackLen) + trackLen) % trackLen; if (gap > trackLen / 2) gap -= trackLen;
+            // (alongside: overlapping in length, and already clear to one side. A car on its tail is not alongside: it holds its line)
+            if (Math.abs(gap) < 5.4) { const off = Math.abs(ol - r.lat); if (Math.abs(gap) < 4.2 && off > 1.7 && off < 4.6) (room || (room = [])).push(ol); continue; }
+            // (it looks about a second and a half ahead at the speed it is catching the car: time enough to move across)
+            if (TRACK.tightWalls || gap < 0 || gap > nearest || gap > 12 + (r.v - o.v) * 1.5 || Math.abs(ol - r.lat) > 2.4 || o.v > r.v - 0.5) continue;   // (between close walls the rivals already wait their turn: see above)
+            nearest = gap; dodge = ol;
+            // (it never waits for ever: held nearly at a standstill behind a car for a few seconds, it stops waiting and
+            // squeezes by, with a nudge if it must. A car parked on the road must not hold the whole field up.)
+            if (gap < 7 + (r.v - o.v) * 0.45 && !(r.waited > 2.5)) { target = Math.min(target, Math.max(0, o.v) + Math.max(-4, (gap - 6.5) * 1.5)); if (r.v < 4) r.waited = (r.waited || 0) + dt; }
+        }
+        if (r.v > 9) r.waited = 0;
+    }
     // (on an open circuit the rivals normally pay each other no attention, but a car slowing for the pits, standing in
     // them or pulling out is a different matter: the car behind steers round it (below) and, until it is past, waits)
     if (PIT && r.ps && !TRACK.tightWalls && !stopped) {
@@ -1117,6 +1138,7 @@ function driveRival(r, dt) {
     // easing in and out of each move, so it never darts across the road
     const hwR = sampleAt(r.d + r.v * 0.4).hw; let latTarget = Math.max(-hwR + 1.3, Math.min(hwR - 1.3, lineAt(r.d + r.v * 0.4) * 0.9 + r.lineOffset));
     if (dodge != null && (TRACK.tightWalls || Math.abs(latTarget - dodge) < 2.9)) { let side = r.lat >= dodge ? 1 : -1; if (Math.abs(dodge + side * 2.9) > hwR - 1.2) side = -side; latTarget = Math.max(-hwR + 1.2, Math.min(hwR - 1.2, dodge + side * 2.9)); }
+    if (room && !pitting) { for (const ol of room) latTarget = ol > r.lat ? Math.min(latTarget, ol - 2.1) : Math.max(latTarget, ol + 2.1); latTarget = Math.max(-hwR + 1, Math.min(hwR - 1, latTarget)); }   // (a car alongside keeps its room, as far as the road allows)
     if (pitting) latTarget = pitLat;
     // (a car coming into or out of its bay may move across a little more briskly than its speed would normally allow)
     const maxLatV = stopped ? 0 : Math.max(pitting && r.v > 2 ? 2.2 : 0, Math.min(4.5, r.v * 0.09)), wantV = Math.max(-maxLatV, Math.min(maxLatV, (latTarget - r.lat) * 1.2));
@@ -1144,8 +1166,140 @@ function crash(a, b, nx, nz, dv) {
     const sev = Math.max(0.2, Math.min(1, dv / 12));
     carHit(a, nx, nz, sev, b.design.paint, false); carHit(b, -nx, -nz, sev, a.design.paint, false);
 }
-// keep cars from driving through each other
-function collisions() {
+// =====================================================================
+//  BUMPS BETWEEN CARS. There are two ways, chosen in Settings ("Bumps", kept as ffv_bumps):
+//
+//  SHUNT (the usual): cars push each other about, like real ones. Each car is a box the size of the car. When two
+//  touch, the speed they are closing at is shared out between them along the line of the bump (equal weights, with a
+//  little bounce). So: hit from behind, you lurch forward and the car that hit you is slowed; run into the back of a
+//  car and you are slowed while it is shoved on; a car coming across into your side pushes you across the road, with
+//  a small twitch of the nose that straightens itself (hardly any on Easy, a mild wobble on Hard). Any overlap is
+//  taken out at once (the car that drove into the other is the one put back), so no car can drive through another or
+//  get stuck inside it. How much speed a bump can GIVE a car is capped (SHUNT.lurch forwards, SHUNT.shove sideways),
+//  and the allowance takes a second or two to come back: so it is a shove and never a launch, and leaning on a car
+//  does not bulldoze it along. Cars stay on the ground and inside the walls. The rivals look where they are going (see driveRival): they go round a
+//  slower car instead of ramming it, leave a car alongside its room, and drift back to their line after a push.
+//  Only the cars' speed and place change, and only at the moment of a bump: grip, steering and braking are never touched.
+//
+//  CLASSIC: exactly as the game was before (classicBumps below, not a line of it changed): cars are round, you are
+//  pushed out of a rival's way and lose a little speed, and the rivals pass through each other.
+//
+//  SHUNT_BUILT is the one switch in the code: false puts every race on Classic, whatever Settings says.
+// =====================================================================
+const SHUNT_BUILT = true;
+// len, wid: how close two cars' middles can come, nose to tail and side by side (metres: a touch under the car's own
+// 5.5 by 2.0, so wheels can just overlap). bounce: how springy a bump is. lurch, shove: the most speed (m/s) a car can be
+// given, forwards and sideways; again: seconds for that allowance to come back (so leaning on a car does not keep
+// shoving it). scrub: how much of the sideways speed you drive into a car with comes off your own speed. slide: seconds for a sideways push to die away. spring, damp,
+// kick: the twitch of the nose after a side bump, by level of rivals (damp: higher settles at once; kick: how big).
+const SHUNT = { len: 4.7, wid: 1.95, bounce: 0.3, lurch: 9, shove: 3.4, again: 1.5, scrub: 0.5, slide: 0.3, spring: 60, damp: { easy: 16, medium: 11, hard: 6.5 }, kick: { easy: 0.3, medium: 0.55, hard: 0.95 } };
+let bumps = 'shunt';
+const shunting = () => SHUNT_BUILT && (window.__bumps || bumps) === 'shunt';   // (__bumps: testing only)
+// keep cars from driving through each other (h: the length of this step of the driving, in seconds)
+function collisions(h = 0.01) { if (shunting()) shuntBumps(h); else classicBumps(); }
+// what a car carries for the bumps: which way it points, a sideways push that is dying away (yours only: a rival's
+// goes into its own sideways speed), the twitch of the nose, how much speed it has just been given, and when it last
+// made a noise
+const shuntOf = c => c.sh || (c.sh = { fx: 1, fz: 0, pvx: 0, pvz: 0, wob: 0, wobV: 0, got: 0, gotSide: 0, fxAt: -9, rubAt: -9, still: false, hit: false, touch: 0 });
+// A bump changes car c's speed by j metres a second in the direction (ux, uz). vu is how fast the car was already going
+// that way (negative: it was driving INTO the bump). Stopping a car driving into a bump is never capped: that is what
+// keeps cars out of each other. What is left over is speed the car is GIVEN, and that is capped (SHUNT.lurch nose to
+// tail, SHUNT.shove side to side). Along the car the change goes into its speed; across the car it is a sideways push.
+function shuntPush(c, ux, uz, j, nose, vu) {
+    const S = c.sh; if (S.still || !(j > 0)) return;
+    const own = Math.min(j, Math.max(0, -vu)), key = nose ? 'got' : 'gotSide', given = Math.min(j - own, Math.max(0, (nose ? SHUNT.lurch : SHUNT.shove) - S[key]));
+    S[key] += given; j = own + given;
+    const jl = j * (ux * S.fx + uz * S.fz), jx = j * ux - jl * S.fx, jz = j * uz - jl * S.fz;
+    c.v = Math.max(c.isPlayer ? -6 : 0, c.v + jl - (nose ? 0 : Math.min(1.5, own * SHUNT.scrub) * Math.sign(c.v)));   // (driving into the side of a car scrubs off some of your own speed)
+    if (c.isPlayer) { S.pvx += jx; S.pvz += jz; }
+    else { const n = samples[c.idx].n; c.latV = Math.max(-6, Math.min(6, c.latV + jx * n.x + jz * n.z)); }
+}
+// move car c by (mx, mz) metres (a rival runs on its line round the lap, so its place along and across the road moves too)
+function shuntMove(c, mx, mz) {
+    c.x += mx; c.z += mz;
+    if (!c.isPlayer) { const S = c.sh, n = samples[c.idx].n; c.d += mx * S.fx + mz * S.fz; c.lat += mx * n.x + mz * n.z; S.hit = true; }
+}
+function shuntBumps(h) {
+    const all = race.ff ? rivals : field, go = race.phase === 'go' || race.phase === 'done', ease = Math.max(0, 1 - h / SHUNT.again), st = race.shunt || (race.shunt = { n: 0, deep: 0, hold: 0, hardest: 0 });
+    for (const c of all) {
+        const S = shuntOf(c); S.fx = Math.cos(c.heading); S.fz = -Math.sin(c.heading); S.hit = false; S.touching = false;
+        S.still = !go || (c.isPlayer ? !!c.pit : !!(c.ps && c.ps.state === 'stop'));   // (a car standing at its pit stop is not to be moved)
+        S.got *= ease; S.gotSide *= ease;
+    }
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < all.length; i++) for (let k = i + 1; k < all.length; k++) {
+        const a = all[i], b = all[k], dx = b.x - a.x, dz = b.z - a.z;
+        if (dx * dx + dz * dz > 30 || Math.abs(a.y - b.y) >= 2) continue;   // (far apart, or one on a bridge above the other)
+        const A = a.sh, B = b.sh;
+        // the way the pair is going (if they point opposite ways, the first car's way), and the way across it
+        let fx = A.fx + B.fx, fz = A.fz + B.fz; const fl = Math.hypot(fx, fz); if (fl < 0.5) { fx = A.fx; fz = A.fz; } else { fx /= fl; fz /= fl; }
+        const along = dx * fx + dz * fz, across = dz * fx - dx * fz, pl = SHUNT.len - Math.abs(along), pw = SHUNT.wid - Math.abs(across);
+        if (pl <= 0 || pw <= 0) continue;
+        // nose to tail, or side to side? Whichever overlap is the smaller is the way out. (nx, nz): from a towards b.
+        const nose = pl < pw, sg = (nose ? along : across) >= 0 ? 1 : -1, nx = (nose ? fx : -fz) * sg, nz = (nose ? fz : fx) * sg, pen = nose ? pl : pw;
+        const wa = A.still ? 0 : 1, wb = B.still ? 0 : 1, w = wa + wb; if (!w) continue;
+        A.touching = B.touching = true;
+        // how fast each is going along that line (its speed along itself, plus its sideways speed), and so how fast they are closing
+        const an = a.isPlayer ? null : samples[a.idx].n, bn = b.isPlayer ? null : samples[b.idx].n;
+        const avx = A.fx * a.v + (an ? an.x * a.latV : A.pvx), avz = A.fz * a.v + (an ? an.z * a.latV : A.pvz), bvx = B.fx * b.v + (bn ? bn.x * b.latV : B.pvx), bvz = B.fz * b.v + (bn ? bn.z * b.latV : B.pvz);
+        const aIn = avx * nx + avz * nz, bIn = -(bvx * nx + bvz * nz), closing = aIn + bIn, dv = Math.abs(a.v - b.v);
+        // Taking the overlap out: the car that drove into the other is the one put back (both, in the share they drove
+        // in; half each if neither did). So you cannot bulldoze a car along or aside just by leaning on it: it has to
+        // be given speed by a bump, and that is capped.
+        const ia = Math.max(0, aIn) * wa, ib = Math.max(0, bIn) * wb, sa = ia + ib > 0.05 ? ia / (ia + ib) : wa / w;
+        shuntMove(a, -nx * pen * sa, -nz * pen * sa); shuntMove(b, nx * pen * (1 - sa), nz * pen * (1 - sa));
+        if (pass) continue;   // (the second look only takes out any overlap the first one made with a third car)
+        if (!race.ff) st.deep = Math.max(st.deep, pen);
+        if (closing > 0) {
+            const j = (1 + (closing > 1.5 ? SHUNT.bounce : 0)) * closing / w;   // (equal weights: half each. A car that can't be moved gives it all back)
+            shuntPush(a, -nx, -nz, j * wa, nose, -aIn); shuntPush(b, nx, nz, j * wb, nose, -bIn);
+            // a side bump twitches the nose away from where it was hit (it straightens by itself: see below)
+            if (!nose && closing > 0.8) {
+                const size = Math.min(1, closing / 3) * Math.min(1, Math.abs(along) / 1.5) * SHUNT.kick[difficulty], turn = (along >= 0 ? 1 : -1) * sg;
+                if (a.isPlayer) A.wobV += turn * size; else if (wa) a.heading += turn * size * 0.03;
+                if (b.isPlayer) B.wobV += turn * size; else if (wb) b.heading += turn * size * 0.03;
+            }
+        }
+        if (race.ff) continue;   // (the rivals being hurried to the finish out of sight: nothing to see or hear)
+        const human = a.isPlayer || b.isPlayer, now = race.raceTime, cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
+        if (closing > 1.2 && now - Math.max(A.fxAt, B.fxAt) > 0.22) {
+            A.fxAt = B.fxAt = now; st.n++; st.hardest = Math.max(st.hardest, closing);
+            shuntNoise(a, b, cx, cz, closing, nose);
+            for (const c of [a, b]) if (c.isPlayer) { jolt(c, Math.min(0.5, 0.1 + closing / 30)); shake(c.seat, 0.25 + Math.min(0.45, closing / 20), 0.25, Math.min(260, 90 + closing * 9)); efx.bump(Math.min(0.55, 0.12 + closing / 28)); }
+            if (human && closing > 4) { efx.sparksAt(cx, a.y + 0.5, cz, -nx, -nz, 14); if (race.phase === 'go') for (const c of [a, b]) if (c.isPlayer && !c.pit) c.crashed = true; }   // (crashed: no "clean race" trophy, as with the Classic bumps)
+        } else if (!nose && human && dv > 1.5 && now - Math.max(A.rubAt, B.rubAt) > 0.45) { A.rubAt = B.rubAt = now; shuntNoise(a, b, cx, cz, 0, false); }   // (rubbing along each other)
+        // marks on the cars (looks only: see damage.js), as with the Classic bumps
+        if (human) crash(a, b, nx, nz, Math.max(closing, nose ? dv : 0)); else if (closing > 1.5) crash(a, b, nx, nz, Math.min(5, closing * 0.5));
+    }
+    for (const c of all) {
+        const S = c.sh;
+        S.touch = S.touching ? S.touch + h : 0; if (S.touch > st.hold && !race.ff) st.hold = S.touch;   // (for testing: the longest any car has been held against another)
+        if (c.isPlayer) {
+            if (c.pit || !go) { S.pvx = S.pvz = S.wob = S.wobV = 0; continue; }
+            // the sideways push carries the car across the road and dies away; the twitch of the nose swings back and settles
+            if (S.pvx || S.pvz) { c.x += S.pvx * h; c.z += S.pvz * h; const k = Math.max(0, 1 - h / SHUNT.slide); S.pvx *= k; S.pvz *= k; if (Math.abs(S.pvx) + Math.abs(S.pvz) < 0.01) S.pvx = S.pvz = 0; }
+            if (S.wob || S.wobV) {
+                S.wobV += (-SHUNT.spring * S.wob - SHUNT.damp[difficulty] * S.wobV) * h; const turn = S.wobV * h; S.wob += turn; c.heading += turn;
+                if (Math.abs(S.wob) < 1e-4 && Math.abs(S.wobV) < 1e-3) { c.heading -= S.wob; S.wob = S.wobV = 0; }
+            }
+        } else if (S.hit) {   // a rival that was pushed: never through a wall
+            const s = samples[c.idx], hi = s.wl - 1.15, lo = -(s.wr - 1.15);
+            if (c.lat > hi) { c.lat = hi; if (c.latV > 0) c.latV = 0; } else if (c.lat < lo) { c.lat = lo; if (c.latV < 0) c.latV = 0; }
+        }
+    }
+}
+// the noise of a bump, for whichever driver is nearest: louder the harder it was, quieter from further off, and from its side
+function shuntNoise(a, b, cx, cz, closing, nose) {
+    let who = null, best = 1e9, other = null;
+    for (const hm of humans) { const mine = hm === a || hm === b, d = mine ? 0 : Math.hypot(cx - hm.x, cz - hm.z); if (d < best) { best = d; who = hm; other = mine ? (hm === a ? b : a) : null; } }
+    if (!who || best > 60) return;
+    const S = shuntOf(who), tx = (other ? other.x : cx) - who.x, tz = (other ? other.z : cz) - who.z, pan = Math.max(-0.8, Math.min(0.8, (tz * S.fx - tx * S.fz) / Math.max(1.5, Math.hypot(tx, tz)))) + (split && !splitStack ? (who.seat.i ? 0.45 : -0.45) : 0);
+    const vol = Math.max(0.15, Math.min(1, closing / 13)) / (1 + best / 12);
+    if (!soundOn || !window.playSound) return;
+    if (closing > 0) window.playSound('thud', { vol: nose ? vol : vol * 0.7, pan });
+    if (!nose) window.playSound('scrape', { vol: Math.max(0.3, vol), pan });
+}
+// The Classic bumps: the game as it was before the shunts. Kept whole, so "Classic" in Settings is exactly the old game.
+function classicBumps() {
     const all = race.ff ? rivals : field;   // (ff: the rivals finishing their race quickly, see classify. The drivers come first in the list)
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
         const a = all[i], b = all[j], dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz), min = 2.6;
@@ -1307,7 +1461,7 @@ function classify() {
         let racing = false; for (const r of rivals) if (r.finished == null) { racing = true; break; }
         if (!racing) break;
         for (const r of rivals) driveRival(r, 0.01);
-        collisions(); race.raceTime += 0.01;
+        collisions(0.01); race.raceTime += 0.01;
     }
     const rows = field.map((c, k) => ({ k, c, name: c.design.driver, team: c.design.name, teamIdx: c.design.teamIdx, colour: c.design.paint, total: c.finished,
         // lap 1 is timed from the green light (like a real race), so the laps add up to the race time
@@ -2206,7 +2360,7 @@ function frame(now) {
     const steps = Math.ceil(dt / 0.01), h = dt / steps, timed = race.phase === 'go' || race.phase === 'done';
     // (two players: each driver's car is moved once in each step, on that driver's own seat, and never again when the
     // picture is drawn twice)
-    for (let i = 0; i < steps; i++) { if (timed) race.raceTime += h; for (const s of seats) { use(s); drivePlayer(h); } rivals.forEach(r => driveRival(r, h)); collisions(); }
+    for (let i = 0; i < steps; i++) { if (timed) race.raceTime += h; for (const s of seats) { use(s); drivePlayer(h); } rivals.forEach(r => driveRival(r, h)); collisions(h); }
     use(seats[0]);
     if (race.limit != null && race.phase === 'go' && race.raceTime >= race.limit) finishRace();   // (two players: the second driver has run out of time)
     // the replay tape: every car, ten times a second, from the start until a few seconds after you finish
@@ -2640,7 +2794,7 @@ export function start(opts) {
     }
     if (!renderer) return false;
     // (these can also be changed on the Settings screen between races)
-    soundOn = store('raceSound', true) !== false; engineOn = store('raceEngine', true) !== false; help = store('raceHelp', true) !== false;
+    soundOn = store('raceSound', true) !== false; engineOn = store('raceEngine', true) !== false; help = store('raceHelp', true) !== false; bumps = store('bumps', 'shunt') === 'classic' ? 'classic' : 'shunt';
     document.getElementById('race-stage').classList.toggle('steer-stick', steerMode() === 'stick'); stickLetGo();
     document.getElementById('race-sound').classList.toggle('active', soundOn);
     document.getElementById('race-engine').classList.toggle('active', engineOn);
@@ -2738,7 +2892,12 @@ export function testLap(n) { player.lap = n; player.half = true; }   // testing 
 export function pitOverlapForTest() { let n = 0; for (const a of rivals) for (const b of rivals) if (a !== b && a.ps && (a.ps.state || race.raceTime < a.ps.out) && Math.hypot(a.x - b.x, a.z - b.z) < 1.8) n++; return n; }   // testing only: rivals driving through a car in or near the pits
 export function lapsForTest() { return field.map(r => ({ laps: r.laps.map(t => +t.toFixed(2)), plan: r.ps ? r.ps.plan : null, lap: r.lap, fin: r.finished })); }   // testing only: every car's lap times
 // testing only: put rival k anywhere on the lap (metres from the line) at a speed, and optionally give it another pace (1 is your own car's)
-export function rivalSetForTest(k, d, v, pace) { const r = rivals[k]; if (!r) return false; r.d = Math.floor(r.d / trackLen) * trackLen + d; r.v = v; if (pace) r.perf = perf(r.stats, pace); r.boostWait = 1e9; return true; }
+export function rivalSetForTest(k, d, v, pace, lat, line) { const r = rivals[k]; if (!r) return false; r.d = Math.floor(r.d / trackLen) * trackLen + d; r.v = v; if (pace) r.perf = perf(r.stats, pace); r.boostWait = 1e9; if (lat != null) { r.lat = lat; r.latV = 0; } if (line != null) r.lineOffset = line; return true; }   // (lat: metres across the road; line: how far from the racing line it likes to drive)
+// testing only: the bumps. Which way is on, every car's place and speed, how many pairs of cars overlap just now (as boxes, by more than 20 cm), and what the shunts have counted
+export function shuntForTest(reset, tune) { if (reset && race) race.shunt = null; if (tune) Object.assign(SHUNT, tune); let over = 0; for (let i = 0; i < field.length; i++) for (let k = i + 1; k < field.length; k++) { const a = field[i], b = field[k], dx = b.x - a.x, dz = b.z - a.z; let fx = Math.cos(a.heading) + Math.cos(b.heading), fz = -Math.sin(a.heading) - Math.sin(b.heading); const fl = Math.hypot(fx, fz); if (fl < 0.5) { fx = Math.cos(a.heading); fz = -Math.sin(a.heading); } else { fx /= fl; fz /= fl; } if (Math.abs(a.y - b.y) < 2 && SHUNT.len - Math.abs(dx * fx + dz * fz) > 0.2 && SHUNT.wid - Math.abs(dz * fx - dx * fz) > 0.2) over++; }
+    return { mode: shunting() ? 'shunt' : 'classic', t: race && +race.raceTime.toFixed(2), over, stat: race && race.shunt ? { n: race.shunt.n, deep: +race.shunt.deep.toFixed(3), hold: +race.shunt.hold.toFixed(2), hardest: +race.shunt.hardest.toFixed(1) } : null,
+        cars: field.map(c => ({ d: +(c.isPlayer ? samples[c.idx].d : ((c.d % trackLen) + trackLen) % trackLen).toFixed(1), lat: +(c.isPlayer ? c.lastLat : c.lat).toFixed(2), v: +c.v.toFixed(2), h: +c.heading.toFixed(3), wob: c.sh ? +(c.sh.wob * 57.3).toFixed(2) : 0, latV: c.isPlayer ? (c.sh ? +Math.hypot(c.sh.pvx, c.sh.pvz).toFixed(2) : 0) : +c.latV.toFixed(2) })) }; }
+export function bumpsForTest(v) { if (v) bumps = v === 'classic' ? 'classic' : 'shunt'; return bumps; }   // testing only
 // testing only: a pass seen from outside: how far you are ahead of rival k along the lap (metres, negative while behind), both speeds, and what your car is getting
 export function passForTest(k = 0) { const r = rivals[k], d = samples[player.idx].d; let g = (((d - r.d) % trackLen) + trackLen) % trackLen; if (g > trackLen / 2) g -= trackLen; return { gap: +g.toFixed(1), d: Math.round(d), v: +player.v.toFixed(2), rv: +r.v.toFixed(2), slip: !!player.slip, on: !!player.boostOn, left: player.boosts, top: +player.perf.vmax.toFixed(2), rtop: +r.perf.vmax.toFixed(2) }; }
 export function rivalsBoostForTest() { return rivals.map(r => !!r.boostOn); }   // testing only
