@@ -71,7 +71,8 @@ championship is still six races; the Extreme championship has all ten.
 | `flag.js` | The chequered flag: the marshal on a stand by the finish line, the waving cloth, and the little flags beside "You win!" |
 | `season.js` | The championship's rules, for the normal season and the Extreme one: the races, the points, the tables, saving and mending a season |
 | `championship.js` | The championship's screens: the first screen with both championships, a new season, the season so far, after each race, the champion |
-| `sound.js` | The volume control every sound goes through, menu taps, countdown beeps, the crowd and the fanfare |
+| `sound.js` | The volume control and the limiter every sound goes through; the short sounds: menu taps, the start lights' beeps, the team radio, the pit stop, bumps and scrapes, the chequered flag, the crowd and the fanfare |
+| `soundfx.js` | What one driver hears while racing (`RaceSound`): engine, turbo and electric whine, gear changes, tyres, kerbs, gravel, wind, the rivals near by, the crowd, the cockpit's own mix |
 | `race.js` | The racing: driving, rivals, cameras, HUD, minimap, the position tower, results, podium, replay, sound; one driver's "seat" or two on a split screen |
 | `track.js` | Turns a circuit's data into the road: samples every 2 m, road, kerbs, run-off, barriers, grid, gantry |
 | `circuits/index.js` | The list of circuits |
@@ -91,7 +92,7 @@ championship is still six races; the Extreme championship has all ten.
 | `sponsors.js`, `circuits/dressing.js` | The twelve made-up trackside sponsors (names, colours, marks, who sponsors which race, the one picture they share), and where their banners, boards and painted logos go round a circuit |
 | `backdrop.js` | The far distance: each circuit's photographed sky, painted horizon, haze, light and colour grade |
 | `tools/bake_sky.py` | Turns a Poly Haven sky photo (.hdr) into the two small pictures the game uses |
-| `formula.js`, `carmodel.js`, `cockpit.js`, `suspension.js`, `damage.js`, `effects.js`, `post.js`, `reflections.js`, `soundfx.js`, `weather.js`, `scenery.js`, `trackdetail.js`, `standdata.js` | Carried over from Supercar Legends (some trimmed) |
+| `formula.js`, `carmodel.js`, `cockpit.js`, `suspension.js`, `damage.js`, `effects.js`, `post.js`, `reflections.js`, `weather.js`, `scenery.js`, `trackdetail.js`, `standdata.js` | Carried over from Supercar Legends (some trimmed) |
 | `sw.js`, `manifest.json`, `icon-*.png` | Installing and working offline |
 
 ## Teams and drivers (`teams.js`)
@@ -706,14 +707,56 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
 
 ## Sound
 
-- Every sound must go to `window.audioOut()` (never straight to the speakers), so the volume and mute work on it.
-- `ffv_raceSound` is the mute and `ffv_volume` is 1, 2 or 3. The loudspeaker button, Settings and the racing screen's
-  Sound button all change the same setting.
+Every sound in the game is made in code with the Web Audio API, from tones and noise, except the four engine
+recordings in `sounds/` that the race has always had (see Credits). Stage 13 added no recordings and nothing to
+download: the whole upgrade is code. There are no voices, no theme tunes and nothing taken from any broadcast.
+
+**The path every sound takes.** A sound goes to `window.audioOut()` (never straight to the speakers): the volume knob
+(`ffv_volume`: 1, 2 or 3) and the mute (`ffv_raceSound`). After the knob comes a **limiter** (`limiter` in `sound.js`:
+a fast compressor, threshold -6 dB, ratio 14, with the browser's own make-up gain taken off again), so however many
+sounds pile up nothing is ever harsh or clipped: ordinary sounds are as loud as they always were, and the very loudest
+come out about 5 dB under full scale. The
+racing sounds first share one gentler compressor of their own (`raceBus` in `soundfx.js`), so a pack of cars never
+drowns your own engine.
+
+**What one driver hears (`RaceSound` in `soundfx.js`).** `race.js` tells it about thirty times a second what the car
+is doing (`updateEngine`), and it turns that into sound:
+
+| Sound | How it is made | What drives it |
+|---|---|---|
+| Engine | One oscillator playing a wave built from 18 harmonics (a `PeriodicWave`), through a filter that opens as GO is pressed, layered with the two recordings once they have loaded | Revs follow the car's speed through the six gears the dials show |
+| Gear changes | Up: the engine is cut for 85 ms, then a pop. Down: a 130 ms blip of revs and a bark. Lifting off at high revs: pops and crackles, and the turbo letting go | The gear changing; GO let go |
+| Turbo and electric motor | A sine that spools up slowly with GO held; a triangle wave that follows the car's speed and is loudest on the brakes (harvesting) | Revs, speed, the brake pedal |
+| Tyres | Narrow-band noise: a squeal that grows with how far past their grip the tyres are, and a chirp at the first bite of hard braking at speed | `latK` and `brakeK` on the car (set for the sounds only) |
+| Kerbs, grass, gravel | A buzz at the rate the wheels cross the kerb's ridges; a rumble on grass; a brighter one with crunching stones on gravel | The suspension's bumps; the surface under the car |
+| Wind, air intake | Low-passed noise that rises with speed; band-passed noise that follows the revs (loud in the cockpit) | Speed; revs and GO |
+| Rivals | The nearest three (two each with two players), each from its own side, quieter and duller with distance, with a Doppler shift, and a whoosh as one goes by or is passed. A car keeps its own voice while it is near | Where the other cars are |
+| Crowd | A wobbling murmur within about a hundred metres of a grandstand (`crowdNear` in `race.js`, from the circuit's own list of stands) | Where you are on the lap |
+| The view | In the cockpit: the engine and intake up, everything outside through a 1.5 kHz low-pass. A tunnel or a street circuit adds an echo | The camera |
+
+**The short sounds (`playSound(name, how)` in `sound.js`).** The start: `light` as each of the five red lights comes
+on (0.7 s apart, all on by 3.5 s) and `lightsout` at 4 s. The team radio: `radio` (a click, a crackle, two notes
+through a small speaker, never a voice) just before a message from the team: the pit call ("Box, box!"), the lap
+board, "Final lap!", DRS all used up. The pit stop: `jackup`, `gun` (the wheel gun's rattle, at each tap), `jackdown`,
+`pitgo`. Bumps: `thud` and `scrape`, with `how = { vol, pan }` for how hard and from which side. The flag: `chequer`,
+then the crowd's cheer as before.
+
+**Two players** share one mix: an engine each (a little quieter), two rivals' voices each, and, side by side, each
+driver's sounds lean towards that driver's half of the screen.
+
+**Keeping it light and tidy.**
+- One loop of noise feeds wind, ground, tyres, intake and crowd; one oscillator makes the engine's whole tone.
+- The sounds are told the news thirty times a second, not every frame, and each setting is replaced, never queued.
+- `RaceSound.stop()` (the end of a race, a pause, the Sound button) fades out and then stops every source and
+  unplugs every part, so nothing is left behind from race to race. Short sounds unplug themselves when they end.
 - When the app is hidden the whole sound system is put to sleep; cheers and the fanfare are cut off on leaving a screen.
-- Sounds are only made while the sound system is running, and each short sound unplugs itself when it ends (a
-  listener used once). Before, every beep asked for while it was asleep waited in a pile and was never cleared away.
+- Sounds are only made while the sound system is running (after the first tap, key or button: on the TV app,
+  `window.__nativeTap`).
 - The racing screen's own listeners on the window (keys, losing focus, the app being hidden) are added as a race
   starts and all taken away together on leaving it (`listen` and `unlisten` in `race.js`, one AbortController).
+
+**Hearing them without the game.** `FFVSound.render(seconds, build)` plays the very same code into a recording
+(an `OfflineAudioContext`) instead of the speakers. The previews in `Stage 13/sounds/` were made that way.
 
 ## Adding a circuit
 
@@ -911,4 +954,4 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
 
 Circuit maps © OpenStreetMap contributors (ODbL). three.js (MIT). Fonts under the SIL Open Font Licence. Textures, skies
 and tree models from Poly Haven (CC0). Skies: Kloofendal 43d Clear, Farm Field, Qwantani Late Afternoon and Kloofendal
-Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa and Australia share Farm Field; São Paulo shares Monaco's Kloofendal; Las Vegas, Jeddah and Singapore use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one).
+Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa and Australia share Farm Field; São Paulo shares Monaco's Kloofendal; Las Vegas, Jeddah and Singapore use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one). Every other sound is made in code: Stage 13's sound upgrade added no recordings, samples or downloads of any kind.

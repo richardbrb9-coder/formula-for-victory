@@ -3,9 +3,13 @@
 //
 //   getAudio()        the sound system (made on the first tap; null while the app is hidden)
 //   audioOut()        where every sound must be sent (never straight to the speakers), so the volume and mute work
-//   playSound(name)   'click', 'go', 'back', 'rev', 'win', 'lose', 'low', 'high' (countdown), 'cheer', 'bigcheer', 'fanfare',
-//                     'flip' and 'deal' (the Driver Cards), 'whoosh' and 'drs' (the rush of air; DRS opening), 'gun', 'pit' and 'pitdone'
-//                     (the pit stop), 'trophy' (a trophy won)
+//   playSound(name, how)   'click', 'go', 'back', 'rev', 'win', 'lose', 'low', 'high' (countdown), 'cheer', 'bigcheer', 'fanfare',
+//                     'flip' and 'deal' (the Driver Cards), 'whoosh' and 'drs' (the rush of air; DRS opening), 'trophy' (a trophy won),
+//                     the start: 'light' (each red light coming on), 'lightsout'; 'chequer' (the chequered flag);
+//                     the pit stop: 'pit', 'jackup', 'gun' (the wheel gun's rattle), 'jackdown', 'pitgo', 'pitdone';
+//                     'radio' (the team radio opening: a click, a crackle and two short notes. Never a voice);
+//                     bumps: 'thud' and 'scrape'. how: { vol: 0 to 1, how hard; pan: -1 left to 1 right } (both optional)
+//   FFVSound.render(seconds, build)   testing: the same sounds made into a recording instead of the speakers
 //   stopLongSounds()  cut off a cheer or fanfare that is still playing (leaving a screen, pausing)
 //   FFVSound          { on, volume, setOn(bool), setVolume(1|2|3) }: remembered as ffv_raceSound and ffv_volume
 //
@@ -25,11 +29,21 @@
         try {
             if (!ctx) {
                 ctx = new (window.AudioContext || window.webkitAudioContext)();
-                master = ctx.createGain(); master.gain.value = level(); master.connect(ctx.destination);
+                master = ctx.createGain(); master.gain.value = level();
+                // The last thing before the speakers: a limiter. However many sounds pile up (a pack of cars, a bump, a
+                // cheer and the radio all at once), the loudest moments are squashed down, so nothing is ever harsh.
+                try { limiter(ctx, master); } catch (e) { master.connect(ctx.destination); }
             }
             if (ctx.state !== 'running') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }   // (asleep, or interrupted by a phone call)
             return ctx;
         } catch (e) { return null; }
+    }
+    // (The browser's compressor turns everything up a little to make up for what it squashes: about 3 dB at these
+    // settings. The small gain after it takes that off again, so ordinary sounds are exactly as loud as they were and
+    // the very loudest come out about 5 dB under the most the speakers can take.)
+    function limiter(c, from) {
+        const l = c.createDynamicsCompressor(), trim = c.createGain(); l.threshold.value = -6; l.knee.value = 4; l.ratio.value = 14; l.attack.value = 0.002; l.release.value = 0.18; trim.gain.value = 0.68;
+        from.connect(l); l.connect(trim); trim.connect(c.destination);
     }
     const audioOut = () => (getAudio() ? master : null);
     function applyLevel() { if (ctx && master) { try { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(level(), ctx.currentTime, 0.03); } catch (e) { master.gain.value = level(); } } }
@@ -58,12 +72,53 @@
         whenEnded(osc, gain);
     }
     // a soft swish of air (a card moving): a short burst of noise, sliding from one tone to another
-    function swish(dur, from, to, vol, delay = 0) {
+    function swish(dur, from, to, vol, delay = 0, dest = master, q = 1.2, rise = 0.3) {
         const t = ctx.currentTime + delay, s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
-        s.buffer = noiseBuf(); bp.type = 'bandpass'; bp.Q.value = 1.2; bp.frequency.setValueAtTime(from, t); bp.frequency.exponentialRampToValueAtTime(to, t + dur);
-        g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.3); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-        s.connect(bp); bp.connect(g); g.connect(master); s.start(t, Math.random() * 1.5, dur + 0.05);
+        s.buffer = noiseBuf(); bp.type = 'bandpass'; bp.Q.value = q; bp.frequency.setValueAtTime(from, t); bp.frequency.exponentialRampToValueAtTime(to, t + dur);
+        g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * rise); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+        s.connect(bp); bp.connect(g); g.connect(dest); s.start(t, Math.random() * 1.5, dur + 0.05);
         whenEnded(s, g);
+    }
+    // a sound that comes from one side: everything sent to the node this gives goes left or right of the middle
+    function side(pan, seconds = 1.5) {
+        if (!pan || !ctx.createStereoPanner) return master;
+        const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(master);
+        if (ctx === live()) setTimeout(() => { try { p.disconnect(); } catch (e) { /* gone */ } }, seconds * 1000 + 300);
+        return p;
+    }
+    // THE TEAM RADIO opening: the click of the button, a crackle of static, and two short notes through a small speaker.
+    // There is never a voice: the words are on the screen.
+    function radio(v = 1) {
+        const bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 1.6; g.gain.value = v * 2.4; bp.connect(g); g.connect(master);   // (the small speaker)
+        if (ctx === live()) setTimeout(() => { try { g.disconnect(); } catch (e) { /* gone */ } }, 900);
+        tone({ freq: 2100, to: 1500, dur: .02, type: 'square', vol: .1, dest: bp });
+        swish(0.16, 1500, 2300, 0.2, 0.015, bp, 0.6, 0.1);
+        tone({ freq: 1245, dur: .06, type: 'triangle', vol: .13, delay: .1, dest: bp }); tone({ freq: 1661, dur: .09, type: 'triangle', vol: .13, delay: .17, dest: bp });
+        swish(0.07, 1900, 1600, 0.12, 0.27, bp, 0.6, 0.1); tone({ freq: 1500, to: 1900, dur: .018, type: 'square', vol: .07, delay: .33, dest: bp });
+    }
+    // THE WHEEL GUN: a rattle of quick hammer blows (each a click and a puff of air), winding up as the nut spins
+    function wheelGun() {
+        const n = 10;
+        for (let i = 0; i < n; i++) {
+            const at = i * 0.027;
+            tone({ freq: 210 + i * 14, to: 150 + i * 10, dur: .022, type: 'sawtooth', vol: .15, delay: at, attack: .002 });
+            swish(0.02, 2600 + i * 120, 3400, 0.2, at, master, 1.5, 0.15);
+        }
+        tone({ freq: 380, to: 1150, dur: .3, type: 'sawtooth', vol: .04 }); swish(0.12, 3000, 5200, 0.12, 0.27);
+    }
+    // A BUMP between cars: a soft low thump (how hard: 0 to 1), with a crunch on top when it is a big one
+    function thud(v, pan) {
+        const d = side(pan), k = Math.max(0.15, Math.min(1, v));
+        tone({ freq: 100 + 40 * k, to: 42, dur: .16 + .1 * k, type: 'sine', vol: .08 + .12 * k, attack: .004, dest: d });
+        tone({ freq: 380 + 160 * k, to: 170, dur: .07 + .05 * k, type: 'triangle', vol: .12 + .22 * k, attack: .003, dest: d });   // (the knock a small speaker can play)
+        swish(0.1 + 0.06 * k, 520, 200, 0.2 + 0.3 * k, 0, d, 0.7, 0.08);
+        swish(0.07 + 0.05 * k, 1700, 800, 0.1 + 0.26 * k, 0.008, d, 0.9, 0.1);                                                     // (and the crunch)
+    }
+    // carbon fibre scraping along another car: a gritty hiss that slides down
+    function scrape(v, pan) {
+        const d = side(pan), k = Math.max(0.2, Math.min(1, v)), len = 0.22 + 0.25 * k;
+        swish(len, 2900, 1500, 0.07 + 0.09 * k, 0, d, 2.6, 0.15); swish(len * 0.8, 5200, 3600, 0.035 + 0.04 * k, 0.02, d, 1.2, 0.2);
+        tone({ freq: 260, to: 170, dur: len * 0.7, type: 'sawtooth', vol: .012 + .014 * k, dest: d });
     }
     // a crowd: a roar of filtered noise that swells and dies away, clapping, and a few whoops. size: 1 normal, 1.5 a big one
     function cheer(size = 1, delay = 0, seconds = 4.2) {
@@ -119,17 +174,18 @@
     // back from another app or a phone call) nothing made would play, and every beep asked for would wait in a pile and
     // then all sound at once. So the newest one waits for the system to wake, and is dropped if that takes too long.
     let waking = null, wanted = null;
-    function playSound(name) {
+    function playSound(name, how) {
         if (!on || !getAudio()) return;
-        if (ctx.state === 'running') { make(name); return; }
-        wanted = { name, at: performance.now() };
+        if (ctx.state === 'running') { make(name, how); return; }
+        wanted = { name, how, at: performance.now() };
         if (!waking) {
             try { waking = ctx.resume(); } catch (e) { waking = null; }
-            if (waking && waking.then) waking.then(() => { waking = null; const w = wanted; wanted = null; if (w && on && ctx.state === 'running' && performance.now() - w.at < 500) make(w.name); }, () => { waking = null; });
+            if (waking && waking.then) waking.then(() => { waking = null; const w = wanted; wanted = null; if (w && on && ctx.state === 'running' && performance.now() - w.at < 500) make(w.name, w.how); }, () => { waking = null; });
             else waking = null;
         }
     }
-    function make(name) {
+    function make(name, how) {
+        const vol = how && how.vol != null ? how.vol : 1, pan = how && how.pan || 0;
         switch (name) {
             case 'click': tone({ freq: 620, to: 930, dur: .06, type: 'triangle', vol: .09 }); break;                              // a menu tap
             case 'go':    tone({ freq: 523, dur: .09, type: 'triangle', vol: .1 }); tone({ freq: 784, dur: .14, type: 'triangle', vol: .1, delay: .07 }); break;   // a big button
@@ -149,9 +205,22 @@
             // DRS: the flap snaps open (a quick click and clunk), then the rush of air as the car slips through it
             case 'drs': tone({ freq: 1500, to: 900, dur: .05, type: 'square', vol: .06 }); tone({ freq: 140, to: 70, dur: .09, type: 'triangle', vol: .12, delay: .03 });
                 swish(0.9, 600, 4600, 0.2, 0.06); swish(0.6, 300, 2000, 0.12, 0.1); tone({ freq: 200, to: 820, dur: .7, type: 'sawtooth', vol: .035, delay: .06 }); break;
-            // the pit stop: the wheel gun's quick zip, the car dropping off its jacks, and a finished stop
-            case 'gun':  tone({ freq: 240, to: 1250, dur: .13, type: 'sawtooth', vol: .07 }); swish(0.13, 2400, 5200, 0.1); break;
+            // the pit stop: into the box, up on the jacks (a hiss of air and a clunk), the wheel gun's rattle, down off the
+            // jacks with a thump, the green light to go, and a finished stop
+            case 'gun':  wheelGun(); break;
             case 'pit':  tone({ freq: 392, dur: .1, type: 'square', vol: .07 }); tone({ freq: 523, dur: .16, type: 'square', vol: .07, delay: .1 }); break;
+            case 'jackup': swish(0.22, 4200, 1800, 0.12, 0, master, 0.9, 0.1); tone({ freq: 150, to: 260, dur: .12, type: 'triangle', vol: .09, delay: .03 }); tone({ freq: 120, to: 70, dur: .08, type: 'sine', vol: .16, delay: .16 }); break;
+            case 'jackdown': tone({ freq: 105, to: 44, dur: .2, type: 'sine', vol: .22, attack: .004 }); tone({ freq: 430, to: 190, dur: .08, type: 'triangle', vol: .12, attack: .003 }); swish(0.12, 600, 240, 0.26, 0, master, 0.7, 0.08); swish(0.25, 2200, 4600, 0.08, 0.03, master, 0.9, 0.1); break;
+            case 'pitgo': tone({ freq: 988, dur: .09, type: 'triangle', vol: .12 }); tone({ freq: 1319, dur: .2, type: 'triangle', vol: .13, delay: .1 }); break;
+            // the start: a beep as each of the five red lights comes on, and the lights going out
+            case 'light': tone({ freq: 740, dur: .15, type: 'sine', vol: .11, attack: .008 }); tone({ freq: 1480, dur: .12, type: 'triangle', vol: .025, attack: .008 }); break;
+            case 'lightsout': tone({ freq: 1109, dur: .5, type: 'sine', vol: .12, attack: .008 }); tone({ freq: 1661, dur: .42, type: 'triangle', vol: .05, attack: .008 }); tone({ freq: 554, dur: .3, type: 'triangle', vol: .05 }); swish(0.5, 700, 3600, 0.09, 0.02); break;
+            // the chequered flag: the cloth snapping in the wind, and four bright rising notes
+            case 'chequer': for (let i = 0; i < 4; i++) swish(0.11, 900 + (i % 2) * 500, 2200, 0.1, i * 0.12, master, 1, 0.2);
+                [[784, 0], [988, .1], [1175, .2], [1568, .3]].forEach(([f, at], i) => tone({ freq: f, dur: i === 3 ? .4 : .11, type: 'triangle', vol: .1, delay: at })); break;
+            case 'radio': radio(vol); break;
+            case 'thud': thud(vol, pan); break;
+            case 'scrape': scrape(vol, pan); break;
             case 'pitdone': [523, 784, 1047].forEach((f, i) => tone({ freq: f, dur: .16, type: 'triangle', vol: .14, delay: i * .07 })); break;
             // a trophy: a short bright fanfare (four quick notes and a held one)
             case 'trophy': [[659, 0, .1], [784, .1, .1], [988, .2, .1], [1319, .3, .45]].forEach(([f, at, d]) => { tone({ freq: f, dur: d, type: 'triangle', vol: .15, delay: at }); tone({ freq: f / 2, dur: d, type: 'square', vol: .04, delay: at }); }); break;
@@ -167,7 +236,20 @@
         try { ctx.suspend(); } catch (e) { /* already asleep */ }
     });
 
+    // Testing: make sounds into a recording instead of playing them. build(ctx, out) is called once with a silent,
+    // faster-than-life sound system: whatever it plays (playSound, or anything sent to out) ends up in the recording,
+    // through the same limiter as the speakers. Gives the recording (an AudioBuffer).
+    const live = () => liveCtx || ctx; let liveCtx = null;
+    async function render(seconds, build, rate = 44100) {
+        const off = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate), keep = [ctx, master, bus, noise, on];
+        liveCtx = ctx; ctx = off; master = off.createGain(); master.gain.value = 1; bus = null; noise = null; on = true;
+        limiter(off, master);
+        try { await build(off, master, (name, how) => make(name, how)); return await off.startRendering(); }
+        finally { [ctx, master, bus, noise, on] = keep; liveCtx = null; }
+    }
+
     const FFVSound = {
+        render,
         get on() { return on; }, get volume() { return volume; }, get level() { return level(); },
         setOn(v) { on = !!v; write('raceSound', on); applyLevel(); if (!on) stopLongSounds(); document.dispatchEvent(new CustomEvent('ffv-sound')); },
         setVolume(v) { if (!LEVELS[v]) return; volume = v; write('volume', v); applyLevel(); document.dispatchEvent(new CustomEvent('ffv-sound')); },

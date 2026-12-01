@@ -47,7 +47,7 @@ function buildTrack(scene) {
         made.lod.push({ o, c: ball.center.clone(), far: Math.min(o.userData.far || 1e9, hazeEnd) + ball.radius });
     }
     scene.add(group);
-    return { lightMats: made.lightMats, group, trees: ctx.treeCount || 0, lod: made.lod, noProbe: group.children.filter(o => o.userData.noProbe), setLook: extra.setLook, update: dt => { made.update(camera.position, splitNow() ? seats[1].camera.position : null); extra.update(dt, { tunnel: tunnelNow, cam: camera.position }); } };
+    return { lightMats: made.lightMats, group, stands: ctx.standList || [], trees: ctx.treeCount || 0, lod: made.lod, noProbe: group.children.filter(o => o.userData.noProbe), setLook: extra.setLook, update: dt => { made.update(camera.position, splitNow() ? seats[1].camera.position : null); extra.update(dt, { tunnel: tunnelNow, cam: camera.position }); } };
 }
 
 // =====================================================================
@@ -639,7 +639,7 @@ function lapCrossing(r, prevIdx) {
 function drivePlayer(dt) {
     const r = player, P = r.perf, go = race.phase === 'go' || race.phase === 'done';
     if (player.pit) {   // in the pit box: the car stands still, on its jacks, until the wheels are changed (the race clock runs on)
-        r.v = 0; r.steer *= Math.max(0, 1 - dt * 10); r.brakeLamp = 1; holdLamp(r); r.throttle = false; r.slip = r.sliding = r.onGrass = r.boostOn = false;
+        r.v = 0; r.steer *= Math.max(0, 1 - dt * 10); r.brakeLamp = 1; holdLamp(r); r.throttle = false; r.slip = r.sliding = r.onGrass = r.onGravel = r.boostOn = false; r.brakeK = r.latK = 0;
         return;
     }
     // steering: keys/buttons, tilt, or a controller's stick (which says how far it is pushed)
@@ -714,7 +714,7 @@ function drivePlayer(dt) {
     // off the road: grass and gravel slow you down, an asphalt run-off doesn't
     const off = Math.abs(lat) > s.hw + KERB_W, surface = off ? (lat > 0 ? s.L : s.R).surface : 'road', gravel = surface === 'gravel';
     const onGrass = off && surface !== 'asphalt';
-    r.onGrass = onGrass;
+    r.onGrass = onGrass; r.onGravel = onGrass && gravel;   // (onGravel: for the sounds only)
     // slipstream: tucked in close behind another car, the air is easier to push through
     // (and the tow, which only counts while DRS is open: how much of a car there is in front to follow, 0 to 1, from further back)
     r.slip = false; let tow = 0;
@@ -732,7 +732,7 @@ function drivePlayer(dt) {
     // (a pedal pressed for the driver: by the test driver, the crew, the trackside shot. Then it is pressed all the way)
     if (gas && (ap || window.__kidbot || crew || player.cut || gasK <= 0.02)) gasK = 1;
     if (brake && (ap || brakeK <= 0.02)) brakeK = 1;
-    r.throttle = go && gas; r.gasK = gas ? gasK : 0;          // (for the sounds: pops when you lift off, the turbo)
+    r.throttle = go && gas; r.gasK = gas ? gasK : 0; r.brakeK = go && brake && r.v > 0.5 ? brakeK : 0;   // (for the sounds: pops when you lift off, the turbo, the brakes)
     let a = 0;
     // DRS: for a few seconds the rear wing's flap is open: a higher top speed, a stronger push and less air drag, and
     // more of the first and last in another car's tow. Only those: the grip, the steering and the braking are exactly
@@ -764,6 +764,7 @@ function drivePlayer(dt) {
     if (assisted && Math.abs(r.v) > 1) { const lim = Math.atan(grip * wb / (r.v * r.v)); if (Math.abs(r.steer) > lim) r.steer = Math.sign(r.steer) * lim; }
     let yawRate = r.v * Math.tan(r.steer) / wb;
     const latAcc = Math.abs(yawRate * r.v);
+    r.latK = latAcc / grip;   // (for the sounds only: how much of the tyres' grip the corner is asking for; over 1 is too much)
     // (holding the steering hard over scrubs off a little speed, but never much: with buttons you can only steer all or nothing)
     if (latAcc > grip * 1.001) { yawRate *= grip / latAcc; if (calm > 0.9) r.v -= Math.min((latAcc - grip) * 0.08, 5) * dt * Math.sign(r.v); r.sliding = !assisted && latAcc > grip * 1.6; } else r.sliding = false;
     if (r.sliding && r.v > 12 && go) r.slideTime = (r.slideTime || 0) + dt;      // (for testing)
@@ -781,7 +782,7 @@ function drivePlayer(dt) {
         let rel = r.heading - s2.heading; while (rel > Math.PI) rel -= Math.PI * 2; while (rel < -Math.PI) rel += Math.PI * 2;
         if (Math.abs(rel) < Math.PI / 2) r.heading -= rel * 0.6; else r.heading -= (rel - Math.sign(rel) * Math.PI) * 0.6;
         if (r.v > 8) {
-            bump(0.35); jolt(r, Math.min(0.6, r.v / 60)); shake(seat, 0.3 + Math.min(0.3, r.v / 200), 0.3, 170);   // (and a short, gentle shake of the controller)
+            bump(0.35, -0.5 * Math.sign(lat2)); scrapeSound(Math.min(1, r.v / 70), -0.6 * Math.sign(lat2)); jolt(r, Math.min(0.6, r.v / 60)); shake(seat, 0.3 + Math.min(0.3, r.v / 200), 0.3, 170);   // (and a short, gentle shake of the controller)
             const sg = Math.sign(lat2);   // sparks where the car scrapes the barrier
             efx.sparksAt(r.x + s2.n.x * sg * 1.0, r.y + 0.4, r.z + s2.n.z * sg * 1.0, Math.cos(r.heading), -Math.sin(r.heading), Math.min(40, 8 + r.v));
             efx.bump(Math.min(0.8, r.v / 60));
@@ -847,7 +848,7 @@ function pitCheck(r) {
     }
     if (!inBox || r.finished != null || r.v < 0) return;
     if (!at.open) {
-        if (first && r.v < 45 && r.pitLap !== at.lap && !at.lapOk) flash(at.lap < 1 ? 'The pit box opens on lap 2' : 'Last lap: no time for a pit stop. Go, go, go!', 1600);   // (nobody pits on the last lap: the PIT banner is off by then, and the rivals don't either)
+        if (first && r.v < 45 && r.pitLap !== at.lap && !at.lapOk) { radio(); flash(at.lap < 1 ? 'The pit box opens on lap 2' : 'Last lap: no time for a pit stop. Go, go, go!', 1600); }   // (nobody pits on the last lap: the PIT banner is off by then, and the rivals don't either)
         return;
     }
     if (at.held && r.v < 1.2) startPit(at);
@@ -870,7 +871,7 @@ function startPit(at) {
         : `Change all four wheels! Tap each wheel twice: old one off, new one on.${keys ? ' Or press 1, 2, 3 and 4.' : ''}`, PIT.side, r.design);
     pitPanel.cursor(onPad || (split && seat.i) ? 0 : -1);
     ui.view.classList.add('pitting'); hideFlash();
-    if (soundOn && window.playSound) window.playSound('pit');
+    if (soundOn && window.playSound) window.playSound('jackup');   // (up on the jacks)
 }
 // one tap on wheel i (0 to 3): the first takes the old wheel off, the second puts the new one on
 function pitTap(i) {
@@ -885,7 +886,7 @@ function pitTap(i) {
     const t = P.time, word = t < 3 ? 'lightning stop!' : t < 4.5 ? 'great stop!' : t < 7 ? 'good stop!' : 'wheels on. Off you go!';
     pitPanel.time(t); pitPanel.result(`${t.toFixed(1)} s, ${word}`); P.word = `${t.toFixed(1)} s, ${word}`;
     player.boosts = BOOSTS; player.pitStops++; freshen(player);
-    if (soundOn && window.playSound) window.playSound('pitdone');
+    if (soundOn && window.playSound) { window.playSound('jackdown'); window.playSound('pitdone'); }   // (down off the jacks)
     pitPanel.cursor(-1);
     if (t < 3 && !split) window.FFV.trophies.award('pit_fast');
 }
@@ -895,6 +896,7 @@ function endPit(done) {
     if (!done && P.time != null) return;
     for (const w of P.wheels) if (w) w.visible = true;
     player.pit = null; closePit(); lastHud = '';
+    if (done && soundOn && window.playSound) window.playSound('pitgo');   // (the green light: go!)
     flash(done ? `${P.word} GO! GO! GO!` : 'Back on track', done ? 2200 : 1200);
 }
 function closePit() { if (pitPanel) pitPanel.close(); if (ui) ui.view.classList.remove('pitting'); }
@@ -947,10 +949,11 @@ function pitHint() {
         lastPitHint = state; lastPitM = null;
         el.hidden = !state; ui.view.classList.toggle('pit-hinting', !!state);   // (the corner's name stands aside for it)
         if (!state) return;
+        if (state === 'far' || state === 'miss' || state === 'gone') radio();   // (the team calling you in)
         const left = PIT.side > 0, side = left ? 'left' : 'right', pit = left ? '◀ PIT' : 'PIT ▶', count = '<small></small><i><u></u></i>';
         const GO = seat.padNow ? 'R2' : split && seat.i ? 'W' : 'GO';   // (what this driver holds down to go: the trigger, a key, or the GO button)
         el.className = 'race-pit-hint ' + state;
-        el.innerHTML = { far: `<b>${pit}</b><span>Yellow lane on the ${side}</span>`, steer: `<b>${pit}</b><span>Steer ${side} into the lane</span>${count}`, box: `<b>${pit}</b><span>Yellow box on the ${side}</span>`,
+        el.innerHTML = { far: `<b>${pit}</b><span>Box, box! Yellow lane on the ${side}</span>`, steer: `<b>${pit}</b><span>Steer ${side} into the lane</span>${count}`, box: `<b>${pit}</b><span>Yellow box on the ${side}</span>`,
             lift: `<b>${pit}</b><span>Let go of ${GO}!</span>${count}`, guide: `<b>${pit}</b><span>Nice! We'll stop you</span>${count}`, stop: `<b>STOP!</b><span>Let go of ${GO}!</span>`, fast: '<b>STOP!</b><span>Too fast…</span>', hold: '<b>✓</b><span>Hold still…</span>',
             miss: '<span>Missed it! Pit again next lap</span>', gone: '<span>Missed the pit box!</span>' }[state];
     }
@@ -964,7 +967,7 @@ function pitHint() {
 // =====================================================================
 function useBoost() {
     const r = player; if (!race || mode !== 'race' || race.phase !== 'go' || race.paused || player.pit || !r || r.finished != null || r.boostT > 0) return;
-    if (r.boosts <= 0) { flash(pitsOpen() ? 'No DRS left. A pit stop gives it back' : 'No DRS left', 1400); return; }
+    if (r.boosts <= 0) { radio(); flash(pitsOpen() ? 'No DRS left. A pit stop gives it back' : 'No DRS left', 1400); return; }
     r.boosts--; r.boostsUsed++; r.boostT = BOOST_TIME; r.lapBoosted = true;
     getAudioStart(); if (soundOn && window.playSound) window.playSound('drs');
 }
@@ -1267,7 +1270,9 @@ function onPlayerLap(lapTime) {
     if (record) { msg += ' · New best lap!'; window.playSound && window.playSound('win'); if (mode === 'trial' && before) window.FFV.trophies.award('trial_record'); }
     if (split && r.lapTimes.length > 1 && lapTime <= Math.min(...r.lapTimes)) msg += ' · Your best!';
     if (mode === 'trial' && !split) setupGhostFromStore();   // (the best lap's ghost sets off again with you)
-    flash(msg);
+    if (mode === 'race' && r.lap === raceLaps() - 1) msg += ' · Final lap!';
+    if (!(mode === 'race' && r.lap >= raceLaps())) radio();   // (not at the flag: the crowd has that moment)
+    flash(msg, mode === 'race' && r.lap === raceLaps() - 1 ? 2400 : 1800);
 }
 function setupGhostFromStore() {
     const g = store('ghost_' + TRACK.id, null); if (!g) return;
@@ -1330,7 +1335,7 @@ function humanFinished() {
     if (humans.every(h => h.finished != null)) { finishRace(); return; }
     race.limit = race.raceTime + WAIT_FOR;
     waitNote(`<b>${won ? '🏁 You win!' : `🏁 You finished ${ordinal(field.filter(o => o.finished != null).length)}`}</b><span>Waiting for player ${2 - seat.i}…</span>`);
-    if (window.playSound) { window.playSound(won ? 'win' : 'go'); window.playSound('cheer'); }
+    if (window.playSound) { window.playSound('chequer'); window.playSound(won ? 'win' : 'go'); window.playSound('cheer'); }
 }
 // a small message in the middle of a driver's view while the two-player race waits ('' takes it away)
 function waitNote(html) {
@@ -1372,7 +1377,7 @@ function finishRace() {
           if (weatherKind === 'rain') TR.award('rain');
           if (pos === 1) { TR.award('first_win'); TR.award('win_' + TRACK.id); if (player.startSlot === fieldSize) TR.award('last_first'); if (player.boostsUsed >= BOOSTS) TR.award('boost_win'); if (difficulty === 'hard') TR.award('hard_win'); } }
     }
-    if (window.playSound) { window.playSound(pos === 1 ? 'win' : pos > 3 ? 'lose' : 'go'); window.playSound(pos <= 3 ? 'bigcheer' : 'cheer'); }   // the crowd cheers every finisher, loudest for the top three
+    if (window.playSound) { if (!split) window.playSound('chequer'); window.playSound(pos === 1 ? 'win' : pos > 3 ? 'lose' : 'go'); window.playSound(pos <= 3 ? 'bigcheer' : 'cheer'); }   // the crowd cheers every finisher, loudest for the top three
     // a championship race: the season is told the finishing order straight away, so nothing is lost if the app is closed now
     const C = champ;
     if (C && C.onFinish && !race.reported) { race.reported = true; try { C.onFinish(race.results.map(row => ({ team: row.teamIdx, total: row.total, best: row.best }))); } catch (e) { console.error(e); } }
@@ -1918,24 +1923,34 @@ function countdown(text, step) {
         el.style.setProperty('--start', [2.6, 2.2, 1.8, 1.9][step - 1]);
         el.classList.remove('run'); void el.offsetWidth; el.classList.add('run');      // restart the animation
     }
-    if (soundOn && window.playSound) window.playSound(step === 4 ? 'high' : 'low');
+    if (soundOn && window.playSound && step === 4) window.playSound('lightsout');   // (the beeps on the way are the red lights' own: see frame)
 }
 function flash(text, ms = 1800) {
     const el = ui.flash; el.textContent = text; el.classList.add('show');
     clearTimeout(flashTimer); flashTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
-let lastBump = 0;
-function bump(vol) {
-    const now = performance.now(); if (now - lastBump < 300) return; lastBump = now;
-    const ctx = window.getAudio && window.getAudio(); if (!ctx || !soundOn) return;
-    const len = Math.floor(ctx.sampleRate * 0.25), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; g.gain.value = vol * 0.5;
-    src.connect(g); g.connect(window.audioOut()); src.start();
+// a bump you can hear: a soft thump (vol: how hard, 0 to 1; pan: which side it came from, -1 left to 1 right)
+let lastBump = 0, lastScrape = 0, lastRadio = 0;
+const seatPan = () => split && !splitStack && seat ? (seat.i ? 0.45 : -0.45) : 0;   // (two players side by side: each driver's sounds lean to that driver's half)
+function bump(vol, pan = 0) {
+    const now = performance.now(); if (now - lastBump < 220) return; lastBump = now;
+    if (soundOn && window.playSound) window.playSound('thud', { vol: Math.min(1, vol * 1.5), pan: pan + seatPan() });
 }
-// Engine sound: real engine recordings (Wikimedia Commons, see Credits) looped and sped up and down with the revs through
-// six imaginary gears. A low loop for the engine's own note fades into a high-revs loop near the top of each gear. Electric
-// cars, and any device that can't load the recordings, use the made-up tones instead. Tyres squeal when you slide.
+// carbon fibre scraping along a wall or another car
+function scrapeSound(vol, pan = 0) {
+    const now = performance.now(); if (now - lastScrape < 380) return; lastScrape = now;
+    if (soundOn && window.playSound) window.playSound('scrape', { vol, pan: pan + seatPan() });
+}
+// THE TEAM RADIO: a click, a crackle and two short notes just before a message from the team comes up on the screen
+// (the pit call, the lap board, the last lap, DRS all used up). There is never a voice: the words are on the screen.
+function radio() {
+    const now = performance.now(); if (now - lastRadio < 1100) return; lastRadio = now;
+    if (soundOn && window.playSound && race && !race.paused && !race.replay) window.playSound('radio');
+}
+// THE RACE'S SOUNDS (see soundfx.js): each driver has one RaceSound: the engine through its six gears, the turbo and the
+// electric motor, tyres, kerbs, grass and gravel, wind, the rivals near by, the crowd. The engine recordings (Wikimedia
+// Commons, see Credits) are layered in once they have loaded; until then, and on any device that can't load them, the
+// engine is the made-up tone alone. Electric cars only ever have a tone.
 let engine = null, soundOn = store('raceSound', true), engineOn = store('raceEngine', true);   // (Sound is everything; Engine is just the engine)
 const SOUND_FILES = { v8: 'sounds/v8_loop.wav', v12: 'sounds/v12_loop.wav', high: 'sounds/high_loop.wav', roar: 'sounds/roar.wav' };
 const soundBufs = {}; let soundsLoading = null;
@@ -1944,94 +1959,56 @@ function loadSounds(ctx) {
     soundsLoading = Promise.all(Object.entries(SOUND_FILES).map(([k, url]) => fetch(url).then(r => r.arrayBuffer()).then(b => new Promise((res, rej) => ctx.decodeAudioData(b, res, rej))).then(buf => { soundBufs[k] = buf; }).catch(() => {})));
     return soundsLoading;
 }
-function loopSource(ctx, buf, dest, extra) { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; const g = ctx.createGain(); g.gain.value = 0; s.connect(g); g.connect(dest); if (extra) g.connect(extra); s.start(0, Math.random() * buf.duration); return { s, g }; }
 function startEngine() {
     const ctx = window.getAudio && window.getAudio(); if (!ctx || engine || !soundOn) return;
     const ev = player.stats.engine.sound === 0, kind = player.design.engine;
-    // everything goes through a gentle compressor, so the engine can be loud without crackling
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(window.audioOut());   // (through the game's volume knob: see sound.js)
-    // inside the cockpit the sound is muffled, as if heard through the car's body
-    const muffle = ctx.createBiquadFilter(); muffle.type = 'lowpass'; muffle.frequency.value = 20000; muffle.connect(comp);
-    const master = ctx.createGain(); master.gain.value = split ? 1.15 : 1.6; master.connect(muffle);   // (two players: two engines, each a little quieter)
-    // small speakers (laptops, tablets) can't play the deep engine note, so a copy of it with only the higher tones
-    // ('presence') is added on top: the same engine, but you can hear it on any speaker
-    const presence = ctx.createBiquadFilter(); presence.type = 'highpass'; presence.frequency.value = 380; const pg = ctx.createGain(); pg.gain.value = 1.8;
-    presence.connect(pg); pg.connect(master);
-    engine = { ctx, ev, master, kind, presence, muffle };
-    // gear changes, pops and crackles, turbo, wind, kerbs, the rivals' engines, and on a street circuit the echo off the
-    // buildings (see soundfx.js)
-    try { engine.fx = new RaceSound(ctx, master, { city: !!TRACK.tightWalls, turbo: true, ev, post: muffle, presence }); } catch (e) { engine.fx = null; }
-    // the made-up tones (used for electric cars, and until the recordings have loaded)
-    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    o1.type = ev ? 'sine' : 'sawtooth'; o2.type = ev ? 'triangle' : 'square';
-    f.type = 'lowpass'; f.frequency.value = ev ? 3000 : 900; g.gain.value = 0.0;
-    o1.connect(f); o2.connect(f); f.connect(g); g.connect(master); o1.start(); o2.start();
-    Object.assign(engine, { o1, o2, g });
-    // tyre squeal: filtered noise, silent until you slide
-    const len = ctx.sampleRate, nb = ctx.createBuffer(1, len, ctx.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < len; i++) nd[i] = Math.random() * 2 - 1;
-    const ns = ctx.createBufferSource(); ns.buffer = nb; ns.loop = true; const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 1700; nf.Q.value = 6;
-    const ng = ctx.createGain(); ng.gain.value = 0; ns.connect(nf); nf.connect(ng); ng.connect(master); ns.start();
-    engine.squeal = ng; engine.noise = ns;
-    if (!ev) loadSounds(ctx).then(() => {
-        if (!engine || engine.ctx !== ctx || !soundBufs.v8 || !soundBufs.high) return;
-        engine.low = loopSource(ctx, kind === 'v12' || kind === 'v10' || kind === 'v6h' ? soundBufs.v12 || soundBufs.v8 : soundBufs.v8, master, engine.presence);
-        engine.high = loopSource(ctx, soundBufs.high, master, engine.presence);
-        engine.real = true;
-        if (engine.fx) engine.fx.useEngineRecording(soundBufs.v8);
-    });
+    let fx = null;
+    // (two players: one shared mix. Each driver's sounds a little quieter, two rivals' voices each instead of three, and
+    // side by side each driver's sounds lean towards that driver's half of the screen)
+    try { fx = new RaceSound(ctx, window.audioOut(), { ev, kind, city: !!TRACK.tightWalls, pan: seatPan(), voices: split ? 2 : 3, level: split ? 0.8 : 1.05 }); } catch (e) { return; }
+    engine = { ctx, ev, kind, fx, brakeAt: 0, braking: false };
+    if (!ev) loadSounds(ctx).then(() => { if (engine && engine.fx === fx) fx.useRecordings(soundBufs); });
     if (weather) weather.startSound(ctx, soundOn);
 }
 // the roar as the lights go out
 function startRoar() {
     if (!engine || !soundBufs.roar || engine.ev || !engineOn) return;
-    const ctx = engine.ctx, s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = soundBufs.roar; g.gain.value = 0.32; s.playbackRate.value = engine.kind === 'v8' ? 0.85 : 1;
-    s.connect(g); g.connect(engine.master); s.start();
+    const ctx = engine.ctx, s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = soundBufs.roar; g.gain.value = 0.3; s.playbackRate.value = engine.kind === 'v8' ? 0.85 : 1;
+    s.connect(g); g.connect(engine.fx.inside); s.start(); s.addEventListener('ended', () => { try { g.disconnect(); } catch (e) { /* gone */ } }, { once: true });
 }
-// Slide a sound setting towards a new value. Each call replaces the one before: the browser otherwise keeps every
-// one ever asked for, and after a few minutes' racing was spending more time on the sound than on the picture.
-// (cancelAndHoldAtTime keeps the value where it has got to; plain cancelScheduledValues is the fallback for browsers
-// without it, and only drops what is still to come, so a sound never jumps back to where it started)
-const glide = (param, value, t, tc) => { if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(t); else param.cancelScheduledValues(t); param.setTargetAtTime(value, t, tc); };
+// how near the grandstands a car is: 1 right in front of one, fading to 0 about a hundred metres either side
+function crowdNear(r) {
+    const S = world && world.stands; if (!S || !S.length) return 0;
+    const d = samples[r.idx].d; let best = 0;
+    for (const st of S) { let g = Math.abs(d - st[0]) % trackLen; if (g > trackLen / 2) g = trackLen - g; const k = 1 - Math.max(0, g - st[2] / 2) / 110; if (k > best) best = k; }
+    return best;
+}
+// tell this driver's sounds what the car is doing (about thirty times a second: the ear needs no more)
 function updateEngine() {
-    if (!engine) return;
-    const v = Math.abs(player.v), vmax = player.perf.vmax, t = engine.ctx.currentTime;
-    const gs = gearState(player), rpm = 0.18 + gs.inGear * 0.78;
-    let cut = 1;
-    if (engine.fx) {
-        const h = player.heading, sn = Math.sin(h), cs = Math.cos(h), pvx = cs * player.v, pvz = -sn * player.v;
-        const rv = (split ? field.filter(o => o !== player) : rivals).map(o => {
-            const dx = o.x - player.x, dz = o.z - player.z, dist = Math.hypot(dx, dz) || 0.01, ux = dx / dist, uz = dz / dist;
-            const ovx = Math.cos(o.heading) * o.v, ovz = -Math.sin(o.heading) * o.v;
-            return { dist, side: (dx * sn + dz * cs) / dist, closing: -((ovx - pvx) * ux + (ovz - pvz) * uz), v: o.v, vmax: o.perf.vmax };
-        });
-        const onKerb = !!(player.susp && Math.max(...player.susp.bumps) > 0.025);
-        cut = engine.fx.update(0, { v: player.v, vmax, gear: gs.gear, rpm, gas: !!player.throttle, onKerb, onGrass: !!player.onGrass, cockpit: camMode === 3, engineOn, soundOn, rivals: rv });
+    if (!engine || !engine.fx.due()) return;
+    const r = player, gs = gearState(r), h = r.heading, sn = Math.sin(h), cs = Math.cos(h), pvx = cs * r.v, pvz = -sn * r.v, rv = [];
+    for (const o of field) {
+        if (o === r) continue;
+        const dx = o.x - r.x, dz = o.z - r.z, dist = Math.hypot(dx, dz) || 0.01; if (dist > 90) continue;
+        const ux = dx / dist, uz = dz / dist, ovx = Math.cos(o.heading) * o.v, ovz = -Math.sin(o.heading) * o.v;
+        rv.push({ key: o, dist, side: (dx * sn + dz * cs) / dist, ahead: dx * cs - dz * sn, closing: -((ovx - pvx) * ux + (ovz - pvz) * uz), v: o.v, vmax: o.perf.vmax });
     }
-    glide(engine.muffle.frequency, camMode === 3 ? 1900 : 20000, t, 0.1);
-    const foot = input.gas || window.__autopilot ? 1 : input.gasA;   // (how far GO is pressed: a trigger half squeezed sounds half as keen)
-    const on = engineOn ? (0.55 + 0.45 * foot) * cut : 0;
-    let f;
-    if (engine.ev) f = 200 + v / vmax * 1600;
-    else f = (player.stats.engine.sound || 90) * (0.55 + gs.inGear * 1.1 + (gs.gear - 1) * 0.05);
-    glide(engine.o1.frequency, f, t, 0.05); glide(engine.o2.frequency, f * 0.5, t, 0.05);
-    if (engine.real) {
-        // a higher-pitched engine for the V10 and V12, and each gear starts a touch higher than the last
-        const base = { v8: 0.82, hybrid: 0.86, v10: 1.0, v12: 1.08, v6h: 1.0 }[engine.kind] || 0.9, rate = base * (0.72 + rpm * 1.15 + (gs.gear - 1) * 0.03);
-        glide(engine.low.s.playbackRate, rate, t, 0.04); glide(engine.high.s.playbackRate, 0.55 + rpm * 0.75 + (gs.gear - 1) * 0.02, t, 0.04);
-        const hi = Math.max(0, (rpm - 0.45) / 0.55);
-        glide(engine.low.g.gain, (0.24 - hi * 0.1) * on, t, 0.08); glide(engine.high.g.gain, hi * 0.2 * on, t, 0.08);
-        glide(engine.g.gain, 0.02 * on, t, 0.1);          // a little of the made-up tone adds body
-    } else glide(engine.g.gain, (0.035 + 0.035 * foot) * (engineOn ? 1 : 0), t, 0.1);
-    glide(engine.squeal.gain, player.sliding && v > 12 ? 0.05 : 0, t, 0.06);
-    if (engine.fx && engine.fx.echo) glide(engine.fx.echo.wet.gain, 0.16 + 0.42 * tunnelNow, t, 0.2);   // the echo is much stronger in the tunnel
+    // the tyres. In a corner: how far past (or how near) their grip the car is. On the brakes: the first bite of a hard
+    // stop at speed chirps, and then settles. (Only what you hear: the grip itself is never touched.)
+    const hard = (r.brakeK || 0) > 0.85 && r.v > 25, now = engine.ctx.currentTime;
+    if (hard && !engine.braking) engine.brakeAt = now; engine.braking = hard;
+    const lock = hard ? Math.min(1, (r.v - 25) / 30) * (0.2 + 0.5 * Math.max(0, 1 - (now - engine.brakeAt) / 0.5)) : 0;
+    const slip = r.sliding ? Math.min(1, 0.55 + ((r.latK || 0) - 1.6) * 0.5) : Math.max(0, Math.min(0.4, ((r.latK || 0) - 0.8) / 0.6));
+    engine.fx.update({ v: r.v, vmax: r.perf.vmax, gear: gs.gear, rpm: 0.18 + gs.inGear * 0.78, gas: !!r.throttle, gasK: r.gasK || 0, brake: r.brakeK || 0, slip, lock,
+        onKerb: !!(r.susp && Math.max(...r.susp.bumps) > 0.025), surface: r.onGrass ? (r.onGravel ? 'gravel' : 'grass') : 'road',
+        cockpit: camMode === 3 && !r.cut, engineOn, soundOn, crowd: crowdNear(r), tunnel: tunnelNow, rivals: rv });
 }
-const startEngines = () => each(() => startEngine()), stopEngines = () => each(() => stopEngine());   // (two players: an engine each)
+const startEngines = () => each(() => startEngine()), stopEngines = () => each(() => stopEngine());   // (two players: one each, in one shared mix)
+// (stopping takes every part of the sound apart, so nothing is left behind from race to race)
 function stopEngine() {
     if (weather) weather.stopSound();
     if (!engine) return;
-    const e = engine, t = e.ctx.currentTime; engine = null;
-    if (e.fx) setTimeout(() => e.fx.stop(), 400);
-    try { e.master.gain.setTargetAtTime(0, t, 0.05); setTimeout(() => { try { e.master.disconnect(); e.o1.stop(); e.o2.stop(); e.noise.stop(); if (e.low) { e.low.s.stop(); e.high.s.stop(); } } catch (err) { /* already stopped */ } }, 400); } catch (err) { /* already stopped */ }
+    const e = engine; engine = null; e.fx.stop();
 }
 
 // =====================================================================
@@ -2213,7 +2190,9 @@ function frame(now) {
     if (race.podiumAt != null && race.t >= race.podiumAt) { startPodium(); podiumFrame(dt); return; }
     if (race.phase === 'lights') {
         // the gantry lights come on one by one while the countdown runs: 3, 2, 1, GO!
-        const lit = Math.min(5, Math.floor(race.t / 0.8));
+        // (all five are on by 3.5 seconds, each with a beep, and they go out together at 4)
+        const lit = Math.min(5, Math.floor(race.t / 0.7));
+        if (lit !== race.lit) { race.lit = lit; if (lit > 0 && soundOn && window.playSound) window.playSound('light'); }
         world.lightMats.forEach((m, i) => { m.emissiveIntensity = i < lit ? 4 : 0; });
         const step = Math.floor(race.t);                    // 1 = "3", 2 = "2", 3 = "1", 4 = GO
         if (step >= 1 && step <= 3 && step !== race.countShown) { race.countShown = step; countdown(String(4 - step), step); }
