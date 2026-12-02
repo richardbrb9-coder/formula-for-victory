@@ -228,6 +228,18 @@ let allSeats = [], seats = [], seat = null, split = false, splitStack = false, s
 let ui = null;                                    // this seat's part of the page: its view, dials, map, messages and boost button
 const NOBODY = [], size = { w: 1, h: 1 };         // (size: the racing picture, in CSS pixels)
 const WAIT_FOR = 45;                              // two players: seconds the race waits for the second driver once the first is home
+// RACING A FRIEND OVER WI-FI (see netrace.js, which does the talking). "net" is that race's link, or null in every other
+// kind of race, when none of this does anything. On the HOST's device the friend's car is a second driver's seat with
+// no part of the screen (seat.remote): it is driven by the steering and pedals the friend's device sends, with the very
+// same driving code. On the JOINER's device only your own car is driven here; every other car is placed where the host
+// says it is (a "puppet": see netrace.js), and the host keeps the time, marks the cars and decides every bump (this
+// device works out its own car's bumps as well, so that it answers at once: see the main loop).
+let net = null;
+const multi = () => split || !!net;               // more than one person in this race (so: no records or trophies, and the race waits for the last one home)
+const joining = () => !!net && !net.host;         // this device joined somebody else's race
+const remote = s => !!(s && s.remote);            // a seat driven from another device
+const quiet = () => remote(seat);                 // (the friend's car makes its noises, messages and shakes on the friend's device, not here)
+const loud = () => soundOn && !!window.playSound && !quiet();
 function keep() { if (seat) Object.assign(seat, { player, camMode, tunnelNow, lastHud, lastBoostHud, lastPitHint, lastPitM, flashTimer, pitPanel, engine, mapCtx }); }
 function use(s) {
     if (seat === s || !s) return;
@@ -275,7 +287,7 @@ function viewFov(v) {
 }
 // camera views: 0 chase, 1 close chase, 2 bonnet, 3 cockpit (from the driver's seat)
 const CAM_NAMES = ['Chase camera', 'Close chase camera', 'Bonnet camera', 'Cockpit view'];
-let camMode = [0, 1, 2, 3].includes(store('raceCam', 0)) ? store('raceCam', 0) : 0, help = store('raceHelp', true);
+let camMode = [0, 1, 2, 3].includes(store('raceCam', 0)) ? store('raceCam', 0) : 0, helpOn = store('raceHelp', true);
 function nextCamera() {
     if (!player || (race && (race.replay || race.podium || player.cut))) return;
     if (race && race.grid) { const m = (race.grid.saveCam + 1) % 4; race.grid.saveCam = m; storeSet('raceCam', m); endGridCam(); flash(CAM_NAMES[m], 1100); return; }   // (during the grid flyover: straight to the new view)
@@ -451,7 +463,7 @@ function setupRace() {
     });
     // grid: two staggered columns behind the start line, like a real Grand Prix; you start at the back in a race
     // (two players: nine rivals, and the two of you in the last two boxes, taking turns at who has the one in front)
-    const slots = GRID, nRiv = TEAMS.length - humans.length, taken = seats.map(s => s.team);
+    const slots = GRID, nRiv = TEAMS.length - humans.length, taken = net ? net.teams : seats.map(s => s.team);
     const place = (r, [back, side]) => {
         const s = sampleAt(trackLen + back);
         r.x = s.p.x + s.n.x * side; r.y = s.p.y; r.z = s.p.z + s.n.z * side; r.heading = s.heading; r.d = back; r.lap = -1; r.half = true;
@@ -461,15 +473,17 @@ function setupRace() {
     if (mode === 'race') {
         // the rivals spread from quickest (at the front) to slowest, and you start at the back
         // (a single race: the rivals in any order. A championship race: in the order the season gives them, see season.js)
-        const anyOrder = TEAMS.map((_, i) => i).filter(i => !taken.includes(i)).sort(() => Math.random() - 0.5), given = champ && champ.field;
-        const others = Array.isArray(given) && given.length === nRiv && new Set(given).size === nRiv && given.every(i => Number.isInteger(i) && TEAMS[i] && !taken.includes(i)) ? given : anyOrder;
+        const anyOrder = TEAMS.map((_, i) => i).filter(i => !taken.includes(i)).sort(() => Math.random() - 0.5), given = net ? net.rivals : champ && champ.field;
+        const others = joining() ? net.rivals : Array.isArray(given) && given.length === nRiv && new Set(given).size === nRiv && given.every(i => Number.isInteger(i) && TEAMS[i] && !taken.includes(i)) ? given : anyOrder;
         // after qualifying (or with a grid the season saved): everyone starts where they qualified
         const set = !split && validGrid(gridOrder) ? gridOrder : null, order = set ? set.filter(i => i !== playerTeam) : others;
-        const mine = split ? (splitTurn++ % 2 ? [nRiv + 1, nRiv] : [nRiv, nRiv + 1])
-            : [set ? set.indexOf(playerTeam) : Number.isInteger(window.__gridSlot) ? Math.max(0, Math.min(nRiv, window.__gridSlot)) : nRiv], free = slots.filter((_, k) => !mine.includes(k));   // (__gridSlot: testing only, start from another grid box)
-        for (let i = 0; i < nRiv; i++) {
+        const mine = net ? net.mine : split ? (splitTurn++ % 2 ? [nRiv + 1, nRiv] : [nRiv, nRiv + 1])   // (a Wi-Fi race: the host has shared out the grid, see netrace.js)
+            : [set ? set.indexOf(playerTeam) : Number.isInteger(window.__gridSlot) ? Math.max(0, Math.min(nRiv, window.__gridSlot)) : nRiv], free = slots.filter((_, k) => !(net ? net.grid : mine).includes(k));   // (__gridSlot: testing only, start from another grid box)
+        // (joining a Wi-Fi race: the host's own car comes first among the others, then the rivals. All are puppets here.)
+        if (joining()) { const r = makeRacer(teamDesign(net.teams[0]), 1, false); r.puppet = true; rivals.push(r); scene.add(r.holder); place(r, slots[net.grid[0]]); }
+        for (let i = 0; i < nRiv - (joining() ? 1 : 0); i++) {
             const r = makeRacer(teamDesign(order[i]), DIFF[difficulty] * (1 - i * 0.06 / nRiv), false);
-            r.lineOffset = ((i % 3) - 1) * 1.6;
+            r.lineOffset = ((i % 3) - 1) * 1.6; r.puppet = joining();
             rivals.push(r); scene.add(r.holder); place(r, free[i]);
         }
         humans.forEach((h, k) => { place(h, slots[mine[k]]); h.startSlot = mine[k]; });
@@ -490,7 +504,7 @@ function setupRace() {
     field = [...humans, ...rivals];
     for (const r of field) dmg.fit(r);
     try { for (const o of dmg.warmUp(player)) { const was = o.visible; o.visible = true; renderer.compile(o, camera, scene); o.visible = was; } } catch (e) { /* made ready at the first bump instead */ }
-    race = { phase: 'lights', t: 0, lightsT: 0, raceTime: 0, results: null, tape: [], tapeTimes: [], hits: [], flagFrom: null, flagFor: [],
+    race = { phase: net ? 'wait' : 'lights', t: 0, lightsT: 0, raceTime: 0, results: null, tape: [], tapeTimes: [], hits: [], flagFrom: null, flagFor: [],
         limit: null, star: null, chaser: null, chased: null };   // (flagFrom: when the chequered flag came out; flagFor: when each car took it; limit: two players, when the race ends if the second driver is not home; star: the driver the replay follows; chaser and chased: see JEOPARDY)
     // boosts and pit stops: everyone starts with a full set of boosts; in a 5-lap race each rival plans one stop, on
     // its second, third or fourth lap, shared out so that they don't all come in together
@@ -500,7 +514,7 @@ function setupRace() {
         pit: null, cut: null, crashed: false, newLap: null, recording: [], lapTimes: [], cornerShown: null, puffT: 0, gasK: 0 });
     rivals.forEach((r, i) => Object.assign(r, { boosts: RIVAL_BOOSTS[difficulty] || 0, boostT: 0, boostOn: false, boostWait: 8 + Math.random() * 14, chase: 0,   // (chase: how hard it is chasing you, 0 to 1: see JEOPARDY)
        
-        ps: pits ? { plan: 1 + turn[i] % span, hold: 2.6 + Math.random() * 1.8, state: null, bay: -1, target: 0, until: 0, out: 0, done: false } : null }));
+        ps: pits && !r.puppet ? { plan: 1 + turn[i] % span, hold: 2.6 + Math.random() * 1.8, state: null, bay: -1, target: 0, until: 0, out: 0, done: false } : null }));
     if (pitMarks) { pitMarks.visible = pits; if (pits) pitMarks.userData.team(split ? '#E10600' : player.design.paint); }   // (the PIT sign and the STOP board wear your team's colour; with two players they stay red)
     if (flagPost) { flagPost.group.visible = mode !== 'trial'; flagPost.night(timeOfDay === 'night'); }   // (a time trial has no chequered flag)
     each(() => { closePit(); lastBoostHud = ''; lastHud = ''; lastPitHint = null; ui.pitHint.hidden = true; ui.view.classList.remove('pit-hinting', 'win-cut'); waitNote(''); });
@@ -509,6 +523,7 @@ function setupRace() {
     if (mode === 'quali') startQuali(); else quali = null;
     startGridCam();
     buildTower(); each(() => hud());
+    if (net) net.ready();   // (a Wi-Fi race: the lights wait until both devices have built the circuit)
 }
 const validGrid = g => Array.isArray(g) && g.length === TEAMS.length && new Set(g).size === TEAMS.length && g.every(i => Number.isInteger(i) && TEAMS[i]);
 
@@ -652,8 +667,11 @@ function drivePlayer(dt) {
     let gasK = input.gas ? 1 : input.gasA, brakeK = input.brake ? 1 : input.brakeA;
     let gas = gasK > 0.02, brake = brakeK > 0.02, lamp = 0;
     // (two players: a driver who has taken the flag is driven gently on round the track while the other finishes)
-    const coast = split && r.finished != null;
-    const ap = coast ? true : seat.i ? window.__autopilot2 ?? window.__autopilot : window.__autopilot;   // (__autopilot2: testing only, the second driver's own test driver)
+    const coast = multi() && r.finished != null;
+    // (__autopilot2: testing only, the second driver's own test driver. The friend's car on the host's device in a Wi-Fi
+    // race: the friend's own test driver if it has one; and the computer drives it while the friend is away or has left)
+    const ap = coast ? true : seat.remote ? seat.auto : seat.i ? window.__autopilot2 ?? window.__autopilot : window.__autopilot;
+    const help = seat.remote ? seat.help : helpOn;   // (driving help is each driver's own choice)
     const auto = ap && ap !== 'steer';   // (testing: 'steer' only steers and holds GO down, like a child relying on the driving help)
     let pitDrive = null;                      // (testing: what the test driver's feet do on its way into the pits)
     if (window.__kidbot) {                    // test driver: flat out, steers late with a slow reaction, never brakes
@@ -670,7 +688,7 @@ function drivePlayer(dt) {
         steerIn = Math.max(-1, Math.min(1, want * 3));
         let target = P.vmax;
         for (let ahead = 0, far = r.v * r.v / (2 * P.brake * 0.7) + 40; ahead <= far; ahead += 8) { const k = Math.abs(sampleAt(here + ahead).ks); const vc = k > 1e-4 ? Math.sqrt(P.grip * 0.85 / k) : P.vmax; target = Math.min(target, Math.sqrt(vc * vc + 2 * P.brake * 0.7 * ahead)); }
-        if (coast) target = Math.min(target * 0.6, 45); else if (window.__autoPace) target *= (seat.i && window.__autoPace2) || window.__autoPace;   // (testing only: a test driver who is not quite flat out)
+        if (coast) target = Math.min(target * 0.6, 45); else if (seat.remote && seat.away) target *= DIFF[difficulty]; else if (window.__autoPace) target *= (seat.i && window.__autoPace2) || window.__autoPace;   // (testing only: a test driver who is not quite flat out)
         // (__pitBot: testing only, the test driver comes in for a pit stop: once, or as many times as the number says)
         if (window.__pitBot && !coast && pitsOpen() && race.phase === 'go' && r.pitStops < (window.__pitBot === true ? 1 : window.__pitBot)) {
             const lapAtBox = here > PIT.to ? r.lap + 1 : r.lap;
@@ -785,7 +803,7 @@ function drivePlayer(dt) {
             bump(0.35, -0.5 * Math.sign(lat2)); scrapeSound(Math.min(1, r.v / 70), -0.6 * Math.sign(lat2)); jolt(r, Math.min(0.6, r.v / 60)); shake(seat, 0.3 + Math.min(0.3, r.v / 200), 0.3, 170);   // (and a short, gentle shake of the controller)
             const sg = Math.sign(lat2);   // sparks where the car scrapes the barrier
             efx.sparksAt(r.x + s2.n.x * sg * 1.0, r.y + 0.4, r.z + s2.n.z * sg * 1.0, Math.cos(r.heading), -Math.sin(r.heading), Math.min(40, 8 + r.v));
-            efx.bump(Math.min(0.8, r.v / 60));
+            if (!quiet()) efx.bump(Math.min(0.8, r.v / 60));
             carHit(r, s2.n.x * sg, s2.n.z * sg, Math.min(0.7, r.v / 60), null, r.v < 30);   // a scuff from the barrier (a hard hit can leave a dent)
             if (race.phase === 'go') r.crashed = true;   // (no "clean race" trophy this time)
         }
@@ -871,13 +889,14 @@ function startPit(at) {
         : `Change all four wheels! Tap each wheel twice: old one off, new one on.${keys ? ' Or press 1, 2, 3 and 4.' : ''}`, PIT.side, r.design);
     pitPanel.cursor(onPad || (split && seat.i) ? 0 : -1);
     ui.view.classList.add('pitting'); hideFlash();
-    if (soundOn && window.playSound) window.playSound('jackup');   // (up on the jacks)
+    if (loud()) window.playSound('jackup');   // (up on the jacks)
 }
 // one tap on wheel i (0 to 3): the first takes the old wheel off, the second puts the new one on
 function pitTap(i) {
     const P = race && player && player.pit; if (!P || P.time != null || race.paused || !(i >= 0 && i < 4) || P.taps[i] >= 2) return;
     P.taps[i]++; pitPanel.wheel(i, P.taps[i]); if (P.wheels[i]) P.wheels[i].visible = P.taps[i] !== 1;
-    if (soundOn && window.playSound) window.playSound('gun');
+    if (joining()) net.pitTap(i);   // (the host is told, and changes the same wheel on its copy of your car)
+    if (loud()) window.playSound('gun');
     // (a controller's ring steps on by itself to the next wheel still to do, so four wheels are eight presses of one button)
     if (P.taps[i] >= 2 && pitPanel.cur >= 0) { const next = [1, 2, 3, 0].map(k => (i + k) % 4).find(k => P.taps[k] < 2); if (next != null) { P.cur = next; pitPanel.cursor(next); } }
     if (!P.taps.every(n => n >= 2)) return;
@@ -886,9 +905,9 @@ function pitTap(i) {
     const t = P.time, word = t < 3 ? 'lightning stop!' : t < 4.5 ? 'great stop!' : t < 7 ? 'good stop!' : 'wheels on. Off you go!';
     pitPanel.time(t); pitPanel.result(`${t.toFixed(1)} s, ${word}`); P.word = `${t.toFixed(1)} s, ${word}`;
     player.boosts = BOOSTS; player.pitStops++; freshen(player);
-    if (soundOn && window.playSound) { window.playSound('jackdown'); window.playSound('pitdone'); }   // (down off the jacks)
+    if (loud()) { window.playSound('jackdown'); window.playSound('pitdone'); }   // (down off the jacks)
     pitPanel.cursor(-1);
-    if (t < 3 && !split) window.FFV.trophies.award('pit_fast');
+    if (t < 3 && !multi()) window.FFV.trophies.award('pit_fast');
 }
 // let the car go again (done: the wheels were changed; otherwise the driver chose to drive on, with no reward)
 function endPit(done) {
@@ -896,7 +915,8 @@ function endPit(done) {
     if (!done && P.time != null) return;
     for (const w of P.wheels) if (w) w.visible = true;
     player.pit = null; closePit(); lastHud = '';
-    if (done && soundOn && window.playSound) window.playSound('pitgo');   // (the green light: go!)
+    if (joining() && !done) net.pitGo();
+    if (done && loud()) window.playSound('pitgo');   // (the green light: go!)
     flash(done ? `${P.word} GO! GO! GO!` : 'Back on track', done ? 2200 : 1200);
 }
 function closePit() { if (pitPanel) pitPanel.close(); if (ui) ui.view.classList.remove('pitting'); }
@@ -913,7 +933,8 @@ function pitPick() { const P = player.pit; if (!P || race.paused) return; if (pi
 function freshen(r) {
     if (race.ff) return;
     dmg.reset(r); r.hitAt = -9;
-    race.hits.push({ t: race.raceTime, k: field.indexOf(r), fresh: true });
+    if (joining()) return;
+    race.hits.push({ t: race.raceTime, k: field.indexOf(r), fresh: true }); if (net) net.hit(race.hits[race.hits.length - 1]);
 }
 // each frame of a stop: the big clock, and off you go once your time has been shown
 function pitFrame() {
@@ -967,8 +988,10 @@ function pitHint() {
 // =====================================================================
 function useBoost() {
     const r = player; if (!race || mode !== 'race' || race.phase !== 'go' || race.paused || player.pit || !r || r.finished != null || r.boostT > 0) return;
-    if (r.boosts <= 0) { radio(); flash(pitsOpen() ? 'No DRS left. A pit stop gives it back' : 'No DRS left', 1400); return; }
+    if (r.boosts <= 0) { if (quiet()) return; radio(); flash(pitsOpen() ? 'No DRS left. A pit stop gives it back' : 'No DRS left', 1400); return; }
     r.boosts--; r.boostsUsed++; r.boostT = BOOST_TIME; r.lapBoosted = true;
+    if (joining()) net.boost();   // (the host opens the flap on its copy of your car at the same moment of your driving)
+    if (quiet()) return;
     getAudioStart(); if (soundOn && window.playSound) window.playSound('drs');
 }
 // the big button: how many are left, lit while one is firing
@@ -1158,11 +1181,12 @@ function driveRival(r, dt) {
 // Crash damage, which only changes how the cars look (see damage.js). (nx, nz) points from this car towards what it hit.
 // Bumps are spaced out, so two cars rubbing along each other pick up a scuff now and then, not one every moment.
 function carHit(r, nx, nz, sev, colour, light) {
+    if (joining()) return;   // (the host marks the cars and tells this device: see "mark" in netApi)
     if (!r.damage || race.ff || race.raceTime - r.hitAt < (sev < 0.35 ? 2.5 : 0.45)) return;
     r.hitAt = race.raceTime;
     const c = Math.cos(r.heading), s = Math.sin(r.heading);
     const ev = dmg.hit(r, nx * c - nz * s, nx * s + nz * c, sev, colour, light);
-    if (ev) { ev.t = race.raceTime; ev.k = field.indexOf(r); race.hits.push(ev); }   // (kept for the replay)
+    if (ev) { ev.t = race.raceTime; ev.k = field.indexOf(r); race.hits.push(ev); if (net) net.hit(ev); }   // (kept for the replay)
 }
 function crash(a, b, nx, nz, dv) {
     const sev = Math.max(0.2, Math.min(1, dv / 12));
@@ -1198,7 +1222,7 @@ const SHUNT_BUILT = !(window.FFV && window.FFV.SHUNT_BUILT === false);
 // kick: the twitch of the nose after a side bump, by level of rivals (damp: higher settles at once; kick: how big).
 const SHUNT = { len: 4.7, wid: 1.95, bounce: 0.3, lurch: 9, shove: 3.4, again: 1.5, scrub: 0.5, slide: 0.3, spring: 60, stuck: 2.5, damp: { easy: 16, medium: 11, hard: 6.5 }, kick: { easy: 0.3, medium: 0.55, hard: 0.95 } };
 let bumps = 'shunt';
-const shunting = () => SHUNT_BUILT && (window.__bumps || bumps) === 'shunt';   // (__bumps: testing only)
+const shunting = () => SHUNT_BUILT && (net ? 'shunt' : window.__bumps || bumps) === 'shunt';   // (__bumps: testing only. A Wi-Fi race is always on Shunt: Classic was written round one device's own driver)
 // keep cars from driving through each other (h: the length of this step of the driving, in seconds)
 function collisions(h = 0.01) { if (shunting()) shuntBumps(h); else classicBumps(); }
 // what a car carries for the bumps: which way it points, a sideways push that is dying away (yours only: a rival's
@@ -1239,6 +1263,7 @@ function shuntBumps(h) {
         const a = all[i], b = all[k], dx = b.x - a.x, dz = b.z - a.z;
         if (dx * dx + dz * dz > 30 || Math.abs(a.y - b.y) >= 2) continue;   // (far apart, or one on a bridge above the other)
         const A = a.sh, B = b.sh;
+        if (!a.isPlayer && !b.isPlayer && joining()) continue;   // (joining a Wi-Fi race: only your own car's bumps are worked out on this device)
         // (between a street circuit's walls the rivals do not steer round a rival at its pit stop in time, and one would hit
         // it flat out and stop dead on the straight. So there, as with the Classic bumps, a rival passes through a rival
         // slowing for its bay, standing in it or pulling out. Your own car never does.)
@@ -1278,9 +1303,9 @@ function shuntBumps(h) {
         if (closing > 1.2 && now - Math.max(A.fxAt, B.fxAt) > 0.22) {
             A.fxAt = B.fxAt = now; st.n++; st.hardest = Math.max(st.hardest, closing);
             shuntNoise(a, b, cx, cz, closing, nose);
-            for (const c of [a, b]) if (c.isPlayer) { jolt(c, Math.min(0.5, 0.1 + closing / 30)); shake(c.seat, 0.25 + Math.min(0.45, closing / 20), 0.25, Math.min(260, 90 + closing * 9)); efx.bump(Math.min(0.55, 0.12 + closing / 28)); }
+            for (const c of [a, b]) if (c.isPlayer) { jolt(c, Math.min(0.5, 0.1 + closing / 30)); if (remote(c.seat)) { net.bump(closing, nose, c, c === a ? b : a); continue; } shake(c.seat, 0.25 + Math.min(0.45, closing / 20), 0.25, Math.min(260, 90 + closing * 9)); efx.bump(Math.min(0.55, 0.12 + closing / 28)); }
             if (human && closing > 4) { efx.sparksAt(cx, a.y + 0.5, cz, -nx, -nz, 14); if (race.phase === 'go') for (const c of [a, b]) if (c.isPlayer && !c.pit) c.crashed = true; }   // (crashed: no "clean race" trophy, as with the Classic bumps)
-        } else if (!nose && human && dv > 1.5 && now - Math.max(A.rubAt, B.rubAt) > 0.45) { A.rubAt = B.rubAt = now; shuntNoise(a, b, cx, cz, 0, false); }   // (rubbing along each other)
+        } else if (!nose && human && dv > 1.5 && now - Math.max(A.rubAt, B.rubAt) > 0.45) { A.rubAt = B.rubAt = now; shuntNoise(a, b, cx, cz, 0, false); for (const c of [a, b]) if (c.isPlayer && remote(c.seat)) net.bump(0, false, c, c === a ? b : a); }   // (rubbing along each other)
         // marks on the cars (looks only: see damage.js), as with the Classic bumps
         if (human) crash(a, b, nx, nz, Math.max(closing, nose ? dv : 0)); else if (closing > 1.5) crash(a, b, nx, nz, Math.min(5, closing * 0.5));
     }
@@ -1304,7 +1329,7 @@ function shuntBumps(h) {
 // the noise of a bump, for whichever driver is nearest: louder the harder it was, quieter from further off, and from its side
 function shuntNoise(a, b, cx, cz, closing, nose) {
     let who = null, best = 1e9, other = null;
-    for (const hm of humans) { const mine = hm === a || hm === b, d = mine ? 0 : Math.hypot(cx - hm.x, cz - hm.z); if (d < best) { best = d; who = hm; other = mine ? (hm === a ? b : a) : null; } }
+    for (const hm of humans) { if (remote(hm.seat)) continue; const mine = hm === a || hm === b, d = mine ? 0 : Math.hypot(cx - hm.x, cz - hm.z); if (d < best) { best = d; who = hm; other = mine ? (hm === a ? b : a) : null; } }
     if (!who || best > 60) return;
     const S = shuntOf(who), tx = (other ? other.x : cx) - who.x, tz = (other ? other.z : cz) - who.z, pan = Math.max(-0.8, Math.min(0.8, (tz * S.fx - tx * S.fz) / Math.max(1.5, Math.hypot(tx, tz)))) + (split && !splitStack ? (who.seat.i ? 0.45 : -0.45) : 0);
     const vol = Math.max(0.15, Math.min(1, closing / 13)) / (1 + best / 12);
@@ -1420,7 +1445,7 @@ function onPlayerLap(lapTime) {
     // Does this lap count for the lap record (and so for the ghost)? Only a proper flying lap: from the line to the line
     // (a race's first lap starts from the grid), with no boost and no pit stop in it. See records.js.
     // (two players: nothing is kept at all. No records, no ghost: see finishRace)
-    const counts = !split && !r.lapBoosted && !r.lapPitted && (mode !== 'race' || r.lap >= 2), tape = player.recording;
+    const counts = !multi() && !r.lapBoosted && !r.lapPitted && (mode !== 'race' || r.lap >= 2), tape = player.recording;
     player.recording = []; r.lapBoosted = r.boostT > 0; r.lapPitted = false;
     // lapTime is null when crossing the line for the first time, which starts lap 1
     if (lapTime == null) { if (mode !== 'race' && !split) setupGhostFromStore(); if (mode === 'quali') flash('Flying lap: go, go, go!', 1500); return; }
@@ -1436,7 +1461,7 @@ function onPlayerLap(lapTime) {
     if (mode === 'quali') { if (REC.set(TRACK.id, 'quali', lapTime)) quali.record = true; qualiDone(lapTime); return; }
     let msg = `Lap ${fmtTime(lapTime)}`;
     if (record) { msg += ' · New best lap!'; window.playSound && window.playSound('win'); if (mode === 'trial' && before) window.FFV.trophies.award('trial_record'); }
-    if (split && r.lapTimes.length > 1 && lapTime <= Math.min(...r.lapTimes)) msg += ' · Your best!';
+    if (multi() && r.lapTimes.length > 1 && lapTime <= Math.min(...r.lapTimes)) msg += ' · Your best!';
     if (mode === 'trial' && !split) setupGhostFromStore();   // (the best lap's ghost sets off again with you)
     if (mode === 'race' && r.lap === raceLaps() - 1) msg += ' · Final lap!';
     if (!(mode === 'race' && r.lap >= raceLaps())) radio();   // (not at the flag: the crowd has that moment)
@@ -1489,7 +1514,8 @@ function classify() {
 const badge = row => window.FFV.badge ? window.FFV.badge(TEAMS[row.teamIdx].id) : `<span class="champ-dot" style="background:${row.colour}"></span>`;
 const PODIUM_BTN = '<button class="act-btn ghost pod-only" data-race="podium">🏁 Podium</button>';
 // a driver's small tag beside a name: YOU on your own; P1 and P2 with two players (k: the car's place in "field")
-const tagOf = k => !split ? (k === 0 ? YOU_TAG : '') : k < humans.length ? `<span class="you-tag p${k + 1}" aria-label="player ${k + 1}">P${k + 1}</span>` : '';
+const FRIEND_TAG = '<span class="you-tag friend" aria-label="your friend">FRIEND</span>';   // (a Wi-Fi race: the other person's car, on either device)
+const tagOf = k => net ? (k === 0 ? YOU_TAG : k === 1 ? FRIEND_TAG : '') : !split ? (k === 0 ? YOU_TAG : '') : k < humans.length ? `<span class="you-tag p${k + 1}" aria-label="player ${k + 1}">P${k + 1}</span>` : '';
 // A driver has taken the flag (called on that driver's seat). On your own that is the end of the race. With two
 // players the first one home waits, the car driven gently on, while the other finishes: the race is over when both
 // are home, or WAIT_FOR seconds after the first, whichever comes sooner.
@@ -1500,9 +1526,13 @@ function humanFinished() {
     // line: see winCut). Any other place: no shot.
     if (won && !r.cut) startCut();
     if (r.cut) { if (won) r.cut.end = r.cut.t + CUT_AFTER; else endCut(); }
-    if (humans.every(h => h.finished != null)) { finishRace(); return; }
-    race.limit = race.raceTime + WAIT_FOR;
-    waitNote(`<b>${won ? '🏁 You win!' : `🏁 You finished ${ordinal(field.filter(o => o.finished != null).length)}`}</b><span>Waiting for player ${2 - seat.i}…</span>`);
+    // (a Wi-Fi race: the host's device ends the race and sends the results; a friend who has left is not waited for)
+    if (!joining()) {
+        if (humans.every(h => h.finished != null || h.seat.gone)) { finishRace(); return; }
+        race.limit = race.raceTime + WAIT_FOR;
+        if (quiet()) return;
+    }
+    waitNote(`<b>${won ? '🏁 You win!' : `🏁 You finished ${ordinal(field.filter(o => o.finished != null).length)}`}</b><span>${net ? (joining() && race.limit == null && field[1].finished != null ? 'Here come the results…' : 'Waiting for your friend…') : `Waiting for player ${2 - seat.i}…`}</span>`);
     if (window.playSound) { window.playSound('chequer'); window.playSound(won ? 'win' : 'go'); window.playSound('cheer'); }
 }
 // a small message in the middle of a driver's view while the two-player race waits ('' takes it away)
@@ -1512,7 +1542,8 @@ function waitNote(html) {
     ui.wait.innerHTML = html; ui.wait.hidden = !html;
 }
 function hideFlash() { clearTimeout(flashTimer); if (ui) ui.flash.classList.remove('show'); }
-function finishRace() {
+function finishRace(sent = null) {   // (sent: joining a Wi-Fi race, the results as the host worked them out)
+    if (race.phase === 'done') return;
     race.phase = 'done'; race.tapeEnd = race.raceTime + 3; race.limit = null;     // keep filming for a few seconds after the line
     race.podiumAt = race.t + 3;                                // ... and then the top three go up on the podium
     each(() => {
@@ -1521,8 +1552,12 @@ function finishRace() {
         if (player.pit) { for (const w of player.pit.wheels) if (w) w.visible = true; player.pit = null; closePit(); }
         if (player.cut && player.finished == null) endCut(false);
     });
-    race.results = classify();
-    const placeOf = h => race.results.findIndex(row => row.c === h) + 1, places = humans.map(placeOf), pos = Math.min(...places), star = humans[places.indexOf(pos)];
+    // (the host's times are the ones that stand: this device's own idea of when each car took the flag gives way to them)
+    race.results = sent ? sent.map(g => { const c = field[g.k]; if (g.total != null) c.finished = g.total; if (g.best != null) c.best = g.best; return { k: g.k, c, name: c.design.driver, team: c.design.name, teamIdx: c.design.teamIdx, colour: c.design.paint, total: g.total, laps: g.laps, best: g.best, far: 0 }; }) : classify();
+    if (net && !sent) net.results(race.results);
+    // (a Wi-Fi race: each device tells the story of its own driver, and names both of you underneath)
+    const pair = net ? [field[0], field[1]] : humans;
+    const placeOf = h => race.results.findIndex(row => row.c === h) + 1, places = pair.map(placeOf), pos = net ? places[0] : Math.min(...places), star = net ? humans[0] : humans[places.indexOf(pos)];
     race.star = star;                                          // (the replay follows the driver who did best)
     // a winner's results wait until the trackside shot of the finish is over
     const cutting = humans.some(h => h.cut); if (cutting) race.podiumAt += CUT_AFTER;
@@ -1531,7 +1566,7 @@ function finishRace() {
     // On your own: medals, your Driver Card's numbers, the records board and the trophies. In a two-player race NONE of
     // these are touched: the board, the ghost and the cabinet belong to one driver, and with two people on one tablet
     // or TV the game cannot tell whose lap it was. Two-player races are for fun.
-    if (!split) {
+    if (!multi()) {
         const medals = store('medals', {}), key = TRACK.id + '_' + difficulty, prev = medals[key];
         if (pos <= 3 && (!prev || pos < prev)) { medals[key] = pos; storeSet('medals', medals); }
         { const mine = window.FFV.myStats; mine.add('races'); if (pos === 1) mine.add('wins'); if (pos <= 3) mine.add('podiums'); }   // (what you have done in this game: shown on your Driver Card)
@@ -1545,22 +1580,23 @@ function finishRace() {
           if (weatherKind === 'rain') TR.award('rain');
           if (pos === 1) { TR.award('first_win'); TR.award('win_' + TRACK.id); if (player.startSlot === fieldSize) TR.award('last_first'); if (player.boostsUsed >= BOOSTS) TR.award('boost_win'); if (difficulty === 'hard') TR.award('hard_win'); } }
     }
-    if (window.playSound) { if (!split) window.playSound('chequer'); window.playSound(pos === 1 ? 'win' : pos > 3 ? 'lose' : 'go'); window.playSound(pos <= 3 ? 'bigcheer' : 'cheer'); }   // the crowd cheers every finisher, loudest for the top three
+    if (window.playSound) { if (!multi()) window.playSound('chequer'); window.playSound(pos === 1 ? 'win' : pos > 3 ? 'lose' : 'go'); window.playSound(pos <= 3 ? 'bigcheer' : 'cheer'); }   // the crowd cheers every finisher, loudest for the top three
     // a championship race: the season is told the finishing order straight away, so nothing is lost if the app is closed now
     const C = champ;
     if (C && C.onFinish && !race.reported) { race.reported = true; try { C.onFinish(race.results.map(row => ({ team: row.teamIdx, total: row.total, best: row.best }))); } catch (e) { console.error(e); } }
     const el = document.getElementById('race-result'); el.className = 'race-panel';
     const laps = `${raceLaps()} lap${raceLaps() === 1 ? "" : "s"}`, gained = C && C.points ? C.points[pos - 1] || 0 : 0;
-    const kicker = C ? `${C.extreme ? '🔥 Extreme · ' : ''}Round&nbsp;${C.round}&nbsp;of&nbsp;${C.of} · ${TRACK.name} · ${laps}` : `${TRACK.name} · ${laps} · ${difficulty}${split ? ' · 2&nbsp;players' : ''}`;
+    const kicker = C ? `${C.extreme ? '🔥 Extreme · ' : ''}Round&nbsp;${C.round}&nbsp;of&nbsp;${C.of} · ${TRACK.name} · ${laps}` : `${TRACK.name} · ${laps} · ${difficulty}${split ? ' · 2&nbsp;players' : ''}${net ? ' · Wi-Fi&nbsp;race' : ''}`;
     const win = text => `<span class="win-title">${winFlag()}<span>${text}</span>${winFlag(true)}</span>`;
     const title = split ? (pos === 1 ? win(`Player ${star.seat.i + 1} wins!`) : `Player ${star.seat.i + 1} finished ${ordinal(pos)}`) : pos === 1 ? win('You win!') : `You finished ${ordinal(pos)}`;
     const actions = C ? '<button class="big-btn" data-race="next">🏆 Standings</button><button class="act-btn" data-race="replay">🎬 Watch replay</button>'
+        : net ? '<button class="big-btn" data-race="menu">Finish</button><button class="act-btn" data-race="replay">🎬 Watch replay</button>'
         : '<button class="big-btn" data-race="again">Race again</button><button class="act-btn" data-race="replay">🎬 Watch replay</button><button class="act-btn ghost" data-race="menu">Menu</button>';
-    const extra = split ? `<p class="rr-two">${humans.map((h, k) => `<span class="p${k + 1}">${tagOf(k)} ${escapeHtml(h.design.driver)} <b>${h.finished == null ? 'not home' : ordinal(places[k])}</b></span>`).join('')}</p><p class="small rr-fun">A two-player race is just for fun: no records or trophies.</p>`
+    const extra = multi() ? `<p class="rr-two">${pair.map((h, k) => `<span class="p${k + 1}">${tagOf(k)} ${escapeHtml(h.design.driver)} <b>${race.results[places[k] - 1].total == null ? 'not home' : ordinal(places[k])}</b></span>`).join('')}</p><p class="small rr-fun">${net ? 'A Wi-Fi race' : 'A two-player race'} is just for fun: no records or trophies.</p>`
         : (medal ? `<p class="rr-medal">${medal}</p>` : '') + (C ? `<p class="rr-points">${gained ? `+${gained} point${gained === 1 ? '' : 's'}` : 'No points this time'}</p>` : '')
         + records.map(t => `<p class="rr-record">⭐ ${t}</p>`).join('');
     race.sheet = { kicker, title, extra, actions, more: '📋 Results' };
-    const rows = race.results.map((row, i) => `<tr class="${row.c.isPlayer ? 'me' + (split ? ' p' + (row.k + 1) : '') : ''}"><td>${i + 1}</td><td>${badge(row)}${escapeHtml(row.name)}${tagOf(row.k)} <small>${escapeHtml(row.team)}</small></td><td>${fmtTime(row.total)}</td><td>${fmtTime(row.best)}</td>${C && C.points ? `<td class="pts">${C.points[i] ? '+' + C.points[i] : ''}</td>` : ''}</tr>`).join('');
+    const rows = race.results.map((row, i) => `<tr class="${(net ? row.k < 2 : row.c.isPlayer) ? 'me' + (multi() ? ' p' + (row.k + 1) : '') : ''}"><td>${i + 1}</td><td>${badge(row)}${escapeHtml(row.name)}${tagOf(row.k)} <small>${escapeHtml(row.team)}</small></td><td>${fmtTime(row.total)}</td><td>${fmtTime(row.best)}</td>${C && C.points ? `<td class="pts">${C.points[i] ? '+' + C.points[i] : ''}</td>` : ''}</tr>`).join('');
     el.innerHTML = `<div class="rr-box champ-box"><span class="kicker">${kicker}</span><h2>${title}</h2>${race.sheet.extra}
         <table class="champ-table"><thead><tr><th></th><th>Driver</th><th>Race time</th><th>Best lap</th>${C && C.points ? '<th>Points</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>
         <div class="rr-actions">${actions}${PODIUM_BTN}</div></div>`;
@@ -1596,7 +1632,7 @@ function winCut() {
     startCut();
 }
 function startCut() {
-    if (!flagPost || !flagPost.group.visible || window.__noCut) return;   // (__noCut: testing only)
+    if (!flagPost || !flagPost.group.visible || window.__noCut || net) return;   // (__noCut: testing only)
     player.cut = { t: 0, end: null, saveCam: camMode, look: new THREE.Vector3() };
     camMode = 0; applyCameraView();                                    // (seen from outside, whatever view you chose)
     cutCamera(0, true);
@@ -1680,7 +1716,7 @@ function lapRows(row) {
     return `<table class="pod-laps">${laps}<tr class="tot"><td>Total</td><td>${fmtTime(row.total)}</td></tr></table>`;
 }
 function startPodium() {
-    const rows = race.results, top = rows.slice(0, 3).filter(row => row.total != null), stepped = top.some(row => row.c.isPlayer);   // (stepped: one of you is on the podium)
+    const rows = race.results, mine = row => net ? row.k < 2 : row.c.isPlayer, top = rows.slice(0, 3).filter(row => row.total != null), stepped = top.some(row => net ? row.k === 0 : row.c.isPlayer);   // (stepped: one of you is on the podium)
     race.podiumAt = null;
     race.podium = { t: 0, top, party: stepped && !matchMedia('(prefers-reduced-motion: reduce)').matches };
     outsideViews(); fitViews();                                // (seen from outside, on the whole screen)
@@ -1689,10 +1725,10 @@ function startPodium() {
     podiumScene();
     // the sheet under the cars: who came where, each lap and the race time. Second, first, third, the same way round as the steps.
     const card = i => { const row = top[i]; if (!row) return '<div></div>';
-        return `<div class="pod-card p${i + 1} ${row.c.isPlayer ? 'me' : ''}" style="--c:${row.colour}"><div class="pod-pos">${ordinal(i + 1)}${tagOf(row.k)}</div><div class="pod-name">${badge(row)}${escapeHtml(row.name)}</div>${lapRows(row)}</div>`; };
+        return `<div class="pod-card p${i + 1} ${mine(row) ? 'me' : ''}" style="--c:${row.colour}"><div class="pod-pos">${ordinal(i + 1)}${tagOf(row.k)}</div><div class="pod-name">${badge(row)}${escapeHtml(row.name)}</div>${lapRows(row)}</div>`; };
     const S = race.sheet;
     // (a driver who is not on the podium still gets a line of lap times; with two players, one line each)
-    const own = rows.map((mine, you) => mine.c.isPlayer && !top.includes(mine) ? `<div class="pod-you"><b>${escapeHtml(mine.name)}${tagOf(mine.k)} · ${ordinal(you + 1)}</b>${(mine.laps.length > 5 || split ? [] : mine.laps).map((t, i) => `<span>Lap ${i + 1} <b>${fmtTime(t)}</b></span>`).join('')}<span>${mine.total == null ? 'Not home' : `Total <b>${fmtTime(mine.total)}</b>`}</span>${split && mine.best != null ? `<span>Best lap <b>${fmtTime(mine.best)}</b></span>` : ''}</div>` : '').join('');
+    const own = rows.map((me, you) => mine(me) && !top.includes(me) ? `<div class="pod-you"><b>${escapeHtml(me.name)}${tagOf(me.k)} · ${ordinal(you + 1)}</b>${(me.laps.length > 5 || multi() ? [] : me.laps).map((t, i) => `<span>Lap ${i + 1} <b>${fmtTime(t)}</b></span>`).join('')}<span>${me.total == null ? 'Not home' : `Total <b>${fmtTime(me.total)}</b>`}</span>${multi() && me.best != null ? `<span>Best lap <b>${fmtTime(me.best)}</b></span>` : ''}</div>` : '').join('');
     const el = document.getElementById('race-result'), sheet = document.createElement('div'); sheet.className = 'pod-sheet';
     sheet.innerHTML = `<div class="pod-head"><span class="kicker">${S.kicker}</span><h2>${S.title}</h2>${S.extra}</div>
         <div class="pod-cards">${card(1)}${card(0)}${card(2)}</div>${own}
@@ -1997,7 +2033,7 @@ function buildTower() {
         s.rows = cars.map((c, k) => {
             const me = c === player, n = c.design.driver, row = document.createElement('div');
             row.className = 'tw-row' + (me ? ' me' : '');
-            row.innerHTML = `${solo ? '' : '<i></i>'}<span class="tw-dot" style="background:${c.design.paint}"></span><span class="tw-n">${escapeHtml(me ? n : n.split(' ').pop())}</span>${me || c.isPlayer ? tagOf(k) : ''}`;
+            row.innerHTML = `${solo ? '' : '<i></i>'}<span class="tw-dot" style="background:${c.design.paint}"></span><span class="tw-n">${escapeHtml(me ? n : n.split(' ').pop())}</span>${me || c.isPlayer || (net && k === 1) ? tagOf(k) : ''}`;
             if (!solo || me) el.appendChild(row);
             return { el: row, num: row.querySelector('i'), slot: null, n: 0 };
         });
@@ -2060,7 +2096,7 @@ function hud() {
     const lapNow = mode === 'quali' && player.lap < 0 ? 0 : race.phase === 'go' && player.finished == null ? (fromGreen ? race.raceTime : race.raceTime - player.lapStart) : (race.phase === 'done' || player.finished != null) && player.lapTimes.length ? player.lapTimes[player.lapTimes.length - 1] : 0;   // (after the flag: your last lap stays up)
     // your best ever lap here, and the laps you have finished
     const done = player.lapTimes.slice(-3).map((t, i, a) => `<div class="hud-done">Lap ${player.lapTimes.length - a.length + i + 1} <b>${fmtTime(t)}</b></div>`).join('');
-    const right = `<div class="hud-time">${fmtTenths(lapNow)}</div><div class="hud-best">Best ${fmtTime(split ? player.best : store('raceBest_' + TRACK.id, null))}</div>${mode === 'quali' && quali ? `<div class="hud-best pole">Pole ${fmtTime(Math.min(...quali.times.map(r => r.time ?? Infinity), quali.best ?? Infinity))}</div>` : ''}${done}`;
+    const right = `<div class="hud-time">${fmtTenths(lapNow)}</div><div class="hud-best">Best ${fmtTime(multi() ? player.best : store('raceBest_' + TRACK.id, null))}</div>${mode === 'quali' && quali ? `<div class="hud-best pole">Pole ${fmtTime(Math.min(...quali.times.map(r => r.time ?? Infinity), quali.best ?? Infinity))}</div>` : ''}${done}`;
     const who = split ? `<div class="hud-who p${seat.i + 1}">PLAYER ${seat.i + 1}</div>` : '';   // (two players: whose half of the screen this is)
     const html = `<div class="hud-left">${who}${left}</div><div class="hud-right">${right}</div><div class="hud-speed"><b>${Math.round(spd)}</b><span>${units === 'mph' ? 'MPH' : 'KM/H'}</span></div>`;
     if (html !== lastHud) { ui.hud.innerHTML = html; lastHud = html; }
@@ -2101,17 +2137,20 @@ function flash(text, ms = 1800) {
 let lastBump = 0, lastScrape = 0, lastRadio = 0;
 const seatPan = () => split && !splitStack && seat ? (seat.i ? 0.45 : -0.45) : 0;   // (two players side by side: each driver's sounds lean to that driver's half)
 function bump(vol, pan = 0) {
+    if (quiet()) return;
     const now = performance.now(); if (now - lastBump < 220) return; lastBump = now;
     if (soundOn && window.playSound) window.playSound('thud', { vol: Math.min(1, vol * 1.5), pan: pan + seatPan() });
 }
 // carbon fibre scraping along a wall or another car
 function scrapeSound(vol, pan = 0) {
+    if (quiet()) return;
     const now = performance.now(); if (now - lastScrape < 380) return; lastScrape = now;
     if (soundOn && window.playSound) window.playSound('scrape', { vol, pan: pan + seatPan() });
 }
 // THE TEAM RADIO: a click, a crackle and two short notes just before a message from the team comes up on the screen
 // (the pit call, the lap board, the last lap, DRS all used up). There is never a voice: the words are on the screen.
 function radio() {
+    if (quiet()) return;
     const now = performance.now(); if (now - lastRadio < 1100) return; lastRadio = now;
     if (soundOn && window.playSound && race && !race.paused && !race.replay) window.playSound('radio');
 }
@@ -2128,7 +2167,7 @@ function loadSounds(ctx) {
     return soundsLoading;
 }
 function startEngine() {
-    const ctx = window.getAudio && window.getAudio(); if (!ctx || engine || !soundOn) return;
+    const ctx = window.getAudio && window.getAudio(); if (!ctx || engine || !soundOn || quiet()) return;
     const ev = player.stats.engine.sound === 0, kind = player.design.engine;
     let fx = null;
     // (two players: one shared mix. Each driver's sounds a little quieter, two rivals' voices each instead of three, and
@@ -2201,7 +2240,7 @@ function gridCurve(keys, t, out) {
 }
 function startGridCam() {
     const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (mode !== 'race' || calm || window.__noGridCam || split) return;    // (a time trial goes straight to the lights; so do a device set to reduce motion, and a two-player race, whose screen is already split)
+    if (mode !== 'race' || calm || window.__noGridCam || split || net) return;    // (a time trial goes straight to the lights; so do a device set to reduce motion, and a two-player race, whose screen is already split)
     const pole = Math.max(...rivals.map(r => r.d), player.d), last = Math.min(...rivals.map(r => r.d), player.d), pd = player.d, pl = player.lat;
     const side = pl > 0 ? -1 : 1, mid = (pole + last) / 2;             // the camera comes down the other column from yours
     const reach = Math.min(16, Math.max(0, pole - pd) + 4);            // (from near the front of the grid there is less of it to glide down)
@@ -2348,9 +2387,11 @@ function frame(now) {
     renderer.info.reset();   // (counted over the whole frame: shadows, reflections and the picture itself)
     const dt = Math.min(0.05, (now - lastT) / 1000 || 0) * (window.__timeScale || 1), t0 = performance.now(); if (window.__bench) window.__bench.gap.push(now - lastT);   // (__timeScale: testing only, a test lap in less time; the driving still runs in the same small steps)
     lastT = now;
+    if (net) net.tick(dt, now);   // (a Wi-Fi race: what has arrived from the other device, and whether it is still there)
+    if (!raf) return;        // (the other device has gone, and the race has been left)
     if (window.__mapView && T) { mapFrame(); return; }   // (testing: the whole circuit from above, with the OpenStreetMap outline drawn over it)
     readPads(); stickTick(dt / (window.__timeScale || 1));
-    if (!race || race.paused || race.phase === 'qintro' || race.phase === 'qdone') { if (sky) sky.position.copy(camera.position); drawFrame(); return; }   // (paused, or reading a qualifying panel: a still picture)
+    if (!race || race.paused || race.phase === 'qintro' || race.phase === 'qdone' || race.phase === 'wait') { if (sky) sky.position.copy(camera.position); drawFrame(); return; }   // (paused, or reading a qualifying panel: a still picture)
     if (race.replay) { use((race.star || humans[0]).seat); replayFrame(dt); use(seats[0]); return; }   // (the replay follows the driver who did best)
     if (race.podium) { podiumFrame(dt); return; }
     if (race.phase === 'grid') { gridFrame(dt); return; }   // (the flyover: nothing drives, and no clock runs, until it is over)
@@ -2374,16 +2415,27 @@ function frame(now) {
     const steps = Math.ceil(dt / 0.01), h = dt / steps, timed = race.phase === 'go' || race.phase === 'done';
     // (two players: each driver's car is moved once in each step, on that driver's own seat, and never again when the
     // picture is drawn twice)
-    for (let i = 0; i < steps; i++) { if (timed) race.raceTime += h; for (const s of seats) { use(s); drivePlayer(h); } rivals.forEach(r => driveRival(r, h)); collisions(h); }
+    if (joining()) {
+        // (joining a Wi-Fi race: only your own car is driven here, in steps the host can repeat exactly; the other cars are
+        // put where the host says they are, and the host does the timing and the finish. The bumps are the host's to
+        // decide too, but your own car's are worked out here as well, at once, so it never drives into the back of a
+        // car and then has to be pulled out again: the host's answer a moment later is nearly always the same.)
+        if (timed) race.raceTime += dt;
+        net.driveOwn(dt); net.placeOthers(dt); collisions(dt);
+    } else {
+        if (net) net.driveFriend(dt);   // (the friend's car: by the steering and pedals their device has sent)
+        for (let i = 0; i < steps; i++) { if (timed) race.raceTime += h; for (const s of seats) { if (s.remote) continue; use(s); drivePlayer(h); } rivals.forEach(r => driveRival(r, h)); collisions(h); }
+        if (net) net.afterStep();       // (and where every car is now goes back to them)
+    }
     use(seats[0]);
-    if (race.limit != null && race.phase === 'go' && race.raceTime >= race.limit) finishRace();   // (two players: the second driver has run out of time)
+    if (race.limit != null && race.phase === 'go' && race.raceTime >= race.limit && !joining()) finishRace();   // (two players: the second driver has run out of time)
     // the replay tape: every car, ten times a second, from the start until a few seconds after you finish
     if (mode === 'race' && (race.phase === 'go' || race.phase === 'done') && (race.tapeEnd == null || race.raceTime < race.tapeEnd)) {
         race.tapeT = (race.tapeT || 0) + dt;
         if (race.tapeT >= 0.1) { race.tapeT -= 0.1; const cars = field, f = new Float32Array(cars.length * TAPE_W); cars.forEach((c, k) => f.set([c.x, c.z, c.heading, c.steer, c.v, c.idx, takeLamp(c), c.boostOn ? 1 : 0], k * TAPE_W)); race.tape.push(f); race.tapeTimes.push(race.raceTime); }   // (with the exact moment of each sample: frames don't land exactly on the tenths, and playing them back as if they did made the cars judder; the place on the lap, so a car on a bridge stays on it; and the brake light)
     }
     // every lap you drive is recorded (twenty times a second), in case it turns out to be your best: then it is your ghost
-    if (!split && race.phase === 'go' && player.lap >= 0) {
+    if (!multi() && race.phase === 'go' && player.lap >= 0) {
         race.recT = (race.recT || 0) + dt;
         while (race.recT >= 0.05) { if (player.recording.length < 9000) player.recording.push(player.y ? [+player.x.toFixed(2), +player.z.toFixed(2), +player.heading.toFixed(3), +player.y.toFixed(2)] : [+player.x.toFixed(2), +player.z.toFixed(2), +player.heading.toFixed(3)]); race.recT -= 0.05; }
     }
@@ -2393,6 +2445,7 @@ function frame(now) {
     updateCars(dt);
     // each driver's own camera, sounds, dials and messages (the things everyone shares are done with the first seat)
     seats.forEach((s, k) => {
+        if (s.remote) return;   // (the friend has their own screen)
         use(s);
         winCut();
         if (!player.cut || !cutFrame(dt)) placeCamera(false, dt);   // (a winner's finish is shown from the trackside camera by the flag)
@@ -2414,9 +2467,11 @@ function frame(now) {
 // When the tablet goes to another app or the screen turns off, the race pauses and every sound stops (otherwise the
 // engine would carry on droning in the background)
 function onHidden() {
+    if (!document.hidden && joining() && race) { net.away(false); if (!race.hostPaused) startEngines(); }
     if (!document.hidden || !race) return;
     clearInput();
-    if (race.phase !== 'done' && race.phase !== 'qintro' && race.phase !== 'qdone' && !race.paused) togglePause(); else stopEngines();
+    if (joining()) { stopEngines(); net.away(true); return; }   // (the host carries on: the computer drives your car until you are back)
+    if (race.phase !== 'done' && race.phase !== 'qintro' && race.phase !== 'qdone' && race.phase !== 'wait' && !race.paused) togglePause(); else stopEngines();
 }
 // The keys. On your own: the arrows or W A S D, Space to brake, B to boost, C for the camera. Two players sharing a
 // keyboard: the arrows (with Space, B and C) are player 1's; W A S D are player 2's, with Shift to boost and Q for the camera.
@@ -2449,6 +2504,7 @@ function readPads() {
     const G = window.FFVPad; if (!G) return;
     G.poll();
     for (const s of seats) {
+        if (s.remote) continue;
         let steer = 0, gas = 0, brake = 0;
         for (const k of split ? [s.i] : [0, 1]) {
             const v = G.read(k); if (!v) continue;
@@ -2464,10 +2520,10 @@ function onPad(k, name) {
     if (!race) return false;
     const s = split ? seats[k] : seats[0]; if (!s) return true;
     if (name === 'pause') { togglePause(); return true; }
-    const panel = race.paused || race.phase === 'qintro' || race.phase === 'qdone' || race.replay || !document.getElementById('race-result').hidden;
+    const panel = race.paused || race.menuUp || race.phase === 'qintro' || race.phase === 'qdone' || race.replay || !document.getElementById('race-result').hidden;
     if (panel) {
         if (name !== 'back') return false;                     // (the panel's own buttons: the ring moves and presses them)
-        if (race.paused) togglePause(); else if (race.replay) togglePause(true);   // circle: carry on racing, or close the replay (the results' Menu is a button: no leaving by accident)
+        if (race.paused || race.menuUp) togglePause(); else if (race.replay) togglePause(true);   // circle: carry on racing, or close the replay (the results' Menu is a button: no leaving by accident)
         return true;
     }
     s.pads.add(k); if (!s.padNow) { s.padNow = true; }
@@ -2583,7 +2639,7 @@ function stickTick(dt) {
     if (stick.id != null) inp.stick = stick.val; else if (inp.stick) { inp.stick *= Math.max(0, 1 - dt * STICK_BACK); if (Math.abs(inp.stick) < 0.02) inp.stick = 0; }
 }
 let tiltOn = false;
-function getAudioStart() { if (race && !race.paused && !race.replay && !race.podium && seats.some(s => !(s === seat ? engine : s.engine))) startEngines(); }   // (not while paused or watching a replay)
+function getAudioStart() { if (race && !race.paused && !race.replay && !race.podium && seats.some(s => !s.remote && !(s === seat ? engine : s.engine))) startEngines(); }   // (not while paused or watching a replay)
 function tiltHandler(e) { if (e.gamma == null) return; const landscape = Math.abs(window.orientation || 0) === 90 || innerWidth > innerHeight; const raw = landscape ? e.beta * (window.orientation === -90 ? -1 : 1) : e.gamma; allSeats[0].input.tilt = -Math.max(-1, Math.min(1, raw / 25)); }
 async function toggleTilt() {
     if (!tiltOn) {
@@ -2593,6 +2649,17 @@ async function toggleTilt() {
     document.getElementById('race-tilt').classList.toggle('active', tiltOn);
 }
 const isRacing = () => !document.getElementById('race-stage').hidden;
+// the pause box's words in a Wi-Fi race (in every other race they are as they always were: see showStage)
+function pauseBox() {
+    const box = document.getElementById('race-pause-panel'), h = box.querySelector('h2'), note = document.getElementById('race-pause-note'), keep = box.querySelector('[data-race="resume"]'), quit = box.querySelector('[data-race="menu"]');
+    const byHost = !!(race && race.hostPaused), up = !!(race && (race.paused || race.menuUp));
+    h.textContent = !net ? 'Paused' : byHost ? 'Paused by the host' : joining() ? 'Still racing!' : 'Paused';
+    if (net) {
+        box.hidden = !up;
+        note.hidden = false; note.textContent = byHost ? 'The host has paused the race for both of you. It carries on when they are ready.' : joining() ? 'Only the host can pause a Wi-Fi race. Your car is still out on the track!' : 'The race is paused for both of you.';
+        keep.hidden = byHost; quit.textContent = 'Leave the race';
+    } else keep.hidden = false;
+}
 function togglePause(back = false) {
     if (!race) return;
     if (race.phase === 'done') {
@@ -2602,7 +2669,10 @@ function togglePause(back = false) {
         return;
     }
     if (race.phase === 'qintro' || race.phase === 'qdone') { if (back) showMenu(); return; }   // (a qualifying panel is up: Back leaves; there is nothing to pause)
-    race.paused = !race.paused;
+    // A Wi-Fi race: only the host can stop the race, and it stops for both. On the joiner's device the button brings
+    // up the same box with the race still going behind it (it says so), so that there is always a way to leave.
+    if (joining()) { if (race.hostPaused) return; race.menuUp = !race.menuUp; pauseBox(); return; }
+    race.paused = !race.paused; if (net) { net.paused(race.paused); pauseBox(); }
     if (race.paused) padHints(); else { const lost = document.getElementById('race-pause-lost'); if (lost) lost.hidden = true; }
     document.getElementById('race-pause-panel').hidden = !race.paused;
     if (race.paused) stopEngines(); else startEngines();   // the engine comes back when you carry on racing
@@ -2621,9 +2691,10 @@ function showStage() {
     if (quit) quit.textContent = champ ? 'Save and quit' : 'Quit to menu';
     const skip = document.getElementById('race-qskip'); if (skip) { skip.hidden = mode !== 'quali'; skip.textContent = 'Skip qualifying'; }
     const keep = document.querySelector('#race-pause-panel [data-race="resume"]'); if (keep) keep.textContent = mode === 'quali' ? 'Keep driving' : 'Keep racing';
+    pauseBox();
     const st = document.getElementById('race-stage'); st.classList.toggle('quali-on', mode === 'quali');
     st.classList.toggle('split', split); st.classList.toggle('stack', split && splitStack);   // (two players: the screen in two, side by side or one above the other)
-    for (const s of allSeats) if (s.i) s.ui.view.hidden = !seats.includes(s);
+    for (const s of allSeats) if (s.i) s.ui.view.hidden = !seats.includes(s) || !!s.remote;
     { const lost = document.getElementById('race-pause-lost'); if (lost) lost.hidden = true; }
     document.body.classList.add('racing'); listen();
     resize(); setupRace(); startEngines();
@@ -2635,6 +2706,8 @@ function showMenu() {
     stopEngines(); leavePodium(); endGridCam(true);
     each(() => { endCut(false); if (race && player && player.pit) for (const w of player.pit.wheels) if (w) w.visible = true; closePit(); ui.pitHint.hidden = true; waitNote(''); });
     race = null; quali = null; unlisten(); fitViews();
+    // (a Wi-Fi race: the link is closed, and the second seat goes back to being a split-screen player's)
+    if (net) { const n = net; net = null; pauseBox(); if (allSeats[1]) { const s = allSeats[1], cam = store('raceCam2', 0); Object.assign(s, { remote: false, gone: false, away: false, auto: false, camMode: [0, 1, 2, 3].includes(cam) ? cam : 0 }); } n.left(finished); }
     document.getElementById('race-stage').hidden = true;
     document.body.classList.remove('racing');
     if (raf) { cancelAnimationFrame(raf); raf = null; }
@@ -2782,12 +2855,13 @@ function init() {
 // points (for 1st, 2nd, ...), onFinish(rows) }: onFinish gets [{ team, total, best }] in finishing order, at the flag.
 // Returns false if this device can't show 3D.
 export function start(opts) {
+    if (opts.net && opts.net.closed) return true;   // (a Wi-Fi race whose other device went away while this one was loading: netlobby.js says so)
     if (!started) {
         started = true;
         if (!init()) { renderer = null; return false; }
         document.getElementById('race-stage').addEventListener('click', e => {
             const b = e.target.closest('button'); if (!b) return;
-            if (b.dataset.race === 'again') { stopReplay(); showStage(); }
+            if (b.dataset.race === 'again' && !net) { stopReplay(); showStage(); }
             if (b.dataset.race === 'qgo' || b.dataset.race === 'qretry') { if (quali && (b.dataset.race === 'qgo' || quali.tries < QUALI_TRIES)) qualiGo(); return; }
             if (b.dataset.race === 'qskip') { if (quali && race && race.phase !== 'qdone') qualiDone(null, true); return; }
             if (b.dataset.race === 'qrace') { qualiToRace(); return; }
@@ -2801,33 +2875,38 @@ export function start(opts) {
             if (b.id === 'race-tilt') toggleTilt();
             if (b.id === 'race-cam') nextCamera();
             if (b.id === 'race-units') { if (window.toggleUnits) window.toggleUnits(); b.textContent = (window.getUnits && window.getUnits() === 'kmh') ? 'KM/H' : 'MPH'; if (player && player.cockpit && player.cockpit.setUnits) player.cockpit.setUnits(window.getUnits()); }
-            if (b.id === 'race-help') { help = !help; storeSet('raceHelp', help); b.classList.toggle('active', help); flash(help ? 'Driving help on' : 'Driving help off'); }
+            if (b.id === 'race-help') { helpOn = !helpOn; storeSet('raceHelp', helpOn); b.classList.toggle('active', helpOn); flash(helpOn ? 'Driving help on' : 'Driving help off'); }
             if (b.id === 'race-engine') { engineOn = !engineOn; storeSet('raceEngine', engineOn); b.classList.toggle('active', engineOn); flash(engineOn ? 'Engine sound on' : 'Engine sound off'); }
             if (b.id === 'race-sound') { soundOn = !soundOn; if (window.FFVSound) window.FFVSound.setOn(soundOn); else storeSet('raceSound', soundOn); b.classList.toggle('active', soundOn); soundOn ? getAudioStart() : stopEngines(); }
         });
     }
     if (!renderer) return false;
     // (these can also be changed on the Settings screen between races)
-    soundOn = store('raceSound', true) !== false; engineOn = store('raceEngine', true) !== false; help = store('raceHelp', true) !== false; bumps = store('bumps', 'shunt') === 'classic' ? 'classic' : 'shunt';
+    soundOn = store('raceSound', true) !== false; engineOn = store('raceEngine', true) !== false; helpOn = store('raceHelp', true) !== false; bumps = store('bumps', 'shunt') === 'classic' ? 'classic' : 'shunt';
     document.getElementById('race-stage').classList.toggle('steer-stick', steerMode() === 'stick'); stickLetGo();
     document.getElementById('race-sound').classList.toggle('active', soundOn);
     document.getElementById('race-engine').classList.toggle('active', engineOn);
-    document.getElementById('race-help').classList.toggle('active', help);
+    document.getElementById('race-help').classList.toggle('active', helpOn);
     // Two players (opts.players: 2, opts.team2): a quick race or a time trial only. No championship and no qualifying.
-    const two = opts.players === 2 && !opts.champ;
-    if (two && !allSeats[1]) { allSeats[1] = makeSeat(1); allSeats[1].camera.far = allSeats[0].camera.far; sizeMaps(); }
-    use(allSeats[0]); split = two; splitStack = two && (opts.layout || store('split', 'side')) === 'stack'; seats = allSeats.slice(0, two ? 2 : 1);
-    champ = opts.mode !== 'trial' && opts.champ ? opts.champ : null;
+    const two = opts.players === 2 && !opts.champ && !opts.net;
+    // A Wi-Fi race (opts.net: see netrace.js). The host's device gives the friend the second seat, with no part of the screen.
+    net = opts.net || null; const hosting = !!net && net.host;
+    if ((two || hosting) && !allSeats[1]) { allSeats[1] = makeSeat(1); allSeats[1].camera.far = allSeats[0].camera.far; sizeMaps(); }
+    use(allSeats[0]); split = two; splitStack = two && (opts.layout || store('split', 'side')) === 'stack'; seats = allSeats.slice(0, two || hosting ? 2 : 1);
+    if (allSeats[1]) Object.assign(allSeats[1], { remote: hosting, gone: false, away: false, auto: false, help: true }, hosting ? { camMode: 0 } : null);
+    champ = opts.mode !== 'trial' && opts.champ && !net ? opts.champ : null;
     // qualifying first (opts.quali), unless the grid is already known (opts.grid: team numbers, pole first)
     gridOrder = opts.mode !== 'trial' && validGrid(opts.grid) ? opts.grid.slice() : null;
     onGrid = opts.mode !== 'trial' && typeof opts.onGrid === 'function' ? opts.onGrid : null;
-    if (split) { gridOrder = null; onGrid = null; }
-    mode = opts.mode === 'trial' ? 'trial' : opts.quali && !gridOrder && !split ? 'quali' : 'race';
+    if (multi()) { gridOrder = null; onGrid = null; }
+    mode = net ? 'race' : opts.mode === 'trial' ? 'trial' : opts.quali && !gridOrder && !split ? 'quali' : 'race';
     lapsChosen = opts.laps || opts.circuit.laps || 3;
     difficulty = DIFF[opts.difficulty] ? opts.difficulty : 'medium';
     playerTeam = seats[0].team = Math.max(0, Math.min(TEAMS.length - 1, opts.team ?? 5));
     // (player 2 cannot drive for player 1's team: asked for the same one, they get the next)
     if (split) { const t2 = Math.max(0, Math.min(TEAMS.length - 1, opts.team2 ?? 0)); seats[1].team = t2 === playerTeam ? (t2 + 1) % TEAMS.length : t2; }
+    if (hosting) seats[1].team = net.teams[1];
+    if (net) net.attach(netApi);
     onExit = opts.onExit || null;
     if (opts.quality && opts.quality !== qualitySetting) { qualitySetting = opts.quality; storeSet('raceQuality', qualitySetting); }
     if (wantedQuality() !== quality || qualityFor !== split) applyQuality(wantedQuality());
@@ -2842,6 +2921,52 @@ export function start(opts) {
     return true;
 }
 export function stop() { if (race) showMenu(); }
+// =====================================================================
+//  RACING A FRIEND OVER WI-FI: what netrace.js may see and do of the race. Only ever used in a Wi-Fi race.
+// =====================================================================
+const netApi = {
+    get race() { return race; }, get field() { return field; }, get humans() { return humans; }, get seats() { return seats; },
+    get samples() { return samples; }, get N() { return N; }, get trackLen() { return trackLen; },
+    laps: () => raceLaps(), help: () => helpOn, pitOpen: () => pitsOpen(),
+    // what a driver is asking for, boiled down to three numbers exactly as drivePlayer reads them: steering (1 is fully
+    // left), GO and BRAKE (0 to 1). They are what is sent to the host, and what this device drives its own car by.
+    asked(s) { const i = s.input; let st = (i.left ? 1 : 0) - (i.right ? 1 : 0); if (Math.abs(i.tilt) > 0.05) st = Math.max(-1, Math.min(1, i.tilt)); if (i.steer || i.stick) st = Math.max(-1, Math.min(1, st + i.steer + i.stick)); return [st, i.gas ? 1 : i.gasA, i.brake ? 1 : i.brakeA]; },
+    controls: (steer, gas, brake) => Object.assign(newInput(), { steer, gasA: gas, brakeA: brake }),
+    // drive one seat's car on by dt seconds with these controls, in the usual small steps. Both devices call this with
+    // the same numbers, which is what lets the joiner's device show its own car at once and still agree with the host.
+    drive(s, dt, inp) { const was = seat; use(s); const real = input; input = inp; const steps = Math.max(1, Math.ceil(dt / 0.01 - 1e-6)), h = dt / steps; for (let i = 0; i < steps; i++) drivePlayer(h); input = real; keep(); use(was); },
+    boost: s => as(s, useBoost), pitTap: (s, i) => as(s, () => pitTap(i)), pitGo: s => as(s, () => endPit(false)),
+    // where on the lap a car is, after it has been moved from outside (far: it may be anywhere, so look all the way round)
+    locate(r, far) { if (far) { let bd = Infinity; for (let i = 0; i < N; i++) { const q = samples[i].p, dd = (r.x - q.x) ** 2 + (r.z - q.z) ** 2; if (dd < bd) { bd = dd; r.idx = i; } } } else r.idx = nearestIndex(r); },
+    // both devices are ready: the lights begin
+    begin() { if (!race || race.phase !== 'wait') return; race.phase = 'lights'; race.t = 0; as(seats[0], () => waitNote('')); },
+    note: html => as(seats[0], () => waitNote(html)),
+    say: (text, ms) => as(seats[0], () => flash(text, ms)),
+    // the host has paused the race, or let it go again (on the joiner's device)
+    hostPaused(on) { if (!race || !!race.hostPaused === on) return; race.hostPaused = race.paused = on; race.menuUp = false; pauseBox(); if (on) { clearInput(); stopEngines(); } else if (!document.hidden) startEngines(); },
+    // a bump the host worked out, heard and felt on the joiner's device (closing: how hard, in metres a second; 0 is two cars rubbing)
+    felt(closing, nose, pan) {
+        const S = humans[0] && humans[0].sh; if (S && race.raceTime - Math.max(S.fxAt, S.rubAt) < 0.5) return;   // (this device heard and felt that one for itself)
+        const r = humans[0], vol = Math.max(0.15, Math.min(1, closing / 13));
+        if (closing > 0) { jolt(r, Math.min(0.5, 0.1 + closing / 30)); shake(seats[0], 0.25 + Math.min(0.45, closing / 20), 0.25, Math.min(260, 90 + closing * 9)); efx.bump(Math.min(0.55, 0.12 + closing / 28)); }
+        if (!soundOn || !window.playSound) return;
+        if (closing > 0) window.playSound('thud', { vol: nose ? vol : vol * 0.7, pan });
+        if (!nose) window.playSound('scrape', { vol: Math.max(0.3, vol), pan });
+    },
+    // a mark on a car, as the host made it (ev: damage.js's own record of a bump; by: the car whose paint it leaves)
+    mark(k, ev, by) { const c = field[k]; if (!c || !race) return; ev.k = k; ev.t = race.raceTime; if (ev.fresh) dmg.reset(c); else { ev.colour = field[by] ? field[by].design.paint : null; dmg.apply(c, ev, true); } race.hits.push(ev); },
+    // a puppet has started another lap: the chequered flag comes out, and is waved, at the same moments as on the host
+    lapped(r) { const now = race.raceTime; if (r.lap >= raceLaps() - 1) { if (race.flagFrom == null) race.flagFrom = now; if (r.lap >= raceLaps()) race.flagFor.push(now); } },
+    // the host says this device's driver has taken the flag (its own driving had not quite got there)
+    home() { as(seats[0], () => { if (race && race.phase === 'go' && player.finished == null) { player.finished = race.raceTime; humanFinished(); } }); },
+    // the host's copy of your car is at its pit stop and yours is not (or the other way round): fall in with the host
+    pitNow() { as(seats[0], () => { if (!race || player.pit || !PIT || race.phase !== 'go') return; const s = samples[player.idx]; let along = (s.d - PIT.from) % trackLen; if (along > trackLen / 2) along -= trackLen; else if (along < -trackLen / 2) along += trackLen; player.lastLat = PIT.lat; startPit({ along }); }); },
+    pitOff() { as(seats[0], () => { if (!race || !player.pit) return; for (const w of player.pit.wheels) if (w) w.visible = true; player.pit = null; closePit(); lastHud = ''; }); },
+    // the friend has left the race (on the host's device): the computer drives their car from here, and they are not waited for
+    friendGone() { const s = seats[1]; if (!race || !s || !s.remote) return; s.gone = s.away = true; s.auto = true; if (race.phase === 'go' && humans[0].finished != null) finishRace(); },
+    results: rows => finishRace(rows),
+    leave() { if (race) showMenu(); }
+};
 // for testing: drive automatically along the racing line
 export function autopilot(on) { window.__autopilot = on; }
 export function suspDebug() { const s = player && player.susp; return s && { pitch: +s.pitch.toFixed(4), roll: +s.roll.toFixed(4), heave: +s.heave.toFixed(4), heat: +s.heat.toFixed(2), bumps: s.bumps.map(b => +b.toFixed(3)), parts: s.corners.length || (s.links ? s.links.length : 0) }; }
@@ -2851,8 +2976,9 @@ export function debug2() { keep(); return { split, stack: splitStack, live: spli
     seats: seats.map(s => { const r = s.player; return r && { team: s.team, driver: r.design.driver, lap: r.lap, v: +r.v.toFixed(1), pos: positionOf(r), fin: r.finished, best: r.best, laps: r.lapTimes.length, cam: s.camMode, boosts: r.boosts, stops: r.pitStops, pit: r.pit && { taps: r.pit.taps, cur: r.pit.cur, time: r.pit.time }, gasK: +(r.gasK || 0).toFixed(2), steer: +r.steer.toFixed(3), crashed: r.crashed, cut: !!r.cut, slot: r.startSlot, padNow: s.padNow, pads: [...s.pads], aspect: +s.camera.aspect.toFixed(3), fov: +s.camera.fov.toFixed(1), hud: s.ui.hud.textContent, wait: s.ui.wait ? s.ui.wait.textContent : '', hint: s.lastPitHint, engine: !!s.engine, input: [s.input.steer, s.input.gasA, s.input.brakeA, +s.input.left, +s.input.right, +s.input.gas, +s.input.brake].map(v => +v.toFixed(2)), idx: r.idx, wallHits: r.wallHits || 0 }; }) }; }   // testing only: both drivers
 export function testGoto2(k, d, v = 0, lat = 0) { as(seats[k], () => testGoto(d, v, lat)); }   // testing only
 export function testLap2(k, n) { const r = seats[k].player; r.lap = n; r.half = true; }   // testing only
+export function carsForTest() { return field.map(c => [c.x, c.z, c.v, c.heading, c.isPlayer ? 1 : 0]); }   // testing only: where every car is drawn
 export function debug() { return { mode, grid: gridOrder, phase: race && race.phase, raceT: race && +race.t.toFixed(2), cam: camMode, lap: player && player.lap, idx: player && player.idx, v: player && player.v, pos: player && positionOf(player), best: player && player.best, rivals: rivals.map(r => [r.lap, Math.round(r.v)]), rivalLat: rivals.map(r => [+r.lat.toFixed(2), +r.latV.toFixed(2)]), trackLen, N, trees: world && world.trees, ghost: !!(ghost && ghost.holder.visible), slip: player && player.slip, time: timeOfDay, quality, shadows: renderer.shadowMap.enabled, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, grassPct: player ? Math.round(100 * (player.grassTime || 0) / (player.driveTime || 1)) : 0, wallHits: player && (player.wallHits || 0), slideTime: player && +(player.slideTime || 0).toFixed(1), raceTime: race && race.raceTime }; }
-export function setHelp(on) { help = on; }
+export function setHelp(on) { helpOn = on; }
 // testing only: bump car k (0 = you, 1 = the first rival ...) on its 'front', 'rear', 'left' or 'right', as hard as sev (0 to 1)
 export function testHit(k = 0, where = 'front', sev = 0.8, colour = '#FFB300') {
     const r = field[k]; if (!r || !race) return null;
