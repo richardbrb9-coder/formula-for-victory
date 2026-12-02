@@ -40,6 +40,7 @@
     let cfg = null;                        // the host's choices: { circuit (its id), laps, weather, difficulty }
     let teams = [0, 1];                    // [the host's team, the joiner's team] (places in the list of teams)
     let friend = false, myId = '', guestId = '', circuits = [];
+    let gen = 0;                           // (each Host or Join press: an older one still loading does nothing when it gets there)
     const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
     const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
     const rnd = n => Math.floor(Math.random() * n);
@@ -157,11 +158,11 @@
     function host() {
         if (!window.RTCPeerConnection || !window.WebSocket) { view = 'msg:nowebrtc'; render(); return; }
         if (navigator.onLine === false) { view = 'msg:offline'; render(); return; }
-        hangUp(); myId = newId(); view = 'host'; friend = false; teams = [opts.team, (opts.team + 1) % TEAMS.length];
+        hangUp(); myId = newId(); view = 'host'; friend = false; teams = [opts.team, (opts.team + 1) % TEAMS.length]; const my = ++gen;
         cfg = cfg || { circuit: (chosen && chosen.info.id) || null, laps: opts.laps, weather: 'sunny', difficulty: opts.difficulty };
         render();
         Promise.all([loadMods(), loadCircuits()]).then(([, list]) => {
-            if (view !== 'host') return;
+            if (view !== 'host' || my !== gen || room) return;
             circuits = list.filter(c => !c.soon).map(c => ({ id: c.id, name: c.name, flag: c.flag, info: c, night: false }));
             if (!circuits.some(c => c.id === cfg.circuit)) cfg.circuit = circuits[0].id;
             // (which races are always at night, for the weather's words: known once each circuit's own file has been read)
@@ -241,9 +242,9 @@
         if (!word || digits.length !== 2) return;
         if (!window.RTCPeerConnection || !window.WebSocket) { view = 'msg:nowebrtc'; render(); return; }
         if (navigator.onLine === false) { view = 'msg:offline'; render(); return; }
-        hangUp(); myId = newId(); code = `${word}-${digits}`; view = 'joining'; joinMsg = 'Going to the meeting point…'; cfg = null; render();
+        hangUp(); myId = newId(); code = `${word}-${digits}`; view = 'joining'; joinMsg = 'Going to the meeting point…'; cfg = null; render(); const my = ++gen;
         Promise.all([loadMods(), loadCircuits()]).then(([, list]) => {
-            if (view !== 'joining') return;
+            if (view !== 'joining' || my !== gen || room) return;
             circuits = list.filter(c => !c.soon).map(c => ({ id: c.id, name: c.name, flag: c.flag, info: c }));
             let mine, welcomed = false, tries = 0;
             const note = text => { joinMsg = text; const s = document.getElementById('net-status'); if (s) s.textContent = text; };
@@ -312,7 +313,11 @@
     // =====================================================================
     document.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b || !b.closest('#screen-net')) return;
-        if (b.id === 'net-back') { if (view === 'home') show('title'); else go('home'); return; }
+        if (b.id === 'net-back') {
+            // (Back while the race is still being built, from a controller or the keys: the race is called off for both)
+            if (session && !document.body.classList.contains('racing')) { const s = session; s.left(false); return; }
+            if (view === 'home') show('title'); else go('home'); return;
+        }
         if (b.dataset.net === 'home') go('home');
         else if (b.dataset.net === 'host') host();
         else if (b.dataset.net === 'join') { hangUp(); word = ''; digits = ''; view = 'join'; render(); }
