@@ -2946,7 +2946,8 @@ const netApi = {
     hostPaused(on) { if (!race || !!race.hostPaused === on) return; race.hostPaused = race.paused = on; race.menuUp = false; pauseBox(); if (on) { clearInput(); stopEngines(); } else if (!document.hidden) startEngines(); },
     // a bump the host worked out, heard and felt on the joiner's device (closing: how hard, in metres a second; 0 is two cars rubbing)
     felt(closing, nose, pan) {
-        const S = humans[0] && humans[0].sh; if (S && race.raceTime - Math.max(S.fxAt, S.rubAt) < 0.5) return;   // (this device heard and felt that one for itself)
+        if (!race || !humans[0]) return;
+        const S = humans[0].sh; if (S && race.raceTime - Math.max(S.fxAt, S.rubAt) < 0.5) return;   // (this device heard and felt that one for itself)
         const r = humans[0], vol = Math.max(0.15, Math.min(1, closing / 13));
         if (closing > 0) { jolt(r, Math.min(0.5, 0.1 + closing / 30)); shake(seats[0], 0.25 + Math.min(0.45, closing / 20), 0.25, Math.min(260, 90 + closing * 9)); efx.bump(Math.min(0.55, 0.12 + closing / 28)); }
         if (!soundOn || !window.playSound) return;
@@ -2964,7 +2965,7 @@ const netApi = {
     pitOff() { as(seats[0], () => { if (!race || !player.pit) return; for (const w of player.pit.wheels) if (w) w.visible = true; player.pit = null; closePit(); lastHud = ''; }); },
     // the friend has left the race (on the host's device): the computer drives their car from here, and they are not waited for
     friendGone() { const s = seats[1]; if (!race || !s || !s.remote) return; s.gone = s.away = true; s.auto = true; if (race.phase === 'go' && humans[0].finished != null) finishRace(); },
-    results: rows => finishRace(rows),
+    results: rows => { if (race && race.phase !== 'done' && rows.length === field.length) finishRace(rows); },
     leave() { if (race) showMenu(); }
 };
 // for testing: drive automatically along the racing line

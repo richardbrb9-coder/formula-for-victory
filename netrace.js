@@ -32,6 +32,10 @@ const newer = (a, b) => ((a - b) & 0xffff) > 0 && ((a - b) & 0xffff) < 0x8000;  
 const wrap = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const PHASES = ['wait', 'lights', 'go', 'done'];
+const num = x => typeof x === 'number' && isFinite(x) ? x : 0;
+// a mark on a car, as the host's damage.js recorded it, made again from only the numbers it should have (see damage.js)
+const markOf = e => e.fresh ? { fresh: true } : { lx: clamp(num(e.lx), -1, 1), lz: clamp(num(e.lz), -1, 1), sev: clamp(num(e.sev), 0, 1), seed: num(e.seed) >>> 0,
+    scuff: !!e.scuff, dent: !!e.dent, part: Number.isInteger(e.part) && e.part >= -2 && e.part < 64 ? e.part : -1 };
 
 // o: { host, link, on (the link's listeners, set here), teams: [the host's team, the joiner's], rivals: [nine teams,
 //      front of the grid first], grid: [the host's grid box, the joiner's], end(why) }
@@ -62,7 +66,8 @@ export function makeRace(o) {
         let selfReady = false, friendReady = false, begun = false, readyAt = 0, lastIn = now(), awayUntil = 0, gone = false, snapSeq = 0, lastSnap = 0;
         const seat = () => api.seats[1];
         on.data = buf => {
-            const v = new DataView(buf); if (buf.byteLength < 4 || v.getUint8(0) !== 2) return;
+            if (!api || buf.byteLength < 4) return;
+            const v = new DataView(buf); if (v.getUint8(0) !== 2) return;
             lastIn = now(); stats.inputs++; stats.inputBytes += buf.byteLength;
             const flags = v.getUint8(1), d = v.getUint8(2), n = Math.min(v.getUint8(3), (buf.byteLength - 4) / 6 | 0);
             for (let i = n - 1; i >= 0; i--) {          // (each packet repeats the last few frames, oldest last, in case one was lost)
@@ -72,6 +77,7 @@ export function makeRace(o) {
                 if (lastQ >= 0) for (let lost = ((seq - lastQ) & 0xffff) - 1; lost > 0 && lost < 30; lost--) q.push({ ...one, seq: (seq - lost) & 0xffff });
                 q.push(one); lastQ = seq;
             }
+            if (q.length > 240) q.splice(0, q.length - 240);   // (nothing is driving the car just now, on the podium say: only the newest few seconds are kept)
         };
         on.message = m => {
             if (!api || gone) return;
@@ -171,6 +177,7 @@ export function makeRace(o) {
     // =====================================================================
     const toMine = k => k === 0 ? 1 : k === 1 ? 0 : k;   // (the host lists its own car first, then yours; this device lists yours first)
     const snaps = [];                                    // the last few blocks from the host, oldest first
+    const blank = n => ({ x: new Float32Array(n), z: new Float32Array(n), h: new Float32Array(n), v: new Float32Array(n), steer: new Float32Array(n), flags: new Uint8Array(n), lap: new Int8Array(n), idx: new Uint16Array(n) });
     const hist = [];                                     // where this device had its own car after each frame it sent
     const sentAt = new Float64Array(256), offs = [], rtts = []; let estOk = false, slow = 0;
     let seq = 0, drs = 0, cum = 0, pend = null, lastAck = -1, lastResync = -1, lastSnapSeq = -1, lastSnapAt = 0, firstAt = 0, lastSent = 0, readyAt = 0;
@@ -185,10 +192,14 @@ export function makeRace(o) {
         lastSnapAt = t; if (!firstAt) firstAt = t; stats.snaps++; stats.snapBytes += buf.byteLength;
         // (a block that was overtaken on the way still fills a gap between the two either side of it, unless it is too old to matter)
         const stale = lastSnapSeq >= 0 && !newer(sn, lastSnapSeq); if (stale) { stats.late++; if (snaps.some(o => o.sn === sn) || ((lastSnapSeq - sn) & 0xffff) > 6) return; } else lastSnapSeq = sn;
-        const fl = v.getUint8(1), n = Math.min(v.getUint8(19), (buf.byteLength - HEAD) / CAR | 0);
-        const s = { sn, phase: fl & 3, paused: !!(fl & 4), away: !!(fl & 8), t: v.getFloat32(4, true), raceTime: v.getFloat32(8, true), ack: v.getUint16(12, true), debt: v.getUint8(14) / 1000, resync: v.getUint8(15),
-            limit: v.getUint8(16), boosts: v.getUint8(17) & 15, pit: !!(v.getUint8(17) & 128), boostT: v.getUint8(18) / 20, myH: v.getFloat32(20, true), myV: v.getFloat32(24, true), n,
-            x: new Float32Array(n), z: new Float32Array(n), h: new Float32Array(n), v: new Float32Array(n), steer: new Float32Array(n), flags: new Uint8Array(n), lap: new Int8Array(n), idx: new Uint16Array(n) };
+        const fl = v.getUint8(1), n = Math.min(v.getUint8(19), (buf.byteLength - HEAD) / CAR | 0, api.field.length);
+        // (a block with a number in it that is not a number at all is thrown away whole: it would put a car nowhere)
+        const T = v.getFloat32(4, true), RT = v.getFloat32(8, true), MH = v.getFloat32(20, true), MV = v.getFloat32(24, true);
+        if (!isFinite(T) || !isFinite(RT) || !isFinite(MH) || !isFinite(MV)) return;
+        for (let k = 0, at = HEAD; k < n; k++, at += CAR) if (!isFinite(v.getFloat32(at, true)) || !isFinite(v.getFloat32(at + 4, true))) return;
+        const s = blank(n);
+        Object.assign(s, { sn, phase: fl & 3, paused: !!(fl & 4), away: !!(fl & 8), t: T, raceTime: RT, ack: v.getUint16(12, true), debt: v.getUint8(14) / 1000, resync: v.getUint8(15),
+            limit: v.getUint8(16), boosts: v.getUint8(17) & 15, pit: !!(v.getUint8(17) & 128), boostT: v.getUint8(18) / 20, myH: MH, myV: MV, n });
         for (let k = 0, at = HEAD; k < n; k++, at += CAR) {
             s.x[k] = v.getFloat32(at, true); s.z[k] = v.getFloat32(at + 4, true); s.h[k] = v.getInt16(at + 8, true) / 32767 * Math.PI; s.v[k] = v.getInt16(at + 10, true) / 100;
             s.steer[k] = v.getInt8(at + 12) / 200; s.flags[k] = v.getUint8(at + 13); s.lap[k] = v.getInt8(at + 14); s.idx[k] = v.getUint16(at + 15, true);
@@ -248,9 +259,15 @@ export function makeRace(o) {
     on.message = m => {
         if (!api) return;
         if (m.t === 'pause') api.hostPaused(!!m.on);
-        else if (m.t === 'bump') api.felt(+m.c || 0, !!m.n, +m.p || 0);
-        else if (m.t === 'hit' && Number.isInteger(m.k) && m.e && typeof m.e === 'object') api.mark(toMine(m.k), m.e, Number.isInteger(m.by) && m.by >= 0 ? toMine(m.by) : -1);
-        else if (m.t === 'results' && Array.isArray(m.rows)) { over = true; api.results(m.rows.filter(r => r && Number.isInteger(r.k) && api.field[r.k]).map(r => ({ k: toMine(r.k), total: typeof r.total === 'number' ? r.total : null, best: typeof r.best === 'number' ? r.best : null, laps: Array.isArray(r.laps) ? r.laps.filter(x => typeof x === 'number').slice(0, 20) : [] }))); }
+        else if (m.t === 'bump') api.felt(clamp(num(m.c), 0, 40), !!m.n, clamp(num(m.p), -1, 1));
+        else if (m.t === 'hit' && Number.isInteger(m.k) && api.field[m.k] && m.e && typeof m.e === 'object') { const e = markOf(m.e); if (e) api.mark(toMine(m.k), e, Number.isInteger(m.by) && api.field[m.by] ? toMine(m.by) : -1); }
+        else if (m.t === 'results' && !over && Array.isArray(m.rows)) {
+            // (every car once, and nothing else: otherwise it is not the host's results, and is not used)
+            const rows = m.rows.filter(r => r && typeof r === 'object' && Number.isInteger(r.k) && api.field[r.k]), seen = new Set(rows.map(r => r.k));
+            if (rows.length !== api.field.length || seen.size !== rows.length) return;
+            const time = x => typeof x === 'number' && isFinite(x) && x >= 0 ? x : null;
+            over = true; api.results(rows.map(r => ({ k: toMine(r.k), total: time(r.total), best: time(r.best), laps: Array.isArray(r.laps) ? r.laps.slice(0, 20).map(time).filter(x => x != null) : [] })));
+        }
         else if (m.t === 'bye') { if (!over) stop('host-left'); }
     };
     on.close = () => { if (!over) stop('host-left'); };
