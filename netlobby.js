@@ -296,10 +296,12 @@
     // =====================================================================
     function race(hosting, info, c, tm, rivals, grid) {
         clearTimers(); after = null;
-        session = mods.makeRace({ host: hosting, link, on, teams: tm, rivals, grid, end(why) { after = why; if (!document.body.classList.contains('racing')) back(); } });
-        window.__net = session;   // (for testing)
-        loadCircuit(info).then(data => startRace('race', { circuit: data, laps: c.laps, difficulty: c.difficulty, weather: c.weather, team: tm[hosting ? 0 : 1], quali: false, net: session, onExit: back }))
-            .catch(() => { if (session) { const s = session; session = null; s.left(false); } fail('nocircuit'); });
+        const mine = session = mods.makeRace({ host: hosting, link, on, teams: tm, rivals, grid, end(why) { after = why; if (!document.body.classList.contains('racing')) back(); } });
+        window.__net = mine;   // (for testing)
+        // (this race's own session, not whatever "session" is by the time the circuit is ready: if the race was called off
+        // meanwhile, that is null, and race.js would have started an ordinary race on its own. A closed one starts nothing.)
+        loadCircuit(info).then(data => { if (!mine.closed) startRace('race', { circuit: data, laps: c.laps, difficulty: c.difficulty, weather: c.weather, team: tm[hosting ? 0 : 1], quali: false, net: mine, onExit: back }); })
+            .catch(() => { if (session === mine) { session = null; mine.left(false); } fail('nocircuit'); });
     }
     // the race is over, or was left: the link has been closed (netrace.js), and this screen says why if it needs saying
     function back() {
