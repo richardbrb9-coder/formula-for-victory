@@ -747,10 +747,13 @@ in that project's database is read or written, and no other project is touched. 
 *publishable* key, which is public by design (its own website gives it to every visitor). What passes through the
 channel: "is a host here?", "hello" from a joiner, "welcome" or "full" or "wrong version" back, and then the WebRTC
 connection details (an offer, an answer and the addresses to try). Nothing else, ever: no team, no settings, no game
-data. Each device leaves the channel the moment the direct link is up, and on cancel, on error and on leaving the
-screen. (So a third device trying a code after the two have connected is told the room can't be found; it is only
-told "full" if it knocks while the first friend is still connecting.) A host picking a code first asks the channel
-whether a host is already there, and picks another if one answers. Codes: 24 animals by 90 numbers.
+data. The joiner leaves the channel the moment the direct link is up; the host stays in it until the race starts, so
+that a third device trying the code while the two are in the lobby is told "That room is full" (once the race has
+started it is told the room can't be found). Both leave on cancel, on error and on leaving the screen. Anyone who
+knows the project's public key can send into a channel, so every message is checked before it is read: only small
+objects and only the events above; a stray second offer or answer is ignored instead of spoiling the link. A host
+picking a code first asks the channel whether a host is already there, and picks another if one answers. Codes: 24
+animals by 90 numbers.
 
 **The direct link.** WebRTC with one public STUN address (`stun:stun.l.google.com:19302`), which only helps a device
 learn its own address. There is **no relay (TURN) server**, so two devices that cannot reach each other directly

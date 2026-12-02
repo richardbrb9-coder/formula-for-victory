@@ -3,7 +3,9 @@
 // The HOST gets a room code, a friendly animal and a two-figure number such as TIGER-42, and chooses the circuit, the
 // laps, the weather and how quick the rivals are. The JOINER picks the same animal and number on their own device.
 // The two devices then meet for a few seconds at an online "meeting point" (netsignal.js) to swap connection details,
-// connect straight to each other (netlink.js), leave the meeting point, and race (netrace.js).
+// connect straight to each other (netlink.js), and race (netrace.js). The joiner leaves the meeting point as soon as
+// the two are linked; the host stays there until the race starts, so that anyone else who tries the code is told
+// "That room is full" instead of "We couldn't find that room".
 //
 // CHILD SAFETY (see the read-me): there is no chat and nothing can be typed to the other device. A code is chosen
 // from buttons. A driver is only ever shown by the team they picked in the game: one small number (the team's place
@@ -196,14 +198,14 @@
         const say = (ev, more = {}) => room && room.send(ev, { to: p.from, ...more });
         if (p.v !== PROTO) { say('old'); return; }
         if (guestId && guestId !== p.from) { say('full'); return; }          // (step 1: one friend. Four players later: a list of guests here)
-        if (guestId === p.from) { say('welcome', { v: PROTO }); return; }    // (they asked twice: our first answer was still on its way)
+        if (guestId === p.from) { if (!friend) say('welcome', { v: PROTO }); return; }   // (they asked twice: our first answer was still on its way. Once linked, nothing to say)
         guestId = p.from; say('welcome', { v: PROTO });
         const mine = { message: null, data: null, close: null }; on = mine;
         link = mods.makeLink({
             host: true, signal: m => room && room.send('sig', { to: guestId, m }),
             open() {
                 if (on !== mine) return;
-                friend = true; if (room) { const r = room; room = null; r.close(); }   // (connected: the meeting point is left)
+                friend = true;   // (the host stays at the meeting point until Start, to tell anyone else the room is full)
                 mine.message = hostHears; mine.close = () => { if (on === mine && !session) lostFriend(); };
                 tell(); render(); if (window.playSound) playSound('go');
             },
@@ -225,6 +227,7 @@
     function start() {
         if (!friend || !link || !link.up || session) return;
         const info = circuits.find(c => c.id === cfg.circuit); if (!info) return;
+        if (room) { const r = room; room = null; r.close(); }   // (the race is starting: the meeting point is left, and the code means nothing now)
         // the grid: the nine computer drivers in any order, and the two of you in the last two boxes (who has the one in front is a toss of a coin)
         const rivals = TEAMS.map((_, i) => i).filter(i => !teams.includes(i)).sort(() => Math.random() - 0.5), n = rivals.length, grid = Math.random() < 0.5 ? [n, n + 1] : [n + 1, n];
         link.send({ t: 'start', c: cfg.circuit, laps: cfg.laps, w: cfg.weather, d: cfg.difficulty, teams, rivals, grid });
