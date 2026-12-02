@@ -62,6 +62,7 @@ function show(name, extra) {
     if (current === 'champ' && window.leaveChamp) window.leaveChamp();   // (stops the confetti and the fanfare)
     if (current === 'teams' && name !== 'teams') FFV.myTeams.leave();
     if (current === 'cards' && name !== 'cards' && window.FFVCards) window.FFVCards.leave();
+    if (current === 'net' && name !== 'net' && window.FFVNetLobby) window.FFVNetLobby.leave();   // (a Wi-Fi race's room is closed: see netlobby.js)
     current = name;
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + name));
     document.querySelector('.nav-btn.home').classList.toggle('active', name === 'title');
@@ -76,6 +77,7 @@ function show(name, extra) {
     if (name === 'teams') FFV.myTeams.render();
     if (name === 'cards' && window.FFVCards) window.FFVCards.open();
     if (name === 'credits') renderCredits();
+    if (name === 'net' && window.FFVNetLobby) window.FFVNetLobby.open();
     window.scrollTo(0, 0);
 }
 document.addEventListener('click', e => {
@@ -84,10 +86,10 @@ document.addEventListener('click', e => {
     if (racing()) { document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); return; }
     show(b.dataset.screen);
 });
-// the main menu's four big buttons
+// the main menu's big buttons
 document.querySelector('.menu-cards').addEventListener('click', e => {
     const b = e.target.closest('[data-menu]'); if (!b) return;
-    if (b.dataset.menu === 'champ') show('champ'); else if (b.dataset.menu === 'cards') show('cards'); else { intent = b.dataset.menu === 'trial' ? 'trial' : 'race'; show('circuits'); }
+    if (b.dataset.menu === 'champ') show('champ'); else if (b.dataset.menu === 'cards') show('cards'); else if (b.dataset.menu === 'net') show('net'); else { intent = b.dataset.menu === 'trial' ? 'trial' : 'race'; show('circuits'); }
 });
 // the Championship button says where your season has got to
 function renderTitle() {
@@ -247,6 +249,7 @@ function startRace(mode, o = {}) {
                     team: o.team ?? opts.team, quality: opts.quality, champ: o.champ || null, onExit: o.onExit || (() => show('setup')),
                     // two players on a split screen: a quick race or a time trial from the set-up screen only, never the championship
                     players: two ? 2 : 1, team2: opts.team2, layout: opts.split,
+                    net: o.net || null,   // (a race against a friend on another device: see netlobby.js and netrace.js)
                     // qualifying first, if it is switched on (a championship race says for itself, and may already know its grid)
                     quali: mode === 'race' && !two && ('quali' in o ? !!o.quali : opts.quali), grid: o.grid || null, onGrid: o.onGrid || null });
                 veil.hidden = true;
@@ -272,6 +275,10 @@ function renderHelp() {
                 <p>In a <b>Quick race</b> or a <b>Time trial</b>, choose <b>2 players</b>. The screen splits in two, and each of you gets your own car, camera, map and DRS. Each picks a team: you can't both have the same one.</p>
                 <p><b>Player 1</b> uses controller 1 (or the arrow keys, with B for DRS). <b>Player 2</b> uses controller 2 (or W A S D, with Shift for DRS and Q for the camera).</p>
                 <p class="small">When one of you takes the flag, the other has 45 seconds to finish. Two-player races are just for fun: no records, trophies or championship points.</p></div>`;
+    const netCard = `<div class="panel help-card"><h3>📶 Race a friend (Wi-Fi)</h3>
+                <p>Two devices on the same Wi-Fi can race each other. On the main menu choose <b>Race a friend</b>. One of you taps <b>Host a race</b> and gets a room code: an animal and a number, like TIGER 42. The other taps <b>Join a race</b> and picks the same animal and number.</p>
+                <p>The host chooses the circuit and presses Start. You both start at the back, with nine computer drivers ahead.</p>
+                <p class="small">It needs the internet for a few seconds, to find each other. Only the host can pause. Wi-Fi races are just for fun: no records or trophies.</p></div>`;
     document.getElementById('help').innerHTML = `
         <div class="help-grid">
             ${pad ? padCard : ''}
@@ -285,6 +292,7 @@ function renderHelp() {
                 <p><b>Up</b> to go, <b>Down</b> or <b>Space</b> to brake, <b>Left</b> and <b>Right</b> to steer. <b>B</b> opens DRS. <b>C</b> changes the camera and <b>Esc</b> pauses.</p></div>
             ${pad ? '' : padCard}
             ${twoCard}
+            ${netCard}
             <div class="panel help-card"><h3>🛞 Driving help</h3>
                 <p>Driving help is <b>on</b> when you start. It slows the car in time for each corner and nudges you back onto the road, so you can keep your thumb on GO and enjoy the race.</p>
                 <p>Feeling brave? Tap <b>🛞 Driving help</b> at the top of the racing screen to turn it off. Then the braking is all up to you: brake <b>before</b> the corner, then steer.</p></div>

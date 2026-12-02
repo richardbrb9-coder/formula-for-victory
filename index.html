@@ -87,6 +87,7 @@
                     <button class="menu-card" data-menu="race"><span class="mc-icon" aria-hidden="true">🏁</span><span class="mc-text"><b>Quick race</b><small>One race on any circuit.</small></span></button>
                     <button class="menu-card" data-menu="trial"><span class="mc-icon" aria-hidden="true">⏱️</span><span class="mc-text"><b>Time trial</b><small>Just you against the clock.</small></span></button>
                     <button class="menu-card cards" data-menu="cards"><span class="mc-icon" aria-hidden="true">🃏</span><span class="mc-text"><b>Driver Cards</b><small>A card game against the computer.</small></span></button>
+                    <button class="menu-card net" data-menu="net"><span class="mc-icon" aria-hidden="true">📶</span><span class="mc-text"><b>Race a friend (Wi-Fi)</b><small>Two devices, one race: host or join with a room code.</small></span></button>
                 </nav>
                 <div class="menu-small">
                     <button class="chip-btn" data-screen="trophies">🏆 Trophies<span id="chip-trophies"></span></button>
@@ -124,6 +125,12 @@
         <section id="screen-cards" class="screen">
             <button class="back-btn" data-screen="title">‹ Menu</button>
             <div id="cards"></div>
+        </section>
+
+        <!-- RACE A FRIEND (WI-FI): host or join a race between two devices (see netlobby.js) -->
+        <section id="screen-net" class="screen">
+            <button class="back-btn" id="net-back">‹ Menu</button>
+            <div id="net"></div>
         </section>
 
         <!-- TROPHIES: the cabinet (see trophies.js) -->
@@ -214,5 +221,6 @@
     <script src="gamepad.js"></script>
     <script src="championship.js"></script>
     <script src="cards.js"></script>
+    <script src="netlobby.js"></script>
 </body>
 </html>
