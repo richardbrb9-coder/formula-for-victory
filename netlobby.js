@@ -10,6 +10,7 @@
 // CHILD SAFETY (see the read-me): there is no chat and nothing can be typed to the other device. A code is chosen
 // from buttons. A driver is only ever shown by the team they picked in the game: one small number (the team's place
 // in the list) is all that is sent, and each device shows that team by its own name for it. Step 1 is two devices.
+// Nobody is let in until the host presses Yes: until then nothing about the direct link has started.
 'use strict';
 (function () {
     const PROTO = 1;                       // (the same number as in netrace.js: both devices must have the same version of the game)
@@ -33,14 +34,23 @@
         'friend-left': ['🏁', 'Your friend left', 'They left before the race began. You can host again when they are ready.'],
         'friend-slow': ['⏳', "Your friend's game took too long", 'It did not finish getting the circuit ready. Try again, perhaps with Graphics set to Low on that device.'],
         nocircuit: ['🗺️', "That circuit isn't on this device yet", 'Open the game while online so it can fetch the newest version, then try again.'],
-        busy: ['🎲', "Couldn't get a room", 'Try again in a moment.']
+        busy: ['🎲', "Couldn't get a room", 'Try again in a moment.'],
+        declined: ['🚦', 'The host said not this time', 'That is all right. Check with your friend that it is their room, then try joining again.'],
+        roombusy: ['⏳', 'That room is busy', 'Somebody else is asking to join just now. Try again in a moment.'],
+        noanswer: ['⏳', "The host didn't answer", 'They may have stepped away from their screen. Ask them to look out for your request, then try again.']
     };
+    const RETRY = ['declined', 'roombusy', 'noanswer'];   // (these messages go back to the Join screen with the code still in)
     let view = 'home', mods = null, room = null, link = null, on = null, session = null, timers = [], after = null;
     let code = '', word = '', digits = '', typed = '', typedAt = 0, joinMsg = '';
     let cfg = null;                        // the host's choices: { circuit (its id), laps, weather, difficulty }
     let teams = [0, 1];                    // [the host's team, the joiner's team] (places in the list of teams)
     let friend = false, myId = '', guestId = '', circuits = [];
-    let gen = 0;                           // (each Host or Join press: an older one still loading does nothing when it gets there)
+    let gen = 0;
+    // ASKING TO JOIN: nobody is let in until the host says Yes. asking: the one request the host is being shown
+    // ({ from, team, armed }: armed once its buttons wake up); refused: who the host has said No to in this lobby;
+    // knocking: this device (joining) is waiting for the host's answer.
+    let asking = null, refused = new Set(), knocking = false;
+    const ARM_MS = 1500, ASK_MS = 60000;   // (the Yes and No buttons wake up after a moment, so a press meant for something else can't answer; a request lasts a minute)                           // (each Host or Join press: an older one still loading does nothing when it gets there)
     const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
     const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
     const rnd = n => Math.floor(Math.random() * n);
@@ -50,6 +60,10 @@
 
     // everything to do with a room and a link is put away (leaving the screen, going back, or after an error)
     function hangUp() {
+        // (whoever is waiting for an answer is told: the host's room is closing, or this device has stopped asking)
+        if (room && asking) room.send('gone', { to: asking.from });
+        if (room && knocking) room.send('cancel', { from: myId });
+        asking = null; knocking = false;
         clearTimers();
         if (room) { const r = room; room = null; r.close(); }
         if (link) { const l = link; link = null; on = null; l.close(); }
@@ -64,6 +78,11 @@
     const driverCard = (t, tag, host) => `<div class="net-driver" style="--c:${TEAMS[t].paint}"><span class="team-dot ${FFV.logoUrl(TEAMS[t].id) ? 'has-logo' : ''}" style="background:${TEAMS[t].paint};--stripe:${TEAMS[t].stripe}" aria-hidden="true">${FFV.logoUrl(TEAMS[t].id) ? `<img src="${FFV.logoUrl(TEAMS[t].id)}" alt="">` : ''}</span><span class="net-who"><b>${escapeHtml(TEAMS[t].driver)}${tag}</b><small>${escapeHtml(TEAMS[t].team)} · car ${TEAMS[t].number}${host ? ' · host' : ''}</small></span></div>`;
     const YOU = '<span class="you-tag">YOU</span>', FRIEND = '<span class="you-tag friend">FRIEND</span>';
     const empty = '<div class="net-driver empty"><span class="team-dot" aria-hidden="true"></span><span class="net-who"><b>Waiting for a friend…</b><small>They choose "Join a race" and put in your code</small></span></div>';
+    // someone has put in the code: who they would be (by the team they picked, as this device names it; the next one if
+    // it is the host's own, as it will be on the grid), and Yes or No
+    const askCard = a => { const T = TEAMS[a.team === teams[0] ? (a.team + 1) % TEAMS.length : a.team], off = a.armed ? '' : 'disabled aria-disabled="true"';
+        return `<div class="net-ask" style="--c:${T.paint}" role="group" aria-label="A friend wants to join"><p><b>A friend wants to join</b>, driving for the <span class="net-ask-dot" style="background:${T.paint}" aria-hidden="true"></span><b>${escapeHtml(T.team)}</b> team. Let them in?</p>
+            <div class="mode-btns"><button class="big-btn" data-net="yes" ${off}>✅ Yes, let them in</button><button class="act-btn" data-net="no" ${off}>No</button></div></div>`; };
     const row = (key, list, value) => `<div class="opts">${list.map(([v, text]) => `<button class="opt ${value === v ? 'active' : ''}" data-cfg="${key}" data-val="${v}" aria-pressed="${value === v}">${text}</button>`).join('')}</div>`;
     const codeBig = c => { const [w, n] = c.split('-'); return `<div class="net-code" aria-label="Room code ${w} ${n}"><span class="net-code-pic" aria-hidden="true">${iconOf(w)}</span><b>${w}</b><i>${n}</i></div>`; };
     const picked = c => { const info = circuits.find(x => x.id === c.circuit); return `${info ? `${info.flag} ${escapeHtml(info.name)}` : 'A circuit'} · ${c.laps} laps · ${WEATHER[c.weather] || ''} · ${LEVELS[c.difficulty] || ''} rivals`; };
@@ -88,9 +107,9 @@
                 <div class="setup-grid net-grid">
                     <div class="panel">
                         ${code ? codeBig(code) : '<div class="net-code busy"><b>…</b></div>'}
-                        <p class="small net-status" id="net-status">${friend ? '✅ Your friend is in. Start when you are both ready!' : code ? 'On the other device: <b>Race a friend</b>, then <b>Join a race</b>.' : 'Finding the meeting point…'}</p>
+                        <p class="small net-status" id="net-status">${friend ? '✅ Your friend is in. Start when you are both ready!' : asking ? 'Somebody has put in your code.' : code ? 'On the other device: <b>Race a friend</b>, then <b>Join a race</b>.' : 'Finding the meeting point…'}</p>
                         <p class="b-label">On the grid</p>
-                        <div class="net-drivers">${driverCard(teams[0], YOU, true)}${friend ? driverCard(teams[1], FRIEND) : empty}</div>
+                        <div class="net-drivers">${driverCard(teams[0], YOU, true)}${friend ? driverCard(teams[1], FRIEND) : asking ? askCard(asking) : empty}</div>
                         <div class="mode-btns"><button class="big-btn" data-net="start" ${friend ? '' : 'disabled aria-disabled="true"'}>🏁 Start the race</button></div>
                         <p class="small" style="margin-top:10px">${friend ? 'Both of you start at the back, with nine computer drivers ahead.' : 'The Start button wakes up when your friend has joined.'}</p>
                     </div>
@@ -123,7 +142,7 @@
                 </div>`;
         } else if (view === 'joining') {
             box.innerHTML = `
-                <div class="screen-head"><h1><span class="kicker">Join a race</span>Looking for your friend…</h1></div>
+                <div class="screen-head"><h1><span class="kicker">Join a race</span>${knocking ? 'Asking the host to let you in…' : 'Looking for your friend…'}</h1></div>
                 <div class="panel net-join">${codeBig(code)}<p class="net-status" id="net-status">${joinMsg}</p><div class="net-dots" aria-hidden="true"><i></i><i></i><i></i></div></div>`;
         } else if (view === 'wait') {
             box.innerHTML = `
@@ -147,8 +166,8 @@
             const info = cfg && circuits.find(c => c.id === cfg.circuit);
             if (info) loadCircuit(info.info).then(data => { const cv = document.getElementById('net-map'); if (cv && cfg && cfg.circuit === info.id) drawOutline(cv, data.geo, 170, 3, data.crossover); }).catch(() => { /* left blank */ });
         } else if (view.startsWith('msg:')) {
-            const [pic, title, text] = MESSAGES[view.slice(4)] || MESSAGES.direct;
-            box.innerHTML = `<div class="panel net-msg" role="alert"><div class="net-msg-pic" aria-hidden="true">${pic}</div><h2>${title}</h2><p>${text}</p><div class="mode-btns"><button class="big-btn" data-net="home">Back</button></div></div>`;
+            const kind = view.slice(4), [pic, title, text] = MESSAGES[kind] || MESSAGES.direct;
+            box.innerHTML = `<div class="panel net-msg" role="alert"><div class="net-msg-pic" aria-hidden="true">${pic}</div><h2>${title}</h2><p>${text}</p><div class="mode-btns"><button class="big-btn" data-net="${RETRY.includes(kind) ? 'rejoin' : 'home'}">Back</button></div></div>`;
         }
     }
 
@@ -158,7 +177,7 @@
     function host() {
         if (!window.RTCPeerConnection || !window.WebSocket) { view = 'msg:nowebrtc'; render(); return; }
         if (navigator.onLine === false) { view = 'msg:offline'; render(); return; }
-        hangUp(); myId = newId(); view = 'host'; friend = false; teams = [opts.team, (opts.team + 1) % TEAMS.length]; const my = ++gen;
+        hangUp(); myId = newId(); view = 'host'; friend = false; teams = [opts.team, (opts.team + 1) % TEAMS.length]; const my = ++gen; refused = new Set();
         cfg = cfg || { circuit: (chosen && chosen.info.id) || null, laps: opts.laps, weather: 'sunny', difficulty: opts.difficulty };
         render();
         Promise.all([loadMods(), loadCircuits()]).then(([, list]) => {
@@ -189,18 +208,37 @@
                 if (ev === 'here' && !code) taken = true;
                 else if (ev === 'who' && code && p.from !== myId) mine.send('here', {});
                 else if (ev === 'hello' && code && typeof p.from === 'string' && p.from.length < 40) hello(p);
+                else if (ev === 'cancel' && asking && p.from === asking.from) { asking = null; render(); }   // (they stopped asking)
                 else if (ev === 'sig' && p.from === guestId && link && !link.up) link.signal(p.m);
             },
-            close(why) { if (room !== mine) return; room = null; if (why !== 'closed' && view === 'host' && !friend) fail('offline'); }
+            close(why) { if (room !== mine) return; room = null; asking = null; if (why !== 'closed' && view === 'host' && !friend) fail('offline'); }
         });
     }
     // somebody has put in our code
+    // (nothing about the link starts here: only once the host has said Yes, in admit)
     function hello(p) {
         const say = (ev, more = {}) => room && room.send(ev, { to: p.from, ...more });
         if (p.v !== PROTO) { say('old'); return; }
-        if (guestId && guestId !== p.from) { say('full'); return; }          // (step 1: one friend. Four players later: a list of guests here)
-        if (guestId === p.from) { if (!friend) say('welcome', { v: PROTO }); return; }   // (they asked twice: our first answer was still on its way. Once linked, nothing to say)
-        guestId = p.from; say('welcome', { v: PROTO });
+        if (guestId) { if (guestId !== p.from) say('full'); else if (!friend) say('welcome', { v: PROTO }); return; }   // (step 1: one friend. They asked twice: our answer was still on its way)
+        if (refused.has(p.from)) { say('no'); return; }                    // (the host has said No to this device already)
+        if (!okTeam(p.team)) { say('old'); return; }
+        if (asking) { say(asking.from === p.from ? 'wait' : 'busy'); return; }   // (one request at a time)
+        const a = asking = { from: p.from, team: p.team, armed: false };
+        say('wait'); render(); if (window.playSound) playSound('radio');
+        later(() => { if (asking === a) { a.armed = true; render(); } }, ARM_MS);
+        later(() => { if (asking === a) { asking = null; say('late'); render(); } }, ASK_MS);
+    }
+    // the host's answer to the request on the screen
+    function answer(yes) {
+        const a = asking; if (!a || !a.armed || !room || guestId) return;
+        asking = null;
+        if (!yes) { refused.add(a.from); room.send('no', { to: a.from }); render(); return; }
+        admit(a);
+    }
+    // the host said Yes: now, and only now, the two devices start to link up
+    function admit(a) {
+        const say = (ev, more = {}) => room && room.send(ev, { to: a.from, ...more });
+        guestId = a.from; teams[1] = a.team === teams[0] ? (a.team + 1) % TEAMS.length : a.team; say('welcome', { v: PROTO });
         const mine = { message: null, data: null, close: null }; on = mine;
         link = mods.makeLink({
             host: true, signal: m => room && room.send('sig', { to: guestId, m }),
@@ -246,18 +284,29 @@
         Promise.all([loadMods(), loadCircuits()]).then(([, list]) => {
             if (view !== 'joining' || my !== gen || room) return;
             circuits = list.filter(c => !c.soon).map(c => ({ id: c.id, name: c.name, flag: c.flag, info: c }));
-            let mine, welcomed = false, tries = 0;
+            let mine, welcomed = false, tries = 0, waiting = false;
+            const team = okTeam(opts.team) ? opts.team : 0;
             const note = text => { joinMsg = text; const s = document.getElementById('net-status'); if (s) s.textContent = text; };
-            const ask = () => { if (room !== mine || welcomed) return; if (++tries > 6) { fail('notfound'); return; } mine.send('hello', { from: myId, v: PROTO }); later(ask, 1000); };
+            // (the one thing said about this player: the team they picked, as a number in the list)
+            const ask = () => { if (room !== mine || welcomed || waiting) return; if (++tries > 6) { fail('notfound'); return; } mine.send('hello', { from: myId, v: PROTO, team }); later(ask, 1000); };
             mine = room = mods.openRoom(code, {
                 open() { if (room !== mine) return; note('Knocking on the door…'); ask(); },
                 message(ev, p) {
                     if (room !== mine || !p || p.to !== myId) return;
                     if (ev === 'full') fail('full');
                     else if (ev === 'old') fail('old');
+                    else if (welcomed) { if (ev === 'sig' && link && !link.up) link.signal(p.m); }
+                    else if (ev === 'wait' && !waiting) {   // (the host is being asked: this waits for Yes or No, a minute at most)
+                        waiting = knocking = true; joinMsg = 'They need to press Yes on their screen.'; render();
+                        later(() => { if (room === mine && !welcomed) fail('noanswer'); }, ASK_MS + 10000);
+                    }
+                    else if (ev === 'no') fail('declined');
+                    else if (ev === 'busy') fail('roombusy');
+                    else if (ev === 'late') fail('noanswer');
+                    else if (ev === 'gone') fail('closed');
                     else if (ev === 'welcome' && !welcomed) {
                         if (p.v !== PROTO) { fail('old'); return; }
-                        welcomed = true; note('Found them! Connecting the two devices…');
+                        welcomed = true; knocking = false; note('Found them! Connecting the two devices…');
                         const mineOn = { message: null, data: null, close: null }; on = mineOn;
                         link = mods.makeLink({
                             host: false, signal: m => room && room.send('sig', { from: myId, m }),
@@ -325,6 +374,9 @@
         else if (b.dataset.net === 'join') { hangUp(); word = ''; digits = ''; view = 'join'; render(); }
         else if (b.dataset.net === 'connect') connect();
         else if (b.dataset.net === 'start') start();
+        else if (b.dataset.net === 'yes' && view === 'host') answer(true);
+        else if (b.dataset.net === 'no' && view === 'host') answer(false);
+        else if (b.dataset.net === 'rejoin') { hangUp(); view = 'join'; render(); }   // (back to Join, with the code still in)
         else if (b.dataset.net === 'team') {   // (the row of team badges)
             const t = +b.dataset.val; if (!okTeam(t)) return;
             opts.team = t; storeSet('team', t);

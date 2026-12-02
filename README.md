@@ -702,7 +702,9 @@ only place for a family's own names and logos.)
 - **How they start.** On the main menu both choose **Race a friend (Wi-Fi)**. One taps **Host a race** and is given a
   room code: an animal and a three-figure number, such as **TIGER 427**. The other taps **Join a race** and picks the same
   animal and number from buttons. The host chooses the circuit, the laps, the weather and how quick the computer's
-  drivers are, sees the friend arrive on the grid, and presses **Start the race**. Both start at the back.
+  drivers are, and is asked **"A friend wants to join, driving for the … team. Let them in?"** Only **Yes** lets
+  them in (the buttons wake up a moment after the question appears, so a press meant for something else can't
+  answer it). The friend then appears on the grid, and the host presses **Start the race**. Both start at the back.
 - **What it needs.** The internet for a few seconds, so the two devices can find each other. After that they talk
   straight to each other across your Wi-Fi, and the rest of the race does not use the internet at all. Everything
   else in the game still works with no internet, exactly as before.
@@ -714,8 +716,12 @@ only place for a family's own names and logos.)
     typed on the My teams screen never leave their own device.
   - **Nothing is stored online.** There are no accounts, nothing to sign in to, and nothing saved anywhere but the
     device (and this feature saves nothing new there either).
-  - **Room codes are random and short-lived.** A room holds two. It closes when the race starts or the host leaves the
-    screen, and the code means nothing afterwards.
+  - **Nobody gets in without the host's Yes.** A device that puts in the code waits ("Asking the host to let you
+    in…") until the host answers. No: it is told "The host said not this time" (and any more knocks from that same
+    attempt are refused at once). No answer for a minute: it is told the host didn't answer. One request is shown at
+    a time; anyone else is told the room is busy. Nothing about the direct link starts until the host has said Yes.
+  - **Room codes are random and short-lived.** An animal and three figures (21,600 codes). A room holds two. It
+    closes when the race starts or the host leaves the screen, and the code means nothing afterwards.
 - **Who is in charge.** The host's device runs the race. **Only the host can pause**, and it pauses for both, with
   "Paused by the host" on the other screen. The joiner's Pause button brings up a box with **Leave the race** in it
   while the race carries on (the box says so).
@@ -745,9 +751,10 @@ only place for a family's own names and logos.)
 used for one thing only: **Realtime broadcast**. No tables, no functions, no REST calls, no sign-in, no storage; nothing
 in that project's database is read or written, and no other project is touched. The game carries that project's
 *publishable* key, which is public by design (its own website gives it to every visitor). What passes through the
-channel: "is a host here?", "hello" from a joiner, "welcome" or "full" or "wrong version" back, and then the WebRTC
-connection details (an offer, an answer and the addresses to try). Nothing else, ever: no team, no settings, no game
-data. The joiner leaves the channel the moment the direct link is up; the host stays in it until the race starts, so
+channel: "is a host here?", "hello" from a joiner (with the one number of the team they picked, so the host can be
+asked about them), "wait" while the host decides, then "welcome", "no", "busy", "full", "no answer" or "wrong
+version" back ("cancel" or "gone" if either stops waiting), and, only after Yes, the WebRTC connection details (an
+offer, an answer and the addresses to try). Nothing else, ever: no names, no settings, no game data. The joiner leaves the channel the moment the direct link is up; the host stays in it until the race starts, so
 that a third device trying the code while the two are in the lobby is told "That room is full" (once the race has
 started it is told the room can't be found). Both leave on cancel, on error and on leaving the screen. Anyone who
 knows the project's public key can send into a channel, so every message is checked before it is read: only small
