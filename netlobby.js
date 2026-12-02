@@ -1,6 +1,6 @@
 // Formula for Victory: "Race a friend (Wi-Fi)". The screens where one device hosts a race and another joins it.
 //
-// The HOST gets a room code, a friendly animal and a two-figure number such as TIGER-42, and chooses the circuit, the
+// The HOST gets a room code, a friendly animal and a three-figure number such as TIGER-427, and chooses the circuit, the
 // laps, the weather and how quick the rivals are. The JOINER picks the same animal and number on their own device.
 // The two devices then meet for a few seconds at an online "meeting point" (netsignal.js) to swap connection details,
 // connect straight to each other (netlink.js), and race (netrace.js). The joiner leaves the meeting point as soon as
@@ -110,11 +110,11 @@
                 </div>`;
             if (info) loadCircuit(info.info).then(data => { const cv = document.getElementById('net-map'); if (cv && cfg && cfg.circuit === info.id) drawOutline(cv, data.geo, 170, 3, data.crossover); }).catch(() => { /* its little map is left blank */ });
         } else if (view === 'join') {
-            const full = !!word && digits.length === 2;
+            const full = !!word && digits.length === 3;
             box.innerHTML = `
                 <div class="screen-head"><h1><span class="kicker">Join a race</span>What is your friend's code?</h1></div>
                 <div class="panel net-join">
-                    <div class="net-code entry" aria-live="polite"><span class="net-code-pic" aria-hidden="true">${word ? iconOf(word) : '❔'}</span><b>${word || 'ANIMAL'}</b><i>${(digits + '__').slice(0, 2)}</i></div>
+                    <div class="net-code entry" aria-live="polite"><span class="net-code-pic" aria-hidden="true">${word ? iconOf(word) : '❔'}</span><b>${word || 'ANIMAL'}</b><i>${(digits + '___').slice(0, 3)}</i></div>
                     <p class="b-label">1 · The animal</p>
                     <div class="net-words">${WORDS.map(([w, pic]) => `<button class="opt net-word ${word === w ? 'active' : ''}" data-word="${w}" aria-pressed="${word === w}"><span aria-hidden="true">${pic}</span>${w}</button>`).join('')}</div>
                     <p class="b-label">2 · The number</p>
@@ -172,7 +172,7 @@
     }
     // A room of our own: pick a code, go to its channel and ask whether a host is already there. If one answers, pick another.
     function openHostRoom(tries, keep = '') {
-        const c = keep || `${WORDS[rnd(WORDS.length)][0]}-${10 + rnd(90)}`; let taken = false, mine;
+        const c = keep || `${WORDS[rnd(WORDS.length)][0]}-${100 + rnd(900)}`; let taken = false, mine;
         mine = room = mods.openRoom(c, {
             open() {
                 if (room !== mine) return;
@@ -239,7 +239,7 @@
     //  JOINING
     // =====================================================================
     function connect() {
-        if (!word || digits.length !== 2) return;
+        if (!word || digits.length !== 3) return;
         if (!window.RTCPeerConnection || !window.WebSocket) { view = 'msg:nowebrtc'; render(); return; }
         if (navigator.onLine === false) { view = 'msg:offline'; render(); return; }
         hangUp(); myId = newId(); code = `${word}-${digits}`; view = 'joining'; joinMsg = 'Going to the meeting point…'; cfg = null; render(); const my = ++gen;
@@ -335,13 +335,13 @@
             if (k === 'laps' || k === 'difficulty') { opts[k] = v; storeSet(k, v); }
             tell(); render();
         } else if (b.dataset.word) { word = b.dataset.word; render(); }
-        else if (b.dataset.digit) { digits = b.dataset.digit === 'del' ? digits.slice(0, -1) : (digits + b.dataset.digit).slice(0, 2); render(); }
+        else if (b.dataset.digit) { digits = b.dataset.digit === 'del' ? digits.slice(0, -1) : (digits + b.dataset.digit).slice(0, 3); render(); }
     });
     // a keyboard: the figures go into the number, Delete rubs one out, and letters find the animal that starts with them
     // (Backspace is "go back" everywhere in this game, as on a TV remote: see gamepad.js)
     document.addEventListener('keydown', e => {
         if (view !== 'join' || !document.getElementById('screen-net').classList.contains('active') || document.body.classList.contains('racing') || e.ctrlKey || e.metaKey || e.altKey) return;
-        if (/^[0-9]$/.test(e.key)) { digits = (digits + e.key).slice(0, 2); render(); }
+        if (/^[0-9]$/.test(e.key)) { digits = (digits + e.key).slice(0, 3); render(); }
         else if (e.key === 'Delete') { digits = digits.slice(0, -1); render(); e.preventDefault(); }
         else if (/^[a-zA-Z]$/.test(e.key)) {
             const t = performance.now(); typed = (t - typedAt > 1500 ? '' : typed) + e.key.toUpperCase(); typedAt = t;

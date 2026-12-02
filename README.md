@@ -23,7 +23,7 @@ works with no internet):
 Once it's installed, open the game while online now and then to pick up new versions.
 
 **Wi-Fi racing, step 1 (not live yet):** **Race a friend (Wi-Fi)** on the main menu: two devices on the same Wi-Fi in
-one race, one hosting with a room code such as TIGER 42 and one joining. See "Racing a friend over Wi-Fi" below.
+one race, one hosting with a room code such as TIGER 427 and one joining. See "Racing a friend over Wi-Fi" below.
 **Stage 12 (this version):** the overtake boost is now **DRS**, and much stronger: the flap on the rear wing opens for
 seven seconds and takes you past the car in front on a straight. A **thumb stick** steers on phones and tablets (slide
 a little to steer a little). And every circuit is dressed like a race on television, with banners, boards and painted
@@ -700,7 +700,7 @@ only place for a family's own names and logos.)
 - **What it is.** Two children race each other, each on their own tablet, phone, laptop or TV, both on your home
   Wi-Fi. Nine computer drivers fill the rest of the grid, so it is still a race of eleven.
 - **How they start.** On the main menu both choose **Race a friend (Wi-Fi)**. One taps **Host a race** and is given a
-  room code: an animal and a two-figure number, such as **TIGER 42**. The other taps **Join a race** and picks the same
+  room code: an animal and a three-figure number, such as **TIGER 427**. The other taps **Join a race** and picks the same
   animal and number from buttons. The host chooses the circuit, the laps, the weather and how quick the computer's
   drivers are, sees the friend arrive on the grid, and presses **Start the race**. Both start at the back.
 - **What it needs.** The internet for a few seconds, so the two devices can find each other. After that they talk
@@ -736,7 +736,7 @@ only place for a family's own names and logos.)
 | File | What it does |
 | --- | --- |
 | `netlobby.js` | The screens: Host or Join, the room code, the host's choices, who is on the grid, every message when something goes wrong. Loaded with the page (it is small); the three files below only when the lobby is opened |
-| `netsignal.js` | The **meeting point**: a tiny client for Supabase Realtime, written here so no library is needed. One WebSocket, one "broadcast" channel named after the room (`ffv-room-TIGER-42`), a heartbeat every 25 seconds |
+| `netsignal.js` | The **meeting point**: a tiny client for Supabase Realtime, written here so no library is needed. One WebSocket, one "broadcast" channel named after the room (`ffv-room-TIGER-427`), a heartbeat every 25 seconds |
 | `netlink.js` | The **direct link**: one WebRTC connection with two data channels. `fast`: not ordered and never re-sent, for controls and car positions. `sure`: ordered and reliable, for the lobby, the start, pit stops, bumps, marks on the cars and the results |
 | `netrace.js` | The **race**: what the two devices say to each other while racing, the host's side and the joiner's side |
 | `race.js` | A few hooks, all behind `net` (which is `null` in every other race): the friend's seat, the puppets, the main loop's two branches, and `netApi`, the short list of things `netrace.js` may see and do |
@@ -753,7 +753,7 @@ started it is told the room can't be found). Both leave on cancel, on error and 
 knows the project's public key can send into a channel, so every message is checked before it is read: only small
 objects and only the events above; a stray second offer or answer is ignored instead of spoiling the link. A host
 picking a code first asks the channel whether a host is already there, and picks another if one answers. Codes: 24
-animals by 90 numbers.
+animals by 900 numbers (100 to 999): 21,600 rooms.
 
 **The direct link.** WebRTC with one public STUN address (`stun:stun.l.google.com:19302`), which only helps a device
 learn its own address. There is **no relay (TURN) server**, so two devices that cannot reach each other directly
