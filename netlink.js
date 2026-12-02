@@ -18,7 +18,7 @@ const ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
 const CONNECT_MS = 15000;   // how long the two may take to reach each other before we give up
 
 export function makeLink(o) {
-    let pc = null, fast = null, sure = null, up = false, done = false, lostTimer = null, patient = false;
+    let pc = null, fast = null, sure = null, up = false, done = false, lostTimer = null, patient = false, offered = false, answered = false;
     const pending = [];   // (the other side's addresses that arrived before its description did)
     const giveUp = setTimeout(() => end('failed'), CONNECT_MS);
     const stats = { sentFast: 0, sentBytes: 0, gotFast: 0, gotBytes: 0, dropped: 0 };
@@ -49,7 +49,7 @@ export function makeLink(o) {
     try {
         pc = new RTCPeerConnection({ iceServers: window.__netNoStun ? [] : ICE });   // (__netNoStun: testing only)
     } catch (e) { setTimeout(() => end('failed'), 0); return { signal() {}, send() {}, sendFast() {}, close() {}, stats, get up() { return false; } }; }
-    pc.onicecandidate = e => { if (e.candidate && !window.__netNoIce) o.signal({ k: 'ice', c: e.candidate.toJSON() }); };   // (__netNoIce: testing only, two devices that can't reach each other)
+    pc.onicecandidate = e => { if (e.candidate && !up && !done && !window.__netNoIce) o.signal({ k: 'ice', c: e.candidate.toJSON() }); };   // (once linked, no more addresses are needed)   // (__netNoIce: testing only, two devices that can't reach each other)
     pc.onconnectionstatechange = () => {
         const s = pc.connectionState;
         if (s === 'failed' || s === 'closed') end('lost');
@@ -68,15 +68,20 @@ export function makeLink(o) {
     }
     return {
         // connection details from the other device (only ever an offer, an answer or an address)
+        // (anyone at the meeting point can send anything: only the first offer, or the answer to our own offer, is taken,
+        // a stray second one is ignored instead of spoiling a link that is already being made, and only so many addresses)
         signal(m) {
-            if (done || !m || typeof m !== 'object') return;
-            const addIce = c => pc.addIceCandidate(c).catch(() => { /* an address we can't use: the others will do */ });
-            if (m.k === 'offer' && !o.host && typeof m.sdp === 'string') {
+            if (done || up || !m || typeof m !== 'object') return;
+            const addIce = c => { try { pc.addIceCandidate(c).catch(() => { /* an address we can't use: the others will do */ }); } catch (e) { /* not an address */ } };
+            const sdpOk = typeof m.sdp === 'string' && m.sdp.length < 20000;
+            if (m.k === 'offer' && !o.host && sdpOk && !offered) {
+                offered = true;
                 pc.setRemoteDescription({ type: 'offer', sdp: m.sdp }).then(() => pc.createAnswer()).then(d => pc.setLocalDescription(d))
                     .then(() => { o.signal({ k: 'answer', sdp: pc.localDescription.sdp }); pending.splice(0).forEach(addIce); }).catch(fail);
-            } else if (m.k === 'answer' && o.host && typeof m.sdp === 'string') {
+            } else if (m.k === 'answer' && o.host && sdpOk && pc.signalingState === 'have-local-offer' && !answered) {
+                answered = true;
                 pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).then(() => pending.splice(0).forEach(addIce)).catch(fail);
-            } else if (m.k === 'ice' && m.c && typeof m.c === 'object') { if (pc.remoteDescription) addIce(m.c); else pending.push(m.c); }
+            } else if (m.k === 'ice' && m.c && typeof m.c === 'object' && !Array.isArray(m.c)) { if (pc.remoteDescription) addIce(m.c); else if (pending.length < 40) pending.push(m.c); }
         },
         send(obj) { if (up && sure.readyState === 'open') { try { sure.send(JSON.stringify(obj)); } catch (e) { /* closing */ } } },
         sendFast(buf) {
