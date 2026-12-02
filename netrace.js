@@ -149,9 +149,11 @@ export function makeRace(o) {
             results(rows) { over = true; if (!gone) link.send({ t: 'results', rows: rows.map(r => ({ k: r.k, total: r.total, best: r.best, laps: r.laps })) }); }
         });
         // where every car is, in one small block of numbers
+        let out = null, outV = null;
         function send() {
             const race = api.race, f = api.field; if (!race || gone || closed || !f.length) return;
-            const buf = new ArrayBuffer(HEAD + CAR * f.length), v = new DataView(buf), me = f[1], t = now();
+            if (!out || out.byteLength !== HEAD + CAR * f.length) { out = new ArrayBuffer(HEAD + CAR * f.length); outV = new DataView(out); }   // (one block, filled again each time: sending copies it)
+            const buf = out, v = outV, me = f[1], t = now();
             lastSnap = t; snapSeq = (snapSeq + 1) & 0xffff;
             v.setUint8(0, 1); v.setUint8(1, Math.max(0, PHASES.indexOf(race.phase)) | (race.paused ? 4 : 0) | (starved ? 8 : 0));
             v.setUint16(2, snapSeq, true); v.setFloat32(4, race.t, true); v.setFloat32(8, race.raceTime, true);
@@ -177,12 +179,15 @@ export function makeRace(o) {
     // =====================================================================
     const toMine = k => k === 0 ? 1 : k === 1 ? 0 : k;   // (the host lists its own car first, then yours; this device lists yours first)
     const snaps = [];                                    // the last few blocks from the host, oldest first
-    const blank = n => ({ x: new Float32Array(n), z: new Float32Array(n), h: new Float32Array(n), v: new Float32Array(n), steer: new Float32Array(n), flags: new Uint8Array(n), lap: new Int8Array(n), idx: new Uint16Array(n) });
+    const spare = [];                                    // (blocks finished with, kept to be filled again: no new ones thirty times a second)
+    const blank = n => { const o = spare.pop(); if (o && o.x.length >= n) return o;
+        return { x: new Float32Array(n), z: new Float32Array(n), h: new Float32Array(n), v: new Float32Array(n), steer: new Float32Array(n), flags: new Uint8Array(n), lap: new Int8Array(n), idx: new Uint16Array(n) }; };
     const hist = [];                                     // where this device had its own car after each frame it sent
     const sentAt = new Float64Array(256), offs = [], rtts = []; let estOk = false, slow = 0;
     let seq = 0, drs = 0, cum = 0, pend = null, lastAck = -1, lastResync = -1, lastSnapSeq = -1, lastSnapAt = 0, firstAt = 0, lastSent = 0, readyAt = 0;
     let clockOk = false, est = 0, lead = 0, leadOk = false, awayNow = false, begun = false, odd = { pit: 0, boosts: 0, lap: 0 };
     const recent = [];                                   // (the last three frames, sent again with each packet in case one is lost)
+    const inBufs = [0, 1, 2, 3].map(n => new ArrayBuffer(4 + n * 6)), inViews = inBufs.map(b => new DataView(b));   // (filled again each frame: sending copies them)
     let frameAt = 0;                                     // when this frame began (the screen's own clock: steadier than asking the time part-way through a frame)
     const hostNow = () => ((frameAt || now()) + est) / 1000;   // the host's race clock, as near as this device can tell
     on.data = buf => {
@@ -215,8 +220,8 @@ export function makeRace(o) {
             offs.push(off); if (offs.length > 45) offs.shift();
             const best = Math.max(...offs); est = estOk && Math.abs(best - est) < 60 ? est + (best - est) * 0.08 : best; estOk = true;
         }
-        if (stale) { let at = snaps.length; while (at > 0 && newer(snaps[at - 1].sn, sn)) at--; snaps.splice(at, 0, s); if (snaps.length > 16) snaps.shift(); return; }
-        snaps.push(s); if (snaps.length > 16) snaps.shift();
+        if (stale) { let at = snaps.length; while (at > 0 && newer(snaps[at - 1].sn, sn)) at--; snaps.splice(at, 0, s); if (snaps.length > 16) spare.push(snaps.shift()); return; }
+        snaps.push(s); if (snaps.length > 16) spare.push(snaps.shift());
         if (s.phase >= 1 && n > 1) agree(s, t);
     };
     // The host's word on this device's own car, set against where this device had it after the same frame.
@@ -274,7 +279,7 @@ export function makeRace(o) {
     // this frame's controls (and the two before it, in case a packet is lost), in one very small block
     function sendInput(frame) {
         if (frame) { recent.unshift(frame); if (recent.length > 3) recent.pop(); }
-        const n = frame ? recent.length : 0, buf = new ArrayBuffer(4 + n * 6), v = new DataView(buf), ap = window.__autopilot;
+        const n = frame ? recent.length : 0, buf = inBufs[n], v = inViews[n], ap = window.__autopilot;
         v.setUint8(0, 2); v.setUint8(1, (api.help() ? 1 : 0) | (ap ? 2 : 0) | (ap === 'steer' ? 4 : 0)); v.setUint8(2, drs); v.setUint8(3, n);
         for (let i = 0; i < n; i++) { const f = recent[i], at = 4 + i * 6; v.setUint16(at, f.seq, true); v.setUint8(at + 2, f.q); v.setInt8(at + 3, f.st); v.setUint8(at + 4, f.g); v.setUint8(at + 5, f.b); }
         link.sendFast(buf); lastSent = now(); stats.inputs++; stats.inputBytes += buf.byteLength;
@@ -308,7 +313,7 @@ export function makeRace(o) {
             if (pend) { const k = 1 - Math.exp(-dt / EASE); move(me, pend, k); pend.x *= 1 - k; pend.z *= 1 - k; pend.h *= 1 - k; pend.v *= 1 - k; if (Math.hypot(pend.x, pend.z) < 0.005 && Math.abs(pend.h) < 0.0005 && Math.abs(pend.v) < 0.02) pend = null; }
             const [st, g, b] = api.asked(s), f = { seq: seq = (seq + 1) & 0xffff, q: clamp(Math.round(dt * 4000), 1, 200), st: Math.round(clamp(st, -1, 1) * 127), g: Math.round(clamp(g, 0, 1) * 255), b: Math.round(clamp(b, 0, 1) * 255) };
             api.drive(s, f.q / 4000, api.controls(f.st / 127, f.g / 255, f.b / 255));
-            cum += f.q / 4000; hist.push({ seq: f.seq, ts: cum, x: me.x, z: me.z, h: me.heading, v: me.v }); if (hist.length > 160) hist.shift();
+            cum += f.q / 4000; const e = hist.length >= 160 ? hist.shift() : {}; e.seq = f.seq; e.ts = cum; e.x = me.x; e.z = me.z; e.h = me.heading; e.v = me.v; hist.push(e);
             sentAt[f.seq & 255] = now(); sendInput(f);
         },
         // The other cars: a tenth of a second behind the newest news, gliding between the two blocks either side of
