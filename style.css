@@ -841,7 +841,21 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
 .race-pit-hint.lift, .race-pit-hint.stop, .race-pit-hint.fast { border-color: var(--red-2); animation: pit-hint .5s ease-in-out infinite alternate; } .race-pit-hint.lift b, .race-pit-hint.stop b, .race-pit-hint.fast b { color: #fff; }
 .race-pit-hint.guide u { background: var(--lime); } .race-pit-hint.hold b { color: var(--lime); }
 .race-pit-hint.hold { border-color: var(--lime); background: rgba(20,60,24,.9); }
-.race-pit-hint.miss, .race-pit-hint.gone { border-color: rgba(255,255,255,.5); }
+.race-pit-hint.miss, .race-pit-hint.gone, .race-pit-hint.worn, .race-pit-hint.last { border-color: var(--red-2); background: rgba(70,12,10,.9); }   /* a pit stop that is overdue: worn tyres */
+.race-pit-hint.miss b, .race-pit-hint.gone b, .race-pit-hint.last b { color: #fff; }
+.race-pit-hint em { display: block; font-style: normal; font-weight: 700; font-size: .86em; color: #FFD9A0; white-space: normal; }
+.race-pit-hint.call { animation: pit-call .6s ease-in-out 4 alternate; }   /* the team calling you in: it blinks a few times, then stays */
+@keyframes pit-call { to { background: rgba(120,90,0,.9); } }
+/* WORN TYRES (a pit stop that is overdue): a tyre that has turned red, used above the speed and on the results */
+.tyre { display: inline-block; width: 1em; height: 1em; box-sizing: border-box; border-radius: 50%; border: .28em solid #FF3B30; background: #2a2d33; box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 8px rgba(255,59,48,.8); vertical-align: -0.14em; margin-right: .5em; }
+.race-slip.worn { color: #FF6A5E; text-shadow: 0 0 10px rgba(255,59,48,.75), 0 1px 3px rgba(0,0,0,.85); font-size: .9rem; letter-spacing: .12em; white-space: nowrap; animation: worn-tyres 1s ease-in-out infinite alternate; }
+@keyframes worn-tyres { to { color: #FFD0CB; } }
+.race-slip.worn b { font-weight: 900; } .race-slip.worn span::before { content: ': '; }
+@media (max-width: 640px) { .race-slip.worn { text-align: center; font-size: .8rem; } .race-slip.worn span { display: block; } .race-slip.worn span::before { content: none; } }   /* (an upright phone: on two lines, so it fits) */
+.split-live.narrow .race-slip.worn { text-align: center; font-size: .8rem; } .split-live.narrow .race-slip.worn span { display: block; } .split-live.narrow .race-slip.worn span::before { content: none; }
+.miss-tag { display: inline-block; margin-left: 6px; padding: 1px 6px 0; border-radius: 4px; background: #B3261E; color: #fff; font-family: var(--display); font-weight: 900; font-size: .62em; letter-spacing: .06em; line-height: 1.5; vertical-align: middle; white-space: nowrap; }
+.rr-miss { margin: 4px 0; font-weight: 800; font-size: .95rem; color: #FF8A80; }
+.pod-head .rr-miss { font-size: .84rem; margin: 2px 0; }
 @keyframes pit-hint { to { background: rgba(225,6,0,.84); } }
 .podium-on .race-pit-hint, .replaying .race-pit-hint, .pitting .race-pit-hint { display: none; }
 .pit-hinting .race-corner { display: none; }   /* (the corner's name has the same place: it stands aside) */
@@ -924,7 +938,7 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
 /* (the records links sit in a line of text, but a finger still gets 44 px to hit: the extra is padding, taken back by the margin) */
 .setup-facts .link-btn.inline, .screen-head .link-btn.inline { min-height: 0; padding: 11px 6px; margin: -11px -6px; }
 @media (max-width: 640px) { .trophy-grid { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 8px; } .trophy-card .trophy-art { width: 72px; height: 72px; } .rec-grid { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .boost-btn.firing, .pit-wheel i, .race-pit-hint.lift, .race-pit-hint.stop, .race-pit-hint.fast { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .boost-btn.firing, .pit-wheel i, .race-pit-hint.lift, .race-pit-hint.stop, .race-pit-hint.fast, .race-pit-hint.call, .race-slip.worn { animation: none; } }
 
 /* ---- the chequered flag beside "You win!" (see winFlag in flag.js): thin strips of one chequered picture, each bobbing
    a moment after the one before, so a wave runs along the cloth. Only 'transform' moves, which costs next to nothing. ---- */
