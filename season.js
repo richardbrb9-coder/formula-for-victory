@@ -31,6 +31,13 @@
         { circuit: 'jeddah', weather: 'sunny' }, { circuit: 'monaco', weather: 'sunny' }, { circuit: 'lasvegas', weather: 'sunny' }
     ];
     const LAPS = [2, 3, 5], DIFFICULTIES = ['easy', 'medium', 'hard'];
+    // PIT STOPS YOU MUST MAKE (Stage 14; every kind of race uses this one table: see PIT STOPS in race.js). The laps on
+    // which a race of this many laps has a pit stop: 5 laps, one stop on lap 3; 10 laps, stops on laps 3 and 7; under 5
+    // laps, none. (Any other length: one stop half-way from 5 laps, two from 8, about a third and two thirds of the way.)
+    const PIT_LAPS = { 5: [3], 10: [3, 7] };
+    const pitLaps = laps => PIT_LAPS[laps] || (!(laps >= 5) ? [] : laps < 8 ? [Math.ceil(laps / 2)] : [Math.round(laps * 0.3), Math.round(laps * 0.7)]);
+    // what that means in words, for the set-up screens ('' for a race too short to have any)
+    const pitWords = laps => { const p = pitLaps(laps); return !p.length ? '' : p.length === 1 ? `one pit stop, on lap ${p[0]}` : `${['', 'one', 'two', 'three', 'four'][p.length] || p.length} pit stops, on laps ${p.slice(0, -1).join(', ')} and ${p[p.length - 1]}`; };
     const ids = () => FFV.TEAMS.map(t => t.id);
     // every circuit in the game (ids), once app.js has loaded the list; until then, only the ones named above are known
     let allCircuits = null;
@@ -136,5 +143,6 @@
         s.grid = { round, order: order.slice(), time: Number.isFinite(extra.time) ? extra.time : null, skipped: extra.skipped === true };
         return true;
     }
+    FFV.pitLaps = pitLaps; FFV.pitWords = pitWords;
     FFV.season = { VERSION, KEY, KEY_X, X_LAPS, POINTS, ROUNDS, LAPS, DIFFICULTIES, setCircuits, extremeRounds, kindOf, newSeason, check, load, save, clear, finished, roundInfo, pointsFor, record, standings, standingsWithMoves, grid, setGrid };
 })();
