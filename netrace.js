@@ -18,7 +18,7 @@
 // Packets are small blocks of numbers (about 215 bytes for the whole field, 10 to 22 for the controls). The lobby,
 // the start, pit stops, bumps to hear and the results go by the "sure" channel as small objects. Nothing typed by a
 // child is ever sent: a driver is only ever a team's number in the list.
-export const PROTO = 1;                  // (both devices must speak the same version: see netlobby.js)
+export const PROTO = 2;                  // (both devices must speak the same version: see netlobby.js)
 const SNAP_MS = 31;                      // the host sends where the cars are about 30 times a second
 const BEHIND = 0.1;                      // seconds behind the newest news that the joiner draws the other cars
 const CAR = 17, HEAD = 28;               // bytes for each car, and at the front of each block
@@ -146,7 +146,7 @@ export function makeRace(o) {
                 const fx = Math.cos(c.heading), fz = -Math.sin(c.heading), tx = other.x - c.x, tz = other.z - c.z;
                 link.send({ t: 'bump', c: +closing.toFixed(1), n: nose ? 1 : 0, p: +clamp((tz * fx - tx * fz) / Math.max(1.5, Math.hypot(tx, tz)), -0.8, 0.8).toFixed(2) });
             },
-            results(rows) { over = true; if (!gone) link.send({ t: 'results', rows: rows.map(r => ({ k: r.k, total: r.total, best: r.best, laps: r.laps })) }); }
+            results(rows) { over = true; if (!gone) link.send({ t: 'results', rows: rows.map(r => ({ k: r.k, total: r.total, best: r.best, laps: r.laps, m: r.missed ? 1 : 0 })) }); }   // (m: finished with a pit stop never made)
         });
         // where every car is, in one small block of numbers
         let out = null, outV = null;
@@ -159,7 +159,7 @@ export function makeRace(o) {
             v.setUint16(2, snapSeq, true); v.setFloat32(4, race.t, true); v.setFloat32(8, race.raceTime, true);
             v.setUint16(12, ack, true); v.setUint8(14, clamp(Math.round(debt * 1000), 0, 255)); v.setUint8(15, resync);
             v.setUint8(16, race.limit == null ? 255 : clamp(Math.ceil(race.limit - race.raceTime), 0, 254));
-            v.setUint8(17, clamp(me.boosts | 0, 0, 15) | (me.pit ? 128 : 0)); v.setUint8(18, clamp(Math.round((me.boostT || 0) * 20), 0, 255)); v.setUint8(19, f.length);
+            v.setUint8(17, clamp(me.boosts | 0, 0, 15) | (clamp(me.pitDone | 0, 0, 3) << 4) | (me.pit ? 128 : 0));   // (bits 4 and 5: how many of its pit stops the friend's car has made, as the host counts them) v.setUint8(18, clamp(Math.round((me.boostT || 0) * 20), 0, 255)); v.setUint8(19, f.length);
             v.setFloat32(20, me.heading, true); v.setFloat32(24, me.v, true);
             for (let k = 0, at = HEAD; k < f.length; k++, at += CAR) {
                 const c = f[k];
@@ -185,7 +185,7 @@ export function makeRace(o) {
     const hist = [];                                     // where this device had its own car after each frame it sent
     const sentAt = new Float64Array(256), offs = [], rtts = []; let estOk = false, slow = 0;
     let seq = 0, drs = 0, cum = 0, pend = null, lastAck = -1, lastResync = -1, lastSnapSeq = -1, lastSnapAt = 0, firstAt = 0, lastSent = 0, readyAt = 0;
-    let clockOk = false, est = 0, lead = 0, leadOk = false, awayNow = false, begun = false, odd = { pit: 0, boosts: 0, lap: 0 };
+    let clockOk = false, est = 0, lead = 0, leadOk = false, awayNow = false, begun = false, odd = { pit: 0, boosts: 0, lap: 0, done: 0 };
     const recent = [];                                   // (the last three frames, sent again with each packet in case one is lost)
     const inBufs = [0, 1, 2, 3].map(n => new ArrayBuffer(4 + n * 6)), inViews = inBufs.map(b => new DataView(b));   // (filled again each frame: sending copies them)
     let frameAt = 0;                                     // when this frame began (the screen's own clock: steadier than asking the time part-way through a frame)
@@ -204,7 +204,7 @@ export function makeRace(o) {
         for (let k = 0, at = HEAD; k < n; k++, at += CAR) if (!isFinite(v.getFloat32(at, true)) || !isFinite(v.getFloat32(at + 4, true))) return;
         const s = blank(n);
         Object.assign(s, { sn, phase: fl & 3, paused: !!(fl & 4), away: !!(fl & 8), t: T, raceTime: RT, ack: v.getUint16(12, true), debt: v.getUint8(14) / 1000, resync: v.getUint8(15),
-            limit: v.getUint8(16), boosts: v.getUint8(17) & 15, pit: !!(v.getUint8(17) & 128), boostT: v.getUint8(18) / 20, myH: MH, myV: MV, n });
+            limit: v.getUint8(16), boosts: v.getUint8(17) & 15, done: (v.getUint8(17) >> 4) & 3, pit: !!(v.getUint8(17) & 128), boostT: v.getUint8(18) / 20, myH: MH, myV: MV, n });
         for (let k = 0, at = HEAD; k < n; k++, at += CAR) {
             s.x[k] = v.getFloat32(at, true); s.z[k] = v.getFloat32(at + 4, true); s.h[k] = v.getInt16(at + 8, true) / 32767 * Math.PI; s.v[k] = v.getInt16(at + 10, true) / 100;
             s.steer[k] = v.getInt8(at + 12) / 200; s.flags[k] = v.getUint8(at + 13); s.lap[k] = v.getInt8(at + 14); s.idx[k] = v.getUint16(at + 15, true);
@@ -253,6 +253,8 @@ export function makeRace(o) {
         odd.pit = !!me.pit === s.pit ? 0 : odd.pit + 1;
         if (odd.pit > 25) { odd.pit = 0; if (s.pit) { move(me, e); pend = null; api.locate(me, true); api.pitNow(); } else api.pitOff(); }
         odd.lap = me.lap === s.lap[1] ? 0 : odd.lap + 1; if (odd.lap > 30) { me.lap = s.lap[1]; odd.lap = 0; }
+        // (how many pit stops this car has made decides whether its tyres are worn: the host's count is the one that stands)
+        odd.done = me.pitDone === s.done ? 0 : odd.done + 1; if (odd.done > 20) { api.pitDone(s.done); odd.done = 0; }
         if ((mine & 8) && me.finished == null) api.home();
     }
     // move the car (and this device's memory of where it has been) by a difference
@@ -271,7 +273,7 @@ export function makeRace(o) {
             const rows = m.rows.filter(r => r && typeof r === 'object' && Number.isInteger(r.k) && api.field[r.k]), seen = new Set(rows.map(r => r.k));
             if (rows.length !== api.field.length || seen.size !== rows.length) return;
             const time = x => typeof x === 'number' && isFinite(x) && x >= 0 ? x : null;
-            over = true; api.results(rows.map(r => ({ k: toMine(r.k), total: time(r.total), best: time(r.best), laps: Array.isArray(r.laps) ? r.laps.slice(0, 20).map(time).filter(x => x != null) : [] })));
+            over = true; api.results(rows.map(r => ({ k: toMine(r.k), total: time(r.total), best: time(r.best), laps: Array.isArray(r.laps) ? r.laps.slice(0, 20).map(time).filter(x => x != null) : [], missed: r.m === 1 })));
         }
         else if (m.t === 'bye') { if (!over) stop('host-left'); }
     };

@@ -13,7 +13,7 @@
 // Nobody is let in until the host presses Yes: until then nothing about the direct link has started.
 'use strict';
 (function () {
-    const PROTO = 1;                       // (the same number as in netrace.js: both devices must have the same version of the game)
+    const PROTO = 2;                       // (the same number as in netrace.js: both devices must have the same version of the game)
     const MAX_PLAYERS = 2;                 // step 1: two devices (the rest of this file is written so that four is a small change)
     // The words a room can be called. Animals a child knows, each with its own picture, none that look or sound alike.
     const WORDS = [['TIGER', '🐯'], ['PANDA', '🐼'], ['ZEBRA', '🦓'], ['KOALA', '🐨'], ['EAGLE', '🦅'], ['WHALE', '🐳'], ['HORSE', '🐴'], ['PUPPY', '🐶'],
@@ -85,7 +85,7 @@
             <div class="mode-btns"><button class="big-btn" data-net="yes" ${off}>✅ Yes, let them in</button><button class="act-btn" data-net="no" ${off}>No</button></div></div>`; };
     const row = (key, list, value) => `<div class="opts">${list.map(([v, text]) => `<button class="opt ${value === v ? 'active' : ''}" data-cfg="${key}" data-val="${v}" aria-pressed="${value === v}">${text}</button>`).join('')}</div>`;
     const codeBig = c => { const [w, n] = c.split('-'); return `<div class="net-code" aria-label="Room code ${w} ${n}"><span class="net-code-pic" aria-hidden="true">${iconOf(w)}</span><b>${w}</b><i>${n}</i></div>`; };
-    const picked = c => { const info = circuits.find(x => x.id === c.circuit); return `${info ? `${info.flag} ${escapeHtml(info.name)}` : 'A circuit'} · ${c.laps} laps · ${WEATHER[c.weather] || ''} · ${LEVELS[c.difficulty] || ''} rivals`; };
+    const picked = c => { const info = circuits.find(x => x.id === c.circuit); return `${info ? `${info.flag} ${escapeHtml(info.name)}` : 'A circuit'} · ${c.laps} laps${FFV.pitLaps(c.laps).length ? (c.pits ? ' · 🔧 pit stops' : ' · no pit stops') : ''} · ${WEATHER[c.weather] || ''} · ${LEVELS[c.difficulty] || ''} rivals`; };
 
     function render() {
         const box = el(); if (!box) return;
@@ -120,7 +120,10 @@
                         <p class="b-label">Your team</p>
                         <div class="team-dots">${teamDots(teams[0], 'net', 'team')}</div>
                         <p class="b-label">Race length</p>
-                        ${row('laps', [[3, '3 laps'], [5, '5 laps 🔧']], cfg.laps)}
+                        ${row('laps', [[3, '3 laps'], [5, '5 laps'], [10, '10 laps']], cfg.laps)}
+                        <p class="b-label">Pit stops</p>
+                        ${row('pits', [[true, '🔧 On'], [false, 'Off']], cfg.pits)}
+                        <p class="small opt-note">${pitNote(cfg.laps, cfg.pits)}</p>
                         <p class="b-label">Rivals</p>
                         ${row('difficulty', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], cfg.difficulty)}
                         <p class="b-label">Weather (looks only: the car grips just the same)</p>
@@ -178,7 +181,7 @@
         if (!window.RTCPeerConnection || !window.WebSocket) { view = 'msg:nowebrtc'; render(); return; }
         if (navigator.onLine === false) { view = 'msg:offline'; render(); return; }
         hangUp(); myId = newId(); view = 'host'; friend = false; teams = [opts.team, (opts.team + 1) % TEAMS.length]; const my = ++gen; refused = new Set();
-        cfg = cfg || { circuit: (chosen && chosen.info.id) || null, laps: opts.laps, weather: 'sunny', difficulty: opts.difficulty };
+        cfg = cfg || { circuit: (chosen && chosen.info.id) || null, laps: opts.laps, pits: opts.pits, weather: 'sunny', difficulty: opts.difficulty };
         render();
         Promise.all([loadMods(), loadCircuits()]).then(([, list]) => {
             if (view !== 'host' || my !== gen || room) return;
@@ -262,14 +265,14 @@
     function hostHears(m) {
         if (m.t === 'me' && okTeam(m.team)) { teams[1] = m.team === teams[0] ? (m.team + 1) % TEAMS.length : m.team; tell(); render(); }
     }
-    const tell = () => link && link.send({ t: 'lobby', c: cfg.circuit, laps: cfg.laps, w: cfg.weather, d: cfg.difficulty, teams });
+    const tell = () => link && link.send({ t: 'lobby', c: cfg.circuit, laps: cfg.laps, p: cfg.pits, w: cfg.weather, d: cfg.difficulty, teams });
     function start() {
         if (!friend || !link || !link.up || session) return;
         const info = circuits.find(c => c.id === cfg.circuit); if (!info) return;
         if (room) { const r = room; room = null; r.close(); }   // (the race is starting: the meeting point is left, and the code means nothing now)
         // the grid: the nine computer drivers in any order, and the two of you in the last two boxes (who has the one in front is a toss of a coin)
         const rivals = TEAMS.map((_, i) => i).filter(i => !teams.includes(i)).sort(() => Math.random() - 0.5), n = rivals.length, grid = Math.random() < 0.5 ? [n, n + 1] : [n + 1, n];
-        link.send({ t: 'start', c: cfg.circuit, laps: cfg.laps, w: cfg.weather, d: cfg.difficulty, teams, rivals, grid });
+        link.send({ t: 'start', c: cfg.circuit, laps: cfg.laps, p: cfg.pits, w: cfg.weather, d: cfg.difficulty, teams, rivals, grid });
         race(true, info.info, { ...cfg }, teams.slice(), rivals, grid);
     }
 
@@ -326,17 +329,17 @@
             });
         }).catch(() => fail('offline'));
     }
-    const okCfg = m => circuits.some(c => c.id === m.c) && [3, 5].includes(m.laps) && WEATHER[m.w] && LEVELS[m.d] && Array.isArray(m.teams) && m.teams.length === MAX_PLAYERS && m.teams.every(okTeam) && m.teams[0] !== m.teams[1];
+    const okCfg = m => circuits.some(c => c.id === m.c) && [3, 5, 10].includes(m.laps) && typeof m.p === 'boolean' && WEATHER[m.w] && LEVELS[m.d] && Array.isArray(m.teams) && m.teams.length === MAX_PLAYERS && m.teams.every(okTeam) && m.teams[0] !== m.teams[1];
     function joinerHears(m) {
         if (m.t === 'lobby' && Array.isArray(m.teams) && m.teams.every(okTeam)) {
             if (!circuits.some(c => c.id === m.c)) { fail('nocircuit'); return; }
             if (!okCfg(m)) return;
-            cfg = { circuit: m.c, laps: m.laps, weather: m.w, difficulty: m.d }; teams = m.teams.slice(0, 2); if (view === 'wait') render();
+            cfg = { circuit: m.c, laps: m.laps, pits: m.p, weather: m.w, difficulty: m.d }; teams = m.teams.slice(0, 2); if (view === 'wait') render();
         } else if (m.t === 'start' && !session) {
             const n = TEAMS.length - 2, all = Array.isArray(m.rivals) && Array.isArray(m.grid) ? [...m.rivals, ...(m.teams || [])] : [];
             if (!okCfg(m) || m.rivals.length !== n || !all.every(okTeam) || new Set(all).size !== TEAMS.length || m.grid.length !== 2 || !m.grid.every(g => g === n || g === n + 1) || m.grid[0] === m.grid[1]) { fail('old'); return; }
             const info = circuits.find(c => c.id === m.c);
-            race(false, info.info, { circuit: m.c, laps: m.laps, weather: m.w, difficulty: m.d }, m.teams.slice(), m.rivals.slice(), m.grid.slice());
+            race(false, info.info, { circuit: m.c, laps: m.laps, pits: m.p, weather: m.w, difficulty: m.d }, m.teams.slice(), m.rivals.slice(), m.grid.slice());
         }
     }
 
@@ -349,7 +352,7 @@
         window.__net = mine;   // (for testing)
         // (this race's own session, not whatever "session" is by the time the circuit is ready: if the race was called off
         // meanwhile, that is null, and race.js would have started an ordinary race on its own. A closed one starts nothing.)
-        loadCircuit(info).then(data => { if (!mine.closed) startRace('race', { circuit: data, laps: c.laps, difficulty: c.difficulty, weather: c.weather, team: tm[hosting ? 0 : 1], quali: false, net: mine, onExit: back }); })
+        loadCircuit(info).then(data => { if (!mine.closed) startRace('race', { circuit: data, laps: c.laps, pits: c.pits === true, difficulty: c.difficulty, weather: c.weather, team: tm[hosting ? 0 : 1], quali: false, net: mine, onExit: back }); })
             .catch(() => { if (session === mine) { session = null; mine.left(false); } fail('nocircuit'); });
     }
     // the race is over, or was left: the link has been closed (netrace.js), and this screen says why if it needs saying
@@ -383,8 +386,8 @@
             if (view === 'host') { teams[0] = t; if (teams[1] === t) teams[1] = (t + 1) % TEAMS.length; tell(); render(); }
             else if (view === 'wait' && t !== teams[0]) { teams[1] = t; if (link) link.send({ t: 'me', team: t, v: PROTO }); render(); }
         } else if (b.dataset.cfg && view === 'host') {
-            const k = b.dataset.cfg, v = k === 'laps' ? +b.dataset.val : b.dataset.val; cfg[k] = v;
-            if (k === 'laps' || k === 'difficulty') { opts[k] = v; storeSet(k, v); }
+            const k = b.dataset.cfg, v = k === 'laps' ? +b.dataset.val : k === 'pits' ? b.dataset.val === 'true' : b.dataset.val; cfg[k] = v;
+            if (k === 'laps' || k === 'difficulty' || k === 'pits') { opts[k] = v; storeSet(k, v); }
             tell(); render();
         } else if (b.dataset.word) { word = b.dataset.word; render(); }
         else if (b.dataset.digit) { digits = b.dataset.digit === 'del' ? digits.slice(0, -1) : (digits + b.dataset.digit).slice(0, 3); render(); }
