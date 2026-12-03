@@ -255,7 +255,7 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
   screen (under the lap count) and on the results; its own gold trophy in the cabinet, **Extreme champion**
   (`extreme_champion`; winning it also gives **Champion** if you have not got it); your best finish at each level
   (`ffv_champXBest`, shown on the first screen beside the normal one's); and a records line for every circuit, "Best
-  race: 10 laps" (`race10` in `records.js`).
+  race: 10 laps" (`race10s` in `records.js`).
 - A ten-lap race takes 15 to 20 minutes (the test driver's ten laps of Monza, with its two pit stops: 16 minutes 45 seconds). The replay
   of a ten-lap race is twice as long as a five-lap one and holds about twice as much.
 
@@ -552,6 +552,10 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
   and as "New record!" on the results. A quick race can be 10 laps too now, and shares the 10-lap line with the
   Extreme championship. **A 5- or 10-lap race with "Pit stops: Off" is not put on the board** (with no stops to make
   it would always beat a race that has them); its best lap still counts.
+- **Races from before the pit stops you must make** (Stage 14) were kept as `race5` and `race10`, when a stop could be
+  left out, so they could be faster than any race with its stops. They are not lost, but they are not chased either: the
+  5- and 10-lap lines are now `race5s` and `race10s`, and the old times show underneath as "Best race: 5 laps (earlier
+  rules)", only where there is one, and are never added to.
 - **The best lap is the lap your ghost drives.** Only a proper flying lap counts for it: from the line to the line (a
   race's first lap starts from the grid, so it does not), with no DRS and no pit stop in it. That keeps the time
   trial fair: a lap you could only do with DRS would be a ghost you could never catch.

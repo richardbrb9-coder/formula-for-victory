@@ -130,7 +130,7 @@ function drawOutline(canvas, geo, size, lineWidth = 4, crossover = null) {
 }
 // a circuit card's line of records: your best lap there, and your best race if you have one
 function bestLine(id) {
-    const r = FFV.records.get(id), race = [r.race3 && `3 laps ${fmtTime(r.race3.t)}`, r.race5 && `5 laps ${fmtTime(r.race5.t)}`, r.race10 && `10 laps ${fmtTime(r.race10.t)}`].filter(Boolean).join(' · ');
+    const r = FFV.records.get(id), race = [r.race3 && `3 laps ${fmtTime(r.race3.t)}`, r.race5s && `5 laps ${fmtTime(r.race5s.t)}`, r.race10s && `10 laps ${fmtTime(r.race10s.t)}`].filter(Boolean).join(' · ');
     return `<span class="cc-best">${r.lap ? `⏱ Best lap <b>${fmtTime(r.lap.t)}</b>` : '⏱ No lap time yet'}${race ? `<small>Best race: ${race}</small>` : ''}</span>`;
 }
 function renderCircuits() {
