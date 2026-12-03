@@ -1066,6 +1066,8 @@ html.tv #toast { bottom: calc(24px + 5vh); }
 .split-live.narrow .hud-pos b { font-size: 2.1rem; } .split-live.narrow .hud-speed b { font-size: 2.3rem; } .split-live.narrow .hud-time { font-size: 1.3rem; }
 .split-live.narrow .boost-btn { width: 70px; height: 70px; font-size: 1.15rem; } .split-live.narrow .boost-btn b { font-size: 1rem; } .split-live.narrow .boost-btn small { font-size: .5rem; }
 .split-live.narrow .race-canvas-wrap { --tw-at: 100px; --ph-max: 300px; } .split-live.narrow .hud-done { display: none; }
+/* (the PIT banner in a narrow half: its words wrap onto a second line instead of being cut off at both ends, and the metres go on a line of their own, as on an upright phone) */
+.split-live.narrow .race-pit-hint { grid-template-columns: auto minmax(0, auto); column-gap: 8px; } .split-live.narrow .race-pit-hint span { white-space: normal; } .split-live.narrow .race-pit-hint small { grid-column: 1 / -1; text-align: center; min-width: 0; }
 .split-live.squat .race-canvas-wrap { --tw-n: 0; --tw-at: 14px; } .split-live.squat .race-tower { display: none; } .split-live.squat .race-map { height: 96px; right: calc(118px + var(--sr)); }
 .split-live.squat .hud-done { display: none; } .split-live.squat .hud-pos b { font-size: 2rem; } .split-live.squat .hud-speed b { font-size: 2.2rem; }
 .split-live.squat .boost-btn { width: 70px; height: 70px; font-size: 1.15rem; } .split-live.squat .boost-btn b { font-size: 1rem; } .split-live.squat .boost-btn small { font-size: .5rem; }
