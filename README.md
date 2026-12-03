@@ -24,7 +24,11 @@ Once it's installed, open the game while online now and then to pick up new vers
 
 **Wi-Fi racing, step 1 (not live yet):** **Race a friend (Wi-Fi)** on the main menu: two devices on the same Wi-Fi in
 one race, one hosting with a room code such as TIGER 427 and one joining. See "Racing a friend over Wi-Fi" below.
-**Stage 12 (this version):** the overtake boost is now **DRS**, and much stronger: the flap on the rear wing opens for
+**Stage 14 (this version):** pit stops you must make, and no pit strategy. With **Pit stops: On** a 5-lap race has
+one pit stop, on lap 3, and a 10-lap race has two, on laps 3 and 7, for you and for every rival; the team only call
+you in when it is time. Miss a stop and your tyres wear out: your top speed drops until you do stop. **Pit stops: Off**
+takes them away altogether. A quick race can now be 3, 5 or 10 laps. See "Pit stops" below.
+**Stage 12:** the overtake boost is now **DRS**, and much stronger: the flap on the rear wing opens for
 seven seconds and takes you past the car in front on a straight. A **thumb stick** steers on phones and tablets (slide
 a little to steer a little). And every circuit is dressed like a race on television, with banners, boards and painted
 logos for twelve **made-up** sponsors, a different title partner at each race.
@@ -211,15 +215,20 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 - With qualifying on, the grid comes from qualifying instead (see below) and `grid()` is not used.
 - Testing: `window.__autopilot = true` (or `__kidbot`), `__noGridCam = true` and `__timeScale = 4` play a race quickly.
   `__autopilot = 'steer'` only steers and holds GO down, like a child relying on the driving help. `__pitBot = true`
-  makes the test driver come in for one pit stop (`__pitHow` says how: `'lift'`, the usual, lets go of GO as the crew's
-  help begins; `'late'` keeps GO down until 25 m before the box, then brakes; `'skip'` never lifts);
-  `__pits = true` opens the pits in a shorter race.
+  makes the test driver come in for every pit stop that is due (a number instead: only from that lap on, so `4` in a
+  5-lap race is a stop made one lap late; left out, it never stops. `__pitBot2` is the second driver's own; `__pitHow`
+  says how: `'lift'`, the usual, lets go of GO as the crew's help begins; `'late'` keeps GO down until 25 m before the
+  box, then brakes; `'skip'` never lifts);
+  `__pits = true` gives a shorter race a pit stop on lap 2 (or a list of laps, such as `[2, 3]`).
+  `__race.simForTest(seconds)` races on without drawing anything, in the same hundredth-of-a-second steps, so a whole
+  race takes a second or two: the test driver changes its own wheels, and it can keep a list of every stop made.
   Keep `__timeScale` at 4 or less: higher than that the cars' springs go wrong and the bodies vanish from the podium.
 
 ## The Extreme championship (`season.js`, `championship.js`)
 
-- A second, longer season with its own rules: **a race on every circuit in the game, ten laps each** (`X_LAPS`). Pit
-  stops are open (as in any race of five laps or more), and the level of the rivals is still your choice. Qualifying,
+- A second, longer season with its own rules: **a race on every circuit in the game, ten laps each** (`X_LAPS`).
+  **Pit stops are always on**, whatever "Pit stops: On / Off" says: two in every race, on laps 3 and 7, for you and
+  for every rival (its new-season screen says so). The level of the rivals is still your choice. Qualifying,
   points, tables, the podium and the champion's party all work exactly as in the normal championship: it is the same
   code, told `extreme: true`.
 - **Its circuits come from `circuits/index.js`**, not from a list of its own (`extremeRounds()`: the normal season's
@@ -247,7 +256,7 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
   (`extreme_champion`; winning it also gives **Champion** if you have not got it); your best finish at each level
   (`ffv_champXBest`, shown on the first screen beside the normal one's); and a records line for every circuit, "Best
   race: 10 laps" (`race10` in `records.js`).
-- A ten-lap race takes 15 to 20 minutes (the test driver's ten laps of Monza: 16 minutes 52 seconds). The rivals each stop once, somewhere between laps 2 and 9. The replay
+- A ten-lap race takes 15 to 20 minutes (the test driver's ten laps of Monza, with its two pit stops: 16 minutes 45 seconds). The replay
   of a ten-lap race is twice as long as a five-lap one and holds about twice as much.
 
 ## Qualifying (optional)
@@ -293,7 +302,8 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 DRS is what the overtake boost of Stage 6 became in Stage 12 (in the code its numbers are still called `BOOST_...`,
 and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" any more.
 
-- Three a race (`BOOSTS`), and a pit stop gives all three back. Each opens the flap on the rear wing for **seven
+- Three a race (`BOOSTS`), and a pit stop gives all three back (so with pit stops on, three for each part of the race;
+  with them off, three for the whole race). Each opens the flap on the rear wing for **seven
   seconds** (`BOOST_TIME`; it was three). While it is open the car has less air drag (`DRS_DRAG`: 60% of it is left), a
   higher top speed (`BOOST_TOP`) and a stronger push (`BOOST_PUSH`). **Speed only: DRS never changes grip, steering or
   braking**, the driving help still slows the car for corners, and off the road it does nothing.
@@ -358,8 +368,23 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
 
 ## Pit stops (`pitstop.js`, `race.js`)
 
-- Only in races of 5 laps or more (a quick race or a championship set to 5 laps, or the Extreme championship's 10), from lap 2 to the lap before the last (nobody
-  pits on the last lap), and never forced.
+- **Pit stops you must make, and no strategy (Stage 14).** With **Pit stops: On** a race of 5 laps or more has pit
+  stops that every car must make: **5 laps, one, on lap 3; 10 laps, two, on laps 3 and 7** (`FFV.pitLaps` in
+  `season.js`: one small table, with a rule for any other length, so another race length is one line). A race of 2 or 3
+  laps never has any. There is nothing to choose and no extra stop: **the box is only open, and the crew only help,
+  when a stop is due or overdue**. Before Stage 14 a stop was a choice, from lap 2 on, and driving on cost nothing.
+- **Pit stops: On / Off** (`ffv_pits`, on unless switched off) is beside the laps on the quick race's set-up screen,
+  on the new-season screen of the normal championship, on the host's screen of a Wi-Fi race, and in Settings: one
+  choice, wherever it is changed. It covers quick races, the normal championship (whatever it says when a race
+  starts), two players on a split screen and Wi-Fi races (the host's choice). **The Extreme championship always has
+  its pit stops**, and says so. Time trials and qualifying never have any. **With Off:** no painted box, lane or
+  boards, no banner, no call on the radio, the rivals drive on, nobody's tyres wear, and the three goes of DRS are
+  for the whole race.
+- **The laps are counted as the screen counts them.** The box is just past the start line, so "pit on lap 3" is the
+  stop you make as lap 3 begins: the team call you in during lap 2. In the code `PITS` holds each stop as the lap that
+  begins at the line before the box, counted from 0 (so 2 for lap 3), and every car has `pitDone`, how many of the
+  race's stops it has dealt with. Its next stop is **due** once the box ahead belongs to that lap (`pitOwed`) and
+  **overdue** once the car has driven past the last bay without making it.
 - The circuits have no pit lane you can drive down (the pit lanes in the scenery are pictures beyond the wall). So the
   **PIT box is painted on the road itself**, at the edge on the pit wall's side, from 10.5 m to 62.5 m past the start
   line: clear of the grid (behind the line) and the gantry (on the line). It is **52 m long and 4 m wide** (`BOX_LEN`,
@@ -380,35 +405,102 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
   nudge the steering towards the middle of the lane, and stop it in the box. Until it is time to slow, they keep
   the car coming at racing speed, so letting go early costs no time. Braking yourself is fine too, and if
   you stop short they bring the car on to the box when you let go of the brake. **The rule is simple: let go of GO in the
-  lane and you stop in the box; hold GO down and you drive straight through**, so skipping a stop is always your own
-  choice. Press GO again before the box and you are racing again. (Only at a crawl, under about 18 mph in the box,
-  `PIT_CATCH`, is a car caught with GO held.) The help changes speed and steering only, never the grip. From full
-  speed, letting go 60 m before the box still stops inside it; later than that the car runs through, and the banner
-  says "Missed it! Pit again next lap". The crew only step in when a stop would do you some good (your first stop, or
-  a go of DRS to win back): otherwise lifting off in the lane is just lifting off. Nor do they grab a car that is
-  already in the box going too fast to stop in it (that is braking for the first corner, not pitting). And
-  "Missed it!" only shows if you let go of GO for the box: hold GO all the way through, or press it again before
-  the box, and the banner says nothing, because driving on was your choice.
+  lane and you stop in the box; hold GO down and you drive straight through.** Press GO again before the box and you
+  are racing again. (Only at a crawl, under about 18 mph in the box, `PIT_CATCH`, is a car caught with GO held.) The
+  help changes speed and steering only, never the grip. From full speed, letting go 60 m before the box still stops
+  inside it; later than that the car runs through, and the stop is overdue. **The crew only step in when a stop is due
+  or overdue:** on any other lap, lifting off in the lane is just lifting off, and a car that stops in the box anyway
+  is told "Not yet! Your pit stop is on lap 3" (or "No more pit stops. Go, go, go!"). Nor do they grab a car that is
+  already in the box going too fast to stop in it (that is braking for the first corner, not pitting).
 - **The PIT banner** (`pitHint` in `race.js`, `.race-pit-hint` in `style.css`) is a small strip just under the buttons
-  along the top of the screen, never in the middle where you are looking at the road. It comes up 430 m before the
-  box while a stop would do you some good, and says what to do at each moment: "Yellow lane on the right", "Steer
-  right into the lane", "Let go of GO!", "Nice! We'll stop you" with the metres to the box and a bar that fills,
-  then a green "Hold still…" in the box. On an upright phone it sits under the place, the times and the tower of
-  names. A corner's name, which has the same place, stands aside while it is up.
+  along the top of the screen, never in the middle where you are looking at the road. **It only comes up when a stop
+  is due or overdue.** The team call you in over the last three tenths of the lap before (`PIT_CALL`: from about 70%
+  of the way round lap 2 for a stop on lap 3), with the radio's click and two notes: **"Box this lap! New tyres at the
+  start line"**. From 430 m before the box it says what to do at each moment: "Box, box! Yellow lane on the right",
+  "Steer right into the lane", "Let go of GO!", "Nice! We'll stop you" with the metres to the box and a bar that
+  fills, then a green "Hold still…" in the box. On an upright phone it sits under the place, the times and the tower
+  of names. A corner's name, which has the same place, stands aside while it is up.
+- **Missed it.** Drive past the last bay with a stop still to make and the banner turns red: **"You missed your pit
+  stop! Pit next lap: your tyres are worn out"** for six seconds, then **"Worn tyres! Pit at the start line"** all the
+  way round, until you stop. The box is open again every lap, the last lap's too. A stop, however late, puts
+  everything right from then on: one stop deals with every stop due so far (and in a 10-lap race the second is still
+  due on lap 7, whenever the first was made). The time already lost stays lost. Miss the box as the last lap begins
+  and there is no next time: "Worn tyres: your top speed is down" to the flag.
 - Each of the four wheels takes two taps (old one off, new one on), or keys 1 to 4. The clock runs from the moment
   you stop to the last wheel; the race clock never stops, so the rivals keep racing. Half a second after the last wheel
   the car is let go, and the stop time stays up as you drive off (`PIT_SHOW`).
-- The reward: all three goes of DRS back, and a car that looks like new (crash damage only ever changed its looks).
-- Each rival stops once, on its second, third or fourth lap (shared out so they do not all come in together), for
-  2.6 to 4.4 seconds, in the furthest free bay. If every bay is taken it tries again next lap; nobody pits on the last
-  lap. Cars still racing go round a car standing in the pits (or your car, while your crew are slowing it into its
-  box), and on an open circuit a car close behind one slowing into the pits (or pulling out) waits until it can get
-  round, instead of driving through it.
-- Balance: a rival's stop costs it about 10 seconds; a child's stop, with the wheels changed in about four seconds,
-  costs about the same, so pitting keeps your place among the rivals and gives you your DRS back. (Measured with the
-  long box and the crew's help, against the short box before Stage 10: Monza 10.0 s, was 10.5; Monaco 8.3, was 8.3;
-  Spa 8.7, was 8.7; Singapore 8.6, was 8.8.) Driving on without
-  stopping is allowed and gains those 10 seconds: a choice, never a punishment.
+- The reward: all three goes of DRS back, fresh tyres, and a car that looks like new (crash damage only ever changed
+  its looks).
+- **Worn tyres: what a missed stop costs** (`wearOf`, `wearK` in `race.js`). **Top speed only: never the grip, the
+  steering or the braking**, the same rule as the weather, DRS, jeopardy, the crew's help and the bumps. The car
+  corners, brakes and slides exactly as always; it just runs out of speed on the straights, and then everywhere.
+  - `w` is how far the car has driven since the stop it missed, in laps (0 as it passes the last bay, 1 a lap later).
+    It grows with every metre, so nothing ever changes in a step.
+  - The share of its top speed the car has left: **`1 − 0.15 × w`** over the first lap overdue (`WEAR_FIRST`), then
+    **`0.85 − 0.65 × (w − 1)`** (`WEAR_THEN`), **never less than 0.2** (`WEAR_FLOOR`, reached two laps overdue). So:
+    half a lap overdue, 92%; one lap, 85%; a lap and a half, 52%; two laps or more, 20% (about 38 mph, 61 km/h).
+  - The limit multiplies the car's top speed (after the slipstream and DRS, which still work); a car going faster
+    than its tyres now allow gets no push and is eased down to the limit, never jolted. The same rule slows a rival
+    whose stop is overdue (a rival's top speed is simply multiplied).
+  - **Why this shape.** Missing the stop once is a small mistake with a small price: stopping one lap late cost the
+    test driver 0.4 to 1.9 seconds more than stopping on time (Easy, every circuit), and it kept its place in 27
+    races of 30 over the three levels. Ignoring it is not
+    a way to win: from the second lap overdue the car is far slower than any rival, at every level. A plain 15% a
+    lap, which was the first idea, is not enough at Monaco: nearly all of that lap is slower than 85% of top speed
+    already, and the test driver on Easy stayed in front.
+  - On the screen: above the speed, a tyre that has turned red and **"WORN TYRES: TOP SPEED DOWN 35%"** (the place
+    where SLIPSTREAM and DRS OPEN show), the red banner, and a little smoke from the rear tyres. Looks only.
+  - In the results every car that finished with a stop never made is marked **Missed pit stop**, and your own sheet
+    says "You missed a pit stop: worn tyres slowed you down". Nobody is disqualified: the slow laps were the price.
+- **Every rival makes every stop**, on the lap it is due, for 2.6 to 4.4 seconds as before. They are all due in on the
+  same lap now, and there are three bays, so the bays are shared out by time: as a rival comes up to the line it works
+  out when it would reach each bay and takes the furthest one that will be empty by then (`race.bays`). If none will
+  be, it takes the one that empties soonest and comes in more slowly, to arrive as the car before it pulls out. If
+  that would mean more than ten seconds' wait (`PIT_QUEUE`) it stays out and stops next time round, on tyres that
+  are wearing, like anyone else whose stop is overdue (in 180 measured races that never happened). Cars still racing
+  go round a car standing in the pits (or your car, while your crew are slowing it into its box), and on an open
+  circuit a car close behind one slowing into the pits (or pulling out) waits until it can get round, instead of
+  driving through it.
+- **Balance: a stop still costs about what it always did.** With the wheels changed in four seconds, the test
+  driver's stop costs it 8.2 to 10.0 seconds on the ten circuits (a 5-lap race with stops against the same race with
+  Pit stops off), and a rival's costs it about the same, so stopping keeps your place among the rivals. Everyone
+  stops on the same lap now, so there is no lap or two when the order is muddled by who has stopped.
+- **Measured (Stage 14): ignoring the stops never pays.** Whole races raced without drawing them
+  (`__race.simForTest`), from seeded starts, with the game's flat-out test driver: once making its stops, once never
+  stopping. Every circuit, Easy, Medium and Hard, from pole and from the back: 120 pairs of 5-lap races (two seeds)
+  and 60 pairs of 10-lap races.
+  - **The driver who never stops finished last (11th) in all 180 races.** In a 5-lap race it was never closer than
+    40 seconds to third place (Monaco on Easy, from pole); in a 10-lap race, never closer than 7 minutes.
+  - **Every rival made every stop on the lap it was due**, in all 180 races (3,000 stops): none had to stay out.
+  - **The driver who stops** won 107 of the 120 5-lap races and 52 of the 60 10-lap ones; the rest, all on Hard, were
+    2nd to 4th (and one 10th: see below). With Pit stops off the same driver, in the same races, did the same: 55
+    wins in 60, the rest 2nd or 3rd on Hard.
+  - In each cell: where the driver who stops finished, then where the one who never stops did and the least it was
+    behind third place. The last three columns are 5-lap races on Easy from the back.
+
+| Circuit | Easy, 5 laps | Easy, 10 laps | Medium, 5 laps | Medium, 10 laps | Hard, 5 laps | Hard, 10 laps | A stop on time costs | One lap late, more by | Two laps late, more by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Monza | P1 · P11, 178 s | P1 · P11, 18 min | P1 · P11, 216 s | P1 · P11, 20 min | P1 to P4 · P11, 237 s | P1, P3 · P11, 21 min | 10.0 s | 1.8 s | 51 s |
+| Silverstone | P1 · P11, 131 s | P1 · P11, 17 min | P1 · P11, 161 s | P1 · P11, 18 min | P1 · P11, 200 s | P1 · P11, 19 min | 8.6 s | 1.1 s | 39 s |
+| Suzuka | P1 · P11, 144 s | P1 · P11, 17 min | P1 · P11, 164 s | P1 · P11, 17 min | P1 · P11, 204 s | P1 · P11, 19 min | 9.6 s | 1.2 s | 41 s |
+| Jeddah | P1 · P11, 183 s | P1 · P11, 19 min | P1 · P11, 218 s | P1 · P11, 21 min | P1 to P3 · P11, 239 s | P2, P3 · P11, 21 min | 8.9 s | 1.4 s | 49 s |
+| Monaco | P1 · P11, 40 s | P1 · P11, 7 min | P1 · P11, 62 s | P1 · P11, 8 min | P1 to P4 · P11, 84 s | P2, P3 · P11, 9 min | 8.3 s | 0.4 s | 15 s |
+| Las Vegas | P1 · P11, 189 s | P1 · P11, 20 min | P1 · P11, 224 s | P1 · P11, 20 min | P2 to P4 · P11, 253 s | P2, P4 · P11, 22 min | 8.2 s | 1.9 s | 53 s |
+| Singapore | P1 · P11, 111 s | P1 · P11, 13 min | P1 · P11, 142 s | P1 · P11, 14 min | P1, P2 (P10 once) · P11, 161 s | P1, P2 · P11, 15 min | 8.6 s | 0.8 s | 29 s |
+| Spa | P1 · P11, 172 s | P1 · P11, 21 min | P1 · P11, 221 s | P1 · P11, 22 min | P1 · P11, 252 s | P1 · P11, 23 min | 8.7 s | 1.2 s | 49 s |
+| São Paulo | P1 · P11, 90 s | P1 · P11, 12 min | P1 · P11, 114 s | P1 · P11, 12 min | P1 · P11, 126 s | P1 · P11, 13 min | 9.2 s | 0.6 s | 27 s |
+| Australia | P1 · P11, 132 s | P1 · P11, 15 min | P1 · P11, 155 s | P1 · P11, 16 min | P1 · P11, 181 s | P1 · P11, 17 min | 9.3 s | 0.9 s | 35 s |
+
+  - **A stop made one lap late** (the box on lap 4 of 5) cost 0.4 to 1.9 seconds more than stopping on time on Easy
+    (on Hard, where the traffic decides more, between 6 seconds less and 5 more), and the same place in 27 races of
+    30. **Two laps late** (as the last lap begins) cost 15 to 53 seconds on Easy: still a win there at most
+    circuits, last or nearly last on Hard.
+  - **Ignoring the stops makes a long race very long:** worn right out, the car laps at about 38 mph, so ten laps of
+    Monza without stopping took the test driver 38 minutes instead of 17. The banner says "Pit at the start line" all
+    the way round, and one stop ends it.
+  - The one 10th place (Singapore, Hard, from the back, one seed) was not the pit stops: on the first lap the test
+    driver, which never steers round anything, stood nose to tail with two rivals at the same corner for six minutes.
+    It happened before any stop was due, and with Pit stops off as well; a person steers round.
 - A stop is part of the race like any other moment: positions, lap counting, the little map, the replay (the car is
   cleaned at the same moment in the replay) and the working-out of the finishing order all carry on as usual.
 
@@ -457,7 +549,9 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
 
 - For every circuit: best lap, best race time over 3 laps, over 5 laps and over the Extreme championship's 10 laps
   (kept apart), and best qualifying lap, each with its date. Kept under `ffv_records`. Shown on the Records screen, on each circuit's card, on the set-up screen,
-  and as "New record!" on the results.
+  and as "New record!" on the results. A quick race can be 10 laps too now, and shares the 10-lap line with the
+  Extreme championship. **A 5- or 10-lap race with "Pit stops: Off" is not put on the board** (with no stops to make
+  it would always beat a race that has them); its best lap still counts.
 - **The best lap is the lap your ghost drives.** Only a proper flying lap counts for it: from the line to the line (a
   race's first lap starts from the grid, so it does not), with no DRS and no pit stop in it. That keeps the time
   trial fair: a lap you could only do with DRS would be a ghost you could never catch.
@@ -677,8 +771,10 @@ only place for a family's own names and logos.)
   **P2** tags, and the podium and the replay fill the whole screen. The replay follows whichever of you did better.
   **The chequered-flag shot** by the marshal is for whichever of you wins, in that player's half; if a rival wins,
   nobody gets it.
-- **Pit stops, DRS and damage are each player's own:** three goes of DRS each, a pit stop each (in a 5-lap race) with
-  its own wheel-changing panel in that player's half, and the rivals steer round either of you standing in the box.
+- **Pit stops, DRS and damage are each player's own:** three goes of DRS each; the pit stops the race asks for (one
+  in a 5-lap race, two in a 10-lap one, with "Pit stops: On"), each player called in by their own banner, with their own
+  wheel-changing panel in their own half, and their own worn tyres if they miss one; and the rivals steer round either
+  of you standing in the box.
   You can slipstream each other. Straight nose to tail, the one behind is slowed to the speed of the one in front, who
   gets a small shove, so the one behind steers round (as behind a rival). Only as much as they are nose to tail:
   side by side they just rub, and the quicker car goes by (before the review, two cars alongside were held at one
@@ -801,8 +897,21 @@ for anyone. The host shows one full-screen view of its own driver.
 - **The finish.** The host's device times every car and works out the results exactly as in any race, and sends them:
   both results screens show the same order and the same times. As with two players on one screen, the first of you
   home waits up to 45 seconds for the other; a friend who has left is not waited for.
-- **Pit stops.** The joiner changes its wheels on its own screen; each tap is sent, and the host changes the same
-  wheel on its copy of the car. The host's count of DRS, the pit stop and the lap are the ones that stand.
+- **Pit stops.** "Pit stops: On / Off" is the **host's** choice, on the host's screen beside the laps (3, 5 or 10);
+  it goes to the joiner with the laps in the lobby's messages (`p`: true or false, and nothing else is accepted), and
+  the joiner's waiting screen says "pit stops" or "no pit stops". Each driver is called in by the banner on their own
+  device. The joiner changes its wheels on its own screen; each tap is sent, and the host changes the same wheel on
+  its copy of the car. The host's count of DRS, the pit stop and the lap are the ones that stand.
+- **Worn tyres over the link.** A car's worn tyres are worked out from three things both devices already have: its
+  lap, its place on the lap and how many of its pit stops it has made (`pitDone`). So the joiner's device slows its own
+  car at once, by the same rule as the host, and nothing new is sent sixty times a second. The host's count of the
+  stops is the one that stands: it rides in two spare bits of a byte the packet already had (the one with the DRS
+  count), read as a number from 0 to 3, and after two thirds of a second of disagreement the joiner takes the host's.
+  The results carry one more small number for each car (`m`: 1 if it finished with a stop never made; anything else
+  counts as 0). The packets are the same size as before (215 bytes). Both devices must have this version: `PROTO`
+  is now 2, and an older game is told "One game needs updating".
+- **A friend who is away or has left** has their car driven by the computer, as before; it now makes their pit stops
+  too, and changes the wheels after four seconds (nobody else could).
 - **Not in a Wi-Fi race:** the grid flyover and the winner's trackside shot (each takes the car or the clock out of a
   driver's hands for a moment), qualifying, and "Race again" (the results have **Finish**; hosting again takes a few
   taps: a rematch button is step 2).
@@ -833,6 +942,9 @@ be tried** (see below).
 | Silence instead (every packet thrown away) | Each side gave the other up after 3.0 s; the computer had the friend's car after a quarter of a second |
 | The joiner's game stopped for 5 s with its screen "off", then back | Not dropped; the computer drove meanwhile; one correction in one go on coming back, then as before |
 | Pit stop by the joiner (wheels changed on its own screen) | Both copies of the car stopped in the box, each tap arrived, DRS back to 3 on both |
+| Stage 14: the host chooses Pit stops On, then Off | The joiner's waiting screen said "pit stops", then "no pit stops"; its race had the box and the banner, then neither |
+| Stage 14: a joiner who never makes its stop (the host's driver does) | The joiner's own banner called it in, then "You missed your pit stop!"; its tyres wore on both devices together (1.85 laps' wear on each when looked at near the flag); both results screens had the same order and times, with the joiner marked Missed pit stop |
+| Stage 14: a friend who leaves before their stop | The computer drove their car into the box on the lap it was due and changed the wheels after four seconds |
 | Wrong code | "We couldn't find that room" after 6 s |
 | No internet (the browser says so) / the meeting point can't be reached | "No internet just now" at once / after 0.2 s |
 | The two can't reach each other directly | "The two devices couldn't connect" after 15 s; the host's room stays open |
@@ -866,6 +978,7 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
 | `ffv_team2`, `ffv_raceCam2`, `ffv_split`, `ffv_rumble`, `ffv_tv` | Player 2's team and camera, how the screen splits, the controller's shake, the TV layout (new in Stage 11) |
 | `ffv_steer` | Touch steering: `stick` or `buttons` (new in Stage 12) |
 | `ffv_bumps` | Bumps between cars: `shunt` (the usual) or `classic` (new in Stage 13) |
+| `ffv_pits` | Pit stops everyone must make, in races of 5 laps or more: `true` (the usual) or `false` (new in Stage 14) |
 
 Racing a friend over Wi-Fi saves nothing new, on the device or anywhere else (it uses your saved team, laps and rivals, like any race).
 
