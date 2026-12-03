@@ -109,7 +109,7 @@ function renderChampPick(el) {
     const best = kind => { const b = store(kind === 'extreme' ? 'champXBest' : 'champBest', {}) || {}, got = S.DIFFICULTIES.filter(d => Number.isInteger(b[d]) && b[d] > 0); return got.length ? `<p class="small pick-best">Your best: ${got.map(d => `<b>${ordinalWord(b[d])}</b> on ${cap(d)}`).join(', ')}.</p>` : ''; };
     const card = kind => {
         const x = kind === 'extreme', s = S.load(kind), n = x ? S.extremeRounds().length : S.ROUNDS.length;
-        const what = x ? `<b>Every circuit in the game:</b> ${numWord(n)} races of ${S.X_LAPS} laps each, with pit stops. The longest, toughest season there is.` : `${cap(numWord(n))} races on ${numWord(n)} circuits. You choose 2, 3 or 5 laps a race.`;
+        const what = x ? `<b>Every circuit in the game:</b> ${numWord(n)} races of ${S.X_LAPS} laps each, with ${FFV.pitLaps(S.X_LAPS).length === 2 ? 'two pit stops' : 'pit stops'} in every race. The longest, toughest season there is.` : `${cap(numWord(n))} races on ${numWord(n)} circuits. You choose 2, 3 or 5 laps a race.`;
         let body;
         if (!s) body = `<p class="pick-status">Not started yet.</p><div class="rr-actions"><button class="big-btn" data-champ="open" data-val="${kind}">🏁 Start ${x ? 'an extreme' : 'a'} season</button></div>`;
         else {
@@ -142,9 +142,11 @@ function renderChampSetup(el, old) {
                 <div class="team-dots">${teamDots(d.team, 'draft')}</div>
                 <p class="team-name">${teamLine(d.team)}</p>
                 <p class="b-label">Laps in each race</p>
-                ${x ? `<div class="opts"><span class="opt active x-laps">${S.X_LAPS} laps 🔧</span></div><p class="small opt-note">Always ${S.X_LAPS} laps in an extreme season. The pit box is open from lap 2 (new tyres bring your three goes of DRS back), and the rivals pit too. A race takes 15 to 20 minutes.</p>`
-                    : `${row('laps', [[2, '2 laps'], [3, '3 laps'], [5, '5 laps 🔧']])}
-                ${d.laps === 5 ? '<p class="small opt-note">5 laps: the pit box is open from lap 2, and the rivals pit too.</p>' : ''}`}
+                ${x ? `<div class="opts"><span class="opt active x-laps">${S.X_LAPS} laps 🔧</span></div><p class="small opt-note">Always ${S.X_LAPS} laps in an extreme season, and <b>pit stops are always on</b>: ${FFV.pitWords(S.X_LAPS)}, for you and for every rival (new tyres bring your three goes of DRS back). Miss one and your tyres wear out. A race takes 15 to 20 minutes.</p>`
+                    : `${row('laps', [[2, '2 laps'], [3, '3 laps'], [5, '5 laps']])}
+                <p class="b-label">Pit stops</p>
+                <div class="opts">${[[true, '🔧 On'], [false, 'Off']].map(([v, text]) => `<button class="opt ${opts.pits === v ? 'active' : ''}" data-pits="${v}" aria-pressed="${opts.pits === v}">${text}</button>`).join('')}</div>
+                <p class="small opt-note">${pitNote(d.laps, opts.pits)}</p>`}
                 <p class="b-label">Rivals</p>
                 ${row('difficulty', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']])}
                 <p class="b-label">Qualifying before each race</p>
@@ -279,6 +281,7 @@ function champRace() {
             quali: s.quali && !s.grid, grid: s.quali && s.grid ? s.grid.order.map(FFV.teamIndex) : null,
             onGrid: (order, info) => { const now = S.load(kind); if (now && S.setGrid(now, round, order.map(i => TEAMS[i] && TEAMS[i].id), info || {})) S.save(now); },
             circuit: data, laps: s.laps, difficulty: s.difficulty, weather: (info && info.weather) || 'sunny', team: mine,
+            pits: kind === 'extreme' ? true : opts.pits,   // (the Extreme championship always has its pit stops; a normal season follows "Pit stops: On / Off", the same choice as a quick race)
             champ: {
                 round: round + 1, of: s.rounds.length, points: S.POINTS, field: S.grid(s).map(FFV.teamIndex), extreme: kind === 'extreme',
                 // at the chequered flag: write the finishing order into the season and save it, there and then
@@ -295,6 +298,7 @@ function champRace() {
 }
 document.getElementById('champ').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pits) { opts.pits = b.dataset.pits === 'true'; storeSet('pits', opts.pits); renderChamp(); return; }   // (the same "Pit stops: On / Off" as the quick race's and the Settings screen's)
     if (b.dataset.draft) {
         const k = b.dataset.draft; champDraft[k] = k === 'difficulty' ? b.dataset.val : k === 'quali' ? b.dataset.val === 'true' : +b.dataset.val;
         storeSet('champSetup', champDraft); renderChamp(); return;

@@ -130,7 +130,7 @@ function drawOutline(canvas, geo, size, lineWidth = 4, crossover = null) {
 }
 // a circuit card's line of records: your best lap there, and your best race if you have one
 function bestLine(id) {
-    const r = FFV.records.get(id), race = [r.race3 && `3 laps ${fmtTime(r.race3.t)}`, r.race5 && `5 laps ${fmtTime(r.race5.t)}`].filter(Boolean).join(' · ');
+    const r = FFV.records.get(id), race = [r.race3 && `3 laps ${fmtTime(r.race3.t)}`, r.race5 && `5 laps ${fmtTime(r.race5.t)}`, r.race10 && `10 laps ${fmtTime(r.race10.t)}`].filter(Boolean).join(' · ');
     return `<span class="cc-best">${r.lap ? `⏱ Best lap <b>${fmtTime(r.lap.t)}</b>` : '⏱ No lap time yet'}${race ? `<small>Best race: ${race}</small>` : ''}</span>`;
 }
 function renderCircuits() {
@@ -153,8 +153,9 @@ document.getElementById('circuit-grid').addEventListener('click', e => {
 //  SETTING UP A RACE
 // =====================================================================
 const TEAMS = FFV.TEAMS;   // (the eleven made-up teams and their drivers: see teams.js)
-const opts = { laps: [3, 5].includes(store('laps', 3)) ? store('laps', 3) : 3, difficulty: ['easy', 'medium', 'hard'].includes(store('difficulty', 'easy')) ? store('difficulty', 'easy') : 'easy',
+const opts = { laps: [3, 5, 10].includes(store('laps', 3)) ? store('laps', 3) : 3, difficulty: ['easy', 'medium', 'hard'].includes(store('difficulty', 'easy')) ? store('difficulty', 'easy') : 'easy',
     quali: store('quali', false) === true,   // qualifying before a quick race: off unless it has been switched on
+    pits: store('pits', true) !== false,     // pit stops everyone must make, in races of 5 laps or more: on unless they have been switched off (ffv_pits)
     players: 1,   // one player, or two on a split screen (always one when the game is opened; see TWO PLAYERS below)
     team2: Math.max(0, Math.min(TEAMS.length - 1, store('team2', 2) | 0)), split: store('split', 'side') === 'stack' ? 'stack' : 'side',
     weather: 'sunny', team: Math.max(0, Math.min(TEAMS.length - 1, store('team', 5) | 0)), quality: ['auto', 'low', 'medium', 'high'].includes(store('raceQuality', 'auto')) ? store('raceQuality', 'auto') : 'auto' };
@@ -168,6 +169,13 @@ const teamLine = i => `${escapeHtml(TEAMS[i].team)} <small>car ${TEAMS[i].number
 // Player 2 can't have player 1's team: if player 1 takes it, player 2 moves along to the next one.
 const twoUp = () => opts.players === 2;
 function keepTeamsApart() { if (opts.team2 === opts.team) { opts.team2 = (opts.team + 1) % TEAMS.length; storeSet('team2', opts.team2); } }
+// the line under "Pit stops: On / Off": what that means for a race of this many laps (the rule itself is FFV.pitLaps, in season.js)
+function pitNote(laps, on) {
+    const words = FFV.pitWords(laps);
+    if (!on) return 'Pit stops off: nobody stops, and your three goes of DRS are for the whole race.' + (words ? ' (The race time is not kept as a record.)' : '');
+    if (!words) return `${laps} laps: too short for a pit stop. A 5-lap race has one, a 10-lap race has two.`;
+    return `${laps} laps: ${words}. Your team call you in, and the rivals must stop too. Miss ${FFV.pitLaps(laps).length > 1 ? 'one' : 'it'} and your tyres wear out: you get slower and slower until you do stop.`;
+}
 function renderSetup() {
     if (!chosen) { show('circuits'); return; }
     const c = chosen.data, rec = FFV.records.get(c.id), best = rec.lap ? rec.lap.t : null, medals = store('medals', {}), trial = intent === 'trial', two = twoUp();
@@ -200,8 +208,10 @@ function renderSetup() {
                 <div class="team-dots two">${teamDots(opts.team2, 'opt', 'team2', opts.team)}</div>
                 <p class="team-name">${teamLine(opts.team2)}</p>` : ''}
                 ${trial ? '' : `<p class="b-label">Race length</p>
-                ${row('laps', [[3, '3 laps'], [5, '5 laps 🔧']])}
-                <p class="small opt-note">${opts.laps === 5 ? '5 laps: the pit box is open from lap 2, and the rivals pit too.' : '3 laps: a short race with no pit stops.'}</p>
+                ${row('laps', [[3, '3 laps'], [5, '5 laps'], [10, '10 laps']])}
+                <p class="b-label">Pit stops</p>
+                ${row('pits', [[true, '🔧 On'], [false, 'Off']])}
+                <p class="small opt-note">${pitNote(opts.laps, opts.pits)}</p>
                 <p class="b-label">Rivals</p>
                 ${row('difficulty', [['easy', 'Easy ' + medalFor('easy')], ['medium', 'Medium ' + medalFor('medium')], ['hard', 'Hard ' + medalFor('hard')]])}`}
                 ${trial || two ? '' : `<p class="b-label">Qualifying</p>
@@ -224,7 +234,7 @@ function renderSetup() {
 document.getElementById('setup').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.opt) {
-        const k = b.dataset.opt, v = k === 'laps' || k === 'team' || k === 'team2' || k === 'players' ? +b.dataset.val : k === 'quali' ? b.dataset.val === 'true' : b.dataset.val;
+        const k = b.dataset.opt, v = k === 'laps' || k === 'team' || k === 'team2' || k === 'players' ? +b.dataset.val : k === 'quali' || k === 'pits' ? b.dataset.val === 'true' : b.dataset.val;
         if (k === 'team2' && v === opts.team) return;   // (player 1's team)
         opts[k] = v; if (k !== 'weather' && k !== 'players') storeSet(k === 'quality' ? 'raceQuality' : k, v);
         renderSetup(); return;
@@ -250,6 +260,7 @@ function startRace(mode, o = {}) {
                     // two players on a split screen: a quick race or a time trial from the set-up screen only, never the championship
                     players: two ? 2 : 1, team2: opts.team2, layout: opts.split,
                     net: o.net || null,   // (a race against a friend on another device: see netlobby.js and netrace.js)
+                    pits: 'pits' in o ? o.pits !== false : opts.pits,   // (pit stops everyone must make: the set-up screen's choice; the Extreme championship and a Wi-Fi race's host say for themselves)
                     // qualifying first, if it is switched on (a championship race says for itself, and may already know its grid)
                     quali: mode === 'race' && !two && ('quali' in o ? !!o.quali : opts.quali), grid: o.grid || null, onGrid: o.onGrid || null });
                 veil.hidden = true;
@@ -303,7 +314,8 @@ function renderHelp() {
             <div class="panel help-card"><h3>💨 Racing tips</h3>
                 <p><b>Slipstream:</b> tuck in close behind another car on a straight. It punches a hole in the air and you go faster: the word SLIPSTREAM lights up. Then pull out and pass!</p>
                 <p><b>DRS:</b> tap <b>⚡ DRS</b> and the flap on your rear wing opens for seven seconds of extra speed. It works best on a straight, tucked in behind the car you want to pass. You get three in a race.</p>
-                <p><b>Pit stop:</b> in a 5-lap race, steer into the yellow lane by the start line and let go of GO: your crew stop you in the PIT box. Then tap all four wheels to change them: you get your DRS back and a car that looks like new.</p>
+                <p><b>Pit stops:</b> a 5-lap race has <b>one pit stop, on lap 3</b>; a 10-lap race has <b>two, on laps 3 and 7</b>. Everyone must make them, the rivals too. Near the end of the lap before, your team call you in: <b>Box this lap!</b> Steer into the yellow lane by the start line and let go of GO: your crew stop you in the PIT box. Then tap all four wheels to change them: you get your DRS back and a car that looks like new.</p>
+                <p><b>Miss your pit stop</b> and your tyres wear out: your <b>top speed drops</b>, a little at first and then a lot, until you do stop. The box stays open for you every lap. (Don't want pit stops? Switch <b>Pit stops</b> off when you set up a race, or in Settings.)</p>
                 <p><b>Stay on the road:</b> grass and gravel slow you right down. <b>🎥 Camera</b> swaps between four views, one from the driver's seat.</p>
                 <p class="small">Rain and grey skies only change how things look. The car grips just the same.</p></div>
             <div class="panel help-card"><h3>🎬 After the flag</h3>
@@ -346,6 +358,7 @@ function renderSettings() {
         line('Speed shown in', 'units', units, [['mph', 'MPH'], ['kmh', 'KM/H']]) +
         line('Steering', 'steer', steerSetting(), [['buttons', '◀ ▶ Buttons'], ['stick', '🕹 Stick']], 'On a touch screen. Buttons: a left and a right button. Stick: touch the left of the screen and slide your thumb to steer, a little or a lot.') +
         line('Driving help', 'help', store('raceHelp', true) !== false, [[true, 'On'], [false, 'Off']], 'Slows you for the corners and nudges you back onto the road.') +
+        line('Pit stops', 'pits', opts.pits, [[true, '🔧 On'], [false, 'Off']], 'On: a 5-lap race has one pit stop and a 10-lap race has two, for you and for every rival. Miss one and your tyres wear out. Off: no pit stops at all. (The Extreme championship always has them.)') +
         (FFV.SHUNT_BUILT === false ? '' : line('Bumps', 'bumps', store('bumps', 'shunt') === 'classic' ? 'classic' : 'shunt', [['shunt', '💥 Shunt'], ['classic', 'Classic']], 'Shunt: cars push each other about. Hit from behind, you lurch forward; from the side, you are pushed across the road. Classic: the gentler old way.')) +
         line('Graphics', 'quality', opts.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Auto picks for you. Choose Low if the racing feels jerky. A two-player race runs one step lower.') +
         (window.FFVPad && !FFVPad.shakes ? '' : line('Controller shake', 'rumble', !window.FFVPad || FFVPad.rumbleOn, [[true, 'On'], [false, 'Off']], 'A game controller shakes gently on walls and kerbs.')) +
@@ -361,6 +374,7 @@ document.getElementById('settings').addEventListener('click', e => {
     if (k === 'engine') storeSet('raceEngine', yes);
     if (k === 'help') storeSet('raceHelp', yes);
     if (k === 'bumps') storeSet('bumps', v === 'classic' ? 'classic' : 'shunt');
+    if (k === 'pits') { opts.pits = yes; storeSet('pits', yes); }
     if (k === 'steer') storeSet('steer2', v === 'stick' ? 'stick' : 'buttons');
     if (k === 'units' && v !== units) { window.toggleUnits(); return; }
     if (k === 'quality') { opts.quality = v; storeSet('raceQuality', v); }

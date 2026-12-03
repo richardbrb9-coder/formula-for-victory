@@ -57,7 +57,7 @@
                 return `<div class="panel rec-card ${any ? '' : 'empty'}"><h2><span aria-hidden="true">${c.flag}</span> ${escapeHtml(c.name)}</h2>
                     <table class="rec-table"><tbody>${KINDS.map(([k, label]) => `<tr class="${r[k] ? '' : 'none'}"><th scope="row">${label}</th><td class="rec-t">${r[k] ? fmtTime(r[k].t) : '–'}</td><td class="rec-d">${r[k] ? escapeHtml(dateText(r[k].at) || 'Earlier') : 'Not set yet'}</td></tr>`).join('')}</tbody></table></div>`;
             }).join('')}</div>
-            <p class="small rec-note">A best lap is one clean flying lap, from the line to the line. Laps with DRS or a pit stop in them don't count, so your time-trial ghost is always a lap you can beat.</p>`;
+            <p class="small rec-note">A best lap is one clean flying lap, from the line to the line. Laps with DRS or a pit stop in them don't count, so your time-trial ghost is always a lap you can beat. A best 5-lap or 10-lap race is a race with its pit stops: one with Pit stops switched off is not kept here.</p>`;
         }).catch(() => { el.innerHTML = '<p class="small">The records could not load. Check your connection and try again.</p>'; });
     };
 })();
