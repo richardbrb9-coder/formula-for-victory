@@ -241,7 +241,11 @@ function pitPlan() {
 }
 const pitOwed = (r, lap) => r.pitDone < PITS.length && lap >= PITS[r.pitDone];   // (lap: the lap that the box ahead belongs to)
 const pitsDue = lap => { let n = 0; while (n < PITS.length && PITS[n] <= lap) n++; return n; };   // how many stops are due by this lap
-function wearOf(r) { return PIT && r.pitDone < PITS.length ? Math.max(0, r.lap + samples[r.idx].d / trackLen - PITS[r.pitDone] - PIT.to / trackLen) : 0; }
+// the lap a car is on as the line sees it: r.lap, except when it has been pushed or has reversed back over the line it
+// had already crossed (lapCrossing keeps the count then, so that lap is not counted twice): behind the line it is
+// still on the lap before. (Without this a shunt back over the line on the lap a stop is due wore the tyres a whole lap at once.)
+const lapOn = r => !r.half && r.idx > N * 0.6 ? r.lap - 1 : r.lap;
+function wearOf(r) { return PIT && r.pitDone < PITS.length ? Math.max(0, lapOn(r) + samples[r.idx].d / trackLen - PITS[r.pitDone] - PIT.to / trackLen) : 0; }
 const wearK = w => !(w > 0) ? 1 : Math.max(WEAR_FLOOR, w <= 1 ? 1 - WEAR_FIRST * w : 1 - WEAR_FIRST - WEAR_THEN * (w - 1));
 // =====================================================================
 //  THE DRIVERS' SEATS: one for a race on your own, two for a two-player race (the screen is then split in two).
@@ -880,7 +884,7 @@ function pitGuide(r, s, lat, gas, allowed) {
     // (open: a stop is due on the lap this box belongs to, or overdue. Otherwise lifting off in the lane is just
     // lifting off: the crew leave you alone, and the banner says nothing. The box at the start of the last lap is
     // still open to a car whose stop is overdue: fresh tyres for the last lap can be worth the time.)
-    const lap = here > PIT.to ? r.lap + 1 : r.lap, lapOk = pitOwed(r, lap) && lap < raceLaps() && r.pitLap !== lap, open = lapOk;
+    const lap = here > PIT.to ? lapOn(r) + 1 : lapOn(r), lapOk = pitOwed(r, lap) && lap < raceLaps() && r.pitLap !== lap, open = lapOk;
     const inLane = Math.abs(lat - PIT.lat) < PIT.w / 2 + 0.6, inBox = inLane && along >= 0;
     // (late: already in the box, and even braking as hard as the crew can the car would not stop before its far end.
     // Letting go then is braking for the first corner, not pitting: the crew leave it alone, and no "Missed it!".
@@ -1006,7 +1010,7 @@ function pitHint() {
     const r = player;
     if (PIT && pitsOpen() && race.phase === 'go' && !player.pit && r.finished == null) {
         // (lap: the lap that the box ahead belongs to; due: there is a stop to make there)
-        const at = r.pitAt, here = samples[r.idx].d, lap = here > PIT.to ? r.lap + 1 : r.lap, due = pitOwed(r, lap) && lap < raceLaps() && r.pitLap !== lap;
+        const at = r.pitAt, here = samples[r.idx].d, lap = here > PIT.to ? lapOn(r) + 1 : lapOn(r), due = pitOwed(r, lap) && lap < raceLaps() && r.pitLap !== lap;
         const ahead = (((PIT.from - here) % trackLen) + trackLen) % trackLen;
         if (at && at.open) { toBox = Math.max(0, -at.along); state = !at.inLane ? (toBox ? 'steer' : 'box') : at.held ? (!at.inBox ? 'guide' : r.v * r.v / (2 * r.perf.brake * PIT_HARD) > PIT.len - at.along ? 'fast' : 'hold')
             : at.late ? '' : at.inBox ? 'stop' : 'lift'; }   // (in the box too fast to stop in it: it says nothing, as you are driving on)
