@@ -159,7 +159,8 @@ export function makeRace(o) {
             v.setUint16(2, snapSeq, true); v.setFloat32(4, race.t, true); v.setFloat32(8, race.raceTime, true);
             v.setUint16(12, ack, true); v.setUint8(14, clamp(Math.round(debt * 1000), 0, 255)); v.setUint8(15, resync);
             v.setUint8(16, race.limit == null ? 255 : clamp(Math.ceil(race.limit - race.raceTime), 0, 254));
-            v.setUint8(17, clamp(me.boosts | 0, 0, 15) | (clamp(me.pitDone | 0, 0, 3) << 4) | (me.pit ? 128 : 0));   // (bits 4 and 5: how many of its pit stops the friend's car has made, as the host counts them) v.setUint8(18, clamp(Math.round((me.boostT || 0) * 20), 0, 255)); v.setUint8(19, f.length);
+            v.setUint8(17, clamp(me.boosts | 0, 0, 15) | (clamp(me.pitDone | 0, 0, 3) << 4) | (me.pit ? 128 : 0));   // (bits 4 and 5: how many of its pit stops the friend's car has made, as the host counts them)
+            v.setUint8(18, clamp(Math.round((me.boostT || 0) * 20), 0, 255)); v.setUint8(19, f.length);
             v.setFloat32(20, me.heading, true); v.setFloat32(24, me.v, true);
             for (let k = 0, at = HEAD; k < f.length; k++, at += CAR) {
                 const c = f[k];
