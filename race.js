@@ -2441,8 +2441,9 @@ function updateEffects(dt, lead = true) {   // (lead: the first seat of the fram
     // (the words above the speed: DRS OPEN while the flap is open, with TOW when a car in front is helping; otherwise SLIPSTREAM)
     // (and with a pit stop overdue, before either: a tyre that has turned red, and how much top speed the worn tyres have cost)
     const wornBy = r.wear > 0 && r.finished == null && race.phase === 'go' ? Math.round((1 - wearK(r.wear)) * 100) : -1;
-    const slipKey = wornBy >= 0 ? `WORN TYRES${wornBy ? `: TOP SPEED DOWN ${wornBy}%` : ''}` : r.boostOn ? (r.tow > 0.05 ? 'DRS OPEN + TOW' : 'DRS OPEN') : r.slip ? 'SLIPSTREAM' : '';
+    const slipKey = wornBy >= 0 ? (wornBy === ui.slipWorn ? ui.slipKey : `WORN TYRES${wornBy ? `: TOP SPEED DOWN ${wornBy}%` : ''}`) : r.boostOn ? (r.tow > 0.05 ? 'DRS OPEN + TOW' : 'DRS OPEN') : r.slip ? 'SLIPSTREAM' : '';
     if (slipKey !== ui.slipKey) { ui.slipKey = slipKey; if (slipKey) { if (wornBy >= 0) ui.slip.innerHTML = `<i class="tyre" aria-hidden="true"></i><b>WORN TYRES</b>${wornBy ? `<span>TOP SPEED DOWN ${wornBy}%</span>` : ''}`; else ui.slip.textContent = slipKey; } ui.slip.classList.toggle('show', !!slipKey); ui.slip.classList.toggle('drs', wornBy < 0 && !!r.boostOn); ui.slip.classList.toggle('worn', wornBy >= 0); }
+    ui.slipWorn = wornBy;   // (the words are only made again when the number changes: no new string every frame)
 }
 // keep the shadow area centred on the player, and the sky around the camera
 function followSun(x = player.x, z = player.z, y = player.y) {
