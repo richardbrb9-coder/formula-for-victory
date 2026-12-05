@@ -2116,7 +2116,7 @@ function placeCamera(snap = false, dt = 0.016) {
         camera.lookAt(ahead);
         camera.fov = viewFov((camMode === 3 ? 66 : 62) + Math.min(10, Math.max(0, r.v - 30) * 0.18)); camera.updateProjectionMatrix();
         if (camMode === 3) { const gs = gearState(r), u = window.getUnits ? window.getUnits() : 'mph'; ck.update({ steer: window.__ckSteer ?? r.steer, pos: mode === 'race' && race && !race.grid ? positionOf(r) : 0, lap: mode === 'race' ? Math.min(raceLaps(), Math.max(1, r.lap + 1)) : mode === 'trial' ? Math.max(1, r.lap + 1) : 0, laps: mode === 'race' ? raceLaps() : 0, speed: Math.abs(r.v) * (u === 'mph' ? 2.23694 : 3.6), mps: Math.abs(r.v), rpm: 0.18 + gs.inGear * 0.78, gear: gs.gear, weather: weatherKind, drs: !!r.boostOn }, dt);
-            if (ck.setMirrors && r.damage && r.damage.lost !== ck.lostSeen) { ck.lostSeen = r.damage.lost; const there = n => !r.damage.parts.some(p => p.name === n && p.lost); ck.setMirrors(there('mirrorR'), there('mirrorL')); } }   // (a mirror knocked off takes its glass with it)
+            if (ck.setMirrors && r.damage) { let gone = 0; for (const p of r.damage.parts) if (p.lost) gone |= p.name === 'mirrorR' ? 1 : p.name === 'mirrorL' ? 2 : 0; if (gone !== ck.mirrorsGone) { ck.mirrorsGone = gone; ck.setMirrors(!(gone & 1), !(gone & 2)); } } }   // (a mirror knocked off takes its glass with it; put back by the pit crew, it comes back, whatever view you were in meanwhile)
         camPos.copy(camera.position); camLook.copy(ahead);
         return;
     }
