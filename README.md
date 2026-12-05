@@ -1294,8 +1294,9 @@ each other.
 - **Bold colour panels.** Plain painted parts are given one of the team's three colours by name in the car's file
   (`paint`, `paint2`, `accent`: see `colour` in `newcar.js`), all in ONE material with the colour on the points: the
   rear wing's flap, the beam wing, the front end plates, the mirrors, the T-wing and a strip down each rear end plate
-  are in the stripe colour; the rear wing's main plane, the front wing's top flap, the halo and the floor boards are in
-  the second colour. So every car shows three colours from behind, whatever its paint pattern.
+  are in the stripe colour; the rear wing's main plane, the front wing's top flap (but not its middle length, which
+  opens with DRS: that is in the lightest of the three, see below), the halo and the floor boards are in the second
+  colour. So every car shows three colours from behind, whatever its paint pattern.
 - **Newer proportions, to look at only.** The wheels are 10 cm nearer the cockpit at each end (3.4 m between the
   axles, was 3.6), the car is 1.9 m wide (was 2.0), the nose overhang is 5 cm shorter and the tail 7 cm longer, and
   the tyres are 3 cm narrower and 1 cm smaller across. **The game's own car has not changed**: driving, grip, bumps and
