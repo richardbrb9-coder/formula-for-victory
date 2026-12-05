@@ -12,16 +12,17 @@
 import math
 
 pi = math.pi
-L, W, R, DY = 5.5, 2.0, 0.36, 0.0
+L, W, R, DY = 5.5, 1.9, 0.355, 0.0       # (W and R: what you SEE, a little narrower and smaller than the game's own 2.0 m and 0.36 m, which it keeps for driving and bumps)
+GAME_W, GAME_R = 2.0, 0.36
 FL = 0.065                     # the top of the flat floor
 C0, C1 = 2.02, 2.73            # the cockpit opening, front and back
-TW_F, TW_R, RIM = 0.31, 0.39, 0.36 * 0.66
+TW_F, TW_R, RIM = 0.28, 0.36, 0.36 * 0.66
+SIDE = 0.95                    # the sidepods and floor are drawn in by this much, with the narrower car
 
 
 def lerp(a, b, t): return a + (b - a) * t
 def clamp(v, lo, hi): return max(lo, min(hi, v))
 def spow(v, p): return math.copysign(abs(v) ** p, v)
-def at(m): return L / 2 - m
 def smooth(t): t = clamp(t, 0, 1); return t * t * (3 - 2 * t)
 
 
@@ -46,6 +47,23 @@ def curve(points):
     return f
 
 
+# ---- Newer proportions. The shape below is written on the first car's layout (front axle 1.1 m back, rear axle 4.7 m,
+# ---- 5.5 m long); STRETCH slides it along the car: a shorter nose overhang, both axles 10 cm nearer the cockpit (which
+# ---- does not move) and a longer tail. Everything is placed through at(), so wheels, links and wings all follow.
+STRETCH = curve([[0.0, 0.15], [1.1, 1.2], [1.65, 1.65], [3.0, 3.0], [4.7, 4.6], [5.5, 5.47]])
+def at(m): return L / 2 - (STRETCH(m) if 0 <= m <= 5.5 else m + (0.15 if m < 0 else -0.03))
+def unstretch(mp):
+    """The layout distance that ends up mp metres back from the game's nose (the paint picture is laid out on the layout)."""
+    if mp <= 0.15: return mp - 0.15
+    if mp >= 5.47: return mp + 0.03
+    lo, hi = 0.0, 5.5
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        if STRETCH(mid) < mp: lo = mid
+        else: hi = mid
+    return (lo + hi) / 2
+
+
 # ---- the middle body from nose to tail: its top, its underside and its half-width (round the cockpit, 1.65 m to 2.9 m
 # ---- back, they are the code-built car's own lines, so the view from the driver's seat still fits) ----
 top = curve([[0.0, 0.168], [0.15, 0.19], [0.4, 0.242], [0.7, 0.325], [0.9, 0.4], [1.1, 0.485], [1.35, 0.57], [1.65, 0.625], [2.0, 0.64], [2.6, 0.665], [2.9, 0.66], [3.3, 0.61], [3.95, 0.5], [4.5, 0.42], [4.95, 0.37], [5.25, 0.34]])
@@ -61,8 +79,9 @@ class Part:
     """One piece of the car. mat: paint (takes the livery picture), plain (the team's main colour), trim (carbon,
     rubber and metal, each piece in its own colour), tail (red lamps), chrome (mirror glass).
     uv: how the livery picture is laid on it: 'drape' from above, 'strip' from the side. node: what it moves with."""
-    def __init__(s, name, mat='trim', uv=None, col=None, node='body', loose=None, sharp=40, bevel=0.0, mirror=True, face=None, inside=False):
+    def __init__(s, name, mat='trim', uv=None, col=None, node='body', loose=None, sharp=40, bevel=0.0, mirror=True, face=None, inside=False, lit=False):
         s.name, s.mat, s.uv, s.col, s.node, s.loose, s.sharp, s.bevel, s.mirror = name, mat, uv, col, node, loose, sharp, bevel, mirror
+        s.lit = lit                            # (lit: a wing whose underside is shaded like its top, so its colour shows from behind)
         s.face, s.inside = face, inside        # (face: the way an open sheet's lit side looks; inside: a cup seen from within)
         s.v = []; s.f = []
 
@@ -258,16 +277,16 @@ def spine(q):
 
 
 def fin(q):
-    """The tall shark fin along the top of the engine cover, and the little T-wing on its back edge."""
-    o = [(at(m), y) for m, y in [[3.3, 0.9], [3.5, 0.915], [3.75, 0.945], [4.0, 0.975], [4.25, 0.995], [4.5, 1.0], [4.66, 0.99], [4.78, 0.96], [4.87, 0.9], [4.93, 0.8], [4.97, 0.6], [4.9, 0.44]]]
+    """The shark fin on the back half of the engine cover (it carries the number), and the little T-wing on its back edge."""
+    o = [(at(m), y) for m, y in [[3.72, 0.79], [3.85, 0.86], [4.0, 0.91], [4.2, 0.935], [4.5, 0.94], [4.68, 0.925], [4.8, 0.87], [4.88, 0.76], [4.9, 0.6], [4.86, 0.46]]]
     m = 4.75
-    while m >= 3.3: o.append((at(m), spine_top(m) - 0.03)); m -= 0.25
+    while m >= 3.74: o.append((at(m), spine_top(m) - 0.03)); m -= 0.25
     out = [plate(Part('fin', 'paint', 'strip', sharp=30, bevel=0.003), o, 0.0, 0.007, False, True)]
     if q < 2:
-        tw = Part('twing', 'plain', col='accent', sharp=45); zs = [0.0, 0.12, 0.23]; n = (4, 2)[q]
-        wing(tw, zs, lambda z: ((at(4.8), 0.77), 0.085, 0.3, 0.008, 0.012), n)
-        if q == 0: wing(tw, zs, lambda z: ((at(4.84), 0.705), 0.07, 0.22, 0.008, 0.01), n)
-        plate(tw, [(at(4.79), 0.69), (at(4.9), 0.7), (at(4.9), 0.81), (at(4.79), 0.79)], 0.228, 0.236); out.append(tw)
+        tw = Part('twing', 'plain', col='accent', sharp=45, lit=True); zs = [0.0, 0.12, 0.23]; n = (4, 2)[q]
+        wing(tw, zs, lambda z: ((at(4.8), 0.755), 0.085, 0.3, 0.008, 0.012), n)
+        if q == 0: wing(tw, zs, lambda z: ((at(4.84), 0.69), 0.07, 0.22, 0.008, 0.01), n)
+        plate(tw, [(at(4.79), 0.675), (at(4.9), 0.685), (at(4.9), 0.795), (at(4.79), 0.775)], 0.228, 0.236); out.append(tw)
     return out
 
 
@@ -275,7 +294,7 @@ def fin(q):
 #  THE FLOOR AND THE DIFFUSER
 # =====================================================================
 FLOOR = [[1.6, 0.0], [1.6, 0.17], [1.9, 0.3], [2.02, 0.66], [2.14, 0.86], [2.5, 0.9], [3.0, 0.9], [3.28, 0.875], [3.36, 0.83], [3.8, 0.865], [3.95, 0.8], [4.15, 0.68], [4.3, 0.57], [4.42, 0.52], [4.42, 0.0]]
-DIFF_W = 0.58
+DIFF_W = 0.555
 def ramp(m): return FL - 0.01 + 0.35 * max(0.0, m - 4.3) ** 1.5
 
 
@@ -326,13 +345,16 @@ def wing(p, zs, where, n):
     return loft(p, [aerofoil(*where(z), z, n) for z in zs], True, zs[0] > 0.001, True)
 
 
-FW_TIP = 0.95
+FW_TIP = 0.9
 FW = [   # each element: front edge at the middle (m), sweep back by the tips, height, length at the middle and tips, tilt, rise part-way out
     [0.0, 0.42, 0.07, 0.3, 0.2, 0.05, 0.012],
     [0.25, 0.36, 0.1, 0.2, 0.19, 0.2, 0.04],
     [0.4, 0.31, 0.146, 0.18, 0.17, 0.36, 0.075],
     [0.52, 0.26, 0.2, 0.16, 0.14, 0.54, 0.105]]
-def fw_bow(m): return 0.034 * smooth((m - 0.42) / 0.5)        # (the end plate curls outwards towards its back edge)
+def fw_bow(m): return 0.034 * smooth((m - 0.55) / 0.47)        # (the end plate curls outwards towards its back edge)
+
+
+FRONT_FLAP = {}
 
 
 def front_wing(q):
@@ -343,8 +365,16 @@ def front_wing(q):
         def where(z, m0=m0, sweep=sweep, y=y, c0=c0, c1=c1, tilt=tilt, rise=rise, j=j):
             t = z / FW_TIP; droop = (rise + 0.035 * j / 3) * smooth((t - 0.72) / 0.28)       # (the flaps arch up, then curl down into the end plate)
             return ((at(m0 + sweep * t ** 1.7), y + rise * math.sin(pi * min(1, t * 0.9)) ** 1.5 - droop), lerp(c0, c1, t), tilt * (1 - 0.5 * smooth((t - 0.7) / 0.3)), 0.014, 0.022)
-        mat = ('trim', None, 0x16181c) if j == 0 else ('plain', None, 'paint2') if j == 3 else ('paint', 'drape', None)
-        out.append(wing(Part('fwing%d' % j, mat[0], mat[1], col=mat[2], sharp=45), zs, where, n))
+        if j == 0: out.append(wing(Part('fwing0', 'trim', col=0x16181c, sharp=45), zs, where, n))
+        elif j < 3: out.append(wing(Part('fwing%d' % j, 'paint', 'drape', sharp=45, lit=True), zs, where, n))
+        else:
+            # The top flap is in three lengths. On your own car the middle length is a part of its own: when DRS opens it
+            # swings flat with the rear wing's flap (it only looks the part: the boost is the same). See setDrsFlap.
+            a, b = FW_TIP * 0.1, FW_TIP * 0.72; mid = [z for z in zs if a < z < b]
+            for k, span in enumerate(([z for z in zs if z < a] + [a], [a] + mid + [b], [b] + [z for z in zs if z > b])):
+                if q == 2 and k != 1: continue
+                out.append(wing(Part('fflap%d' % k, 'plain', col='paint2', node='flapF' if k == 1 and q == 0 else 'body', sharp=45, lit=True), span if q < 2 else zs, where, n))
+            le, chord, tl, _, _ = where(FW_TIP * 0.41); FRONT_FLAP.update(x=round(le[0] - math.cos(tl) * chord, 4), y=round(le[1] + math.sin(tl) * chord, 4))
     # the end plate: curled outwards, with a notch cut out of its top back corner, a foot along the bottom and a small
     # dive plane on its outer face (a bump can knock it off: see damage.js)
     ep = Part('plate', 'plain', col='accent', loose='plate', sharp=30, bevel=0.003 if q == 0 else 0)
@@ -358,19 +388,19 @@ def front_wing(q):
     return out
 
 
-RW_TIP = 0.565
+RW_TIP = 0.55
 def spoon(z): return 0.055 * (z / RW_TIP) ** 2.2          # (the wing dips in the middle and rises towards the end plates)
 FLAP = dict(m=5.335, y=0.9, chord=0.17, tilt=0.6)
 
 
 def rear_wing(q):
     out = []; ns = (6, 2, 1)[q]; n = (6, 3, 2)[q]; zs = [RW_TIP * i / ns for i in range(ns + 1)]
-    out.append(wing(Part('rwing', 'plain', col='paint2', sharp=45), zs, lambda z: ((at(5.03), 0.775 + spoon(z)), 0.34, 0.27, 0.024, 0.05), n))
+    out.append(wing(Part('rwing', 'plain', col='paint2', sharp=45, lit=True), zs, lambda z: ((at(5.03), 0.775 + spoon(z)), 0.34, 0.27, 0.024, 0.05), n))
     # the upper flap. On your own car it is a part of its own, so DRS can swing it open about its back edge
-    f = Part('flap', 'plain', col='accent', node='flap' if q == 0 else 'body', sharp=45)
+    f = Part('flap', 'plain', col='accent', node='flap' if q == 0 else 'body', sharp=45, lit=True)
     out.append(wing(f, zs, lambda z: ((at(FLAP['m']), FLAP['y'] + spoon(z) * 0.75), FLAP['chord'], FLAP['tilt'], 0.012, 0.02), n))
     if q < 2:   # the beam wing low down, in two elements
-        out.append(wing(Part('beam', 'plain', col='accent', sharp=45), zs, lambda z: ((at(5.04), 0.395 + 0.02 * (z / RW_TIP) ** 2), 0.2, 0.3, 0.014, 0.028), n))
+        out.append(wing(Part('beam', 'plain', col='accent', sharp=45, lit=True), zs, lambda z: ((at(5.04), 0.395 + 0.02 * (z / RW_TIP) ** 2), 0.2, 0.3, 0.014, 0.028), n))
     if q == 0:
         out.append(wing(Part('beam2', 'trim', col=0x16181c, sharp=45), zs, lambda z: ((at(5.21), 0.465 + 0.02 * (z / RW_TIP) ** 2), 0.13, 0.55, 0.01, 0.016), n))
     # the end plates: big, swept back as they rise, with a step cut out of the back edge low down
@@ -473,7 +503,7 @@ def small_parts(q):
 #  SUSPENSION: the links at each corner (they follow the wheel: see suspension.js)
 # =====================================================================
 def corner_links(front):
-    tw = TW_F if front else TW_R; x = at(1.1 if front else 4.7); z = W / 2 - tw / 2; zj = z - (tw * 0.28 + 0.03)
+    tw = TW_F if front else TW_R; x = at(1.1 if front else 4.7); z = W / 2 - tw / 2; zj = z - (tw * 0.28 + 0.03)      # (W: the narrower car's own width)
     if front:
         zb = 0.15
         return [[0.022, x, [0.1, -0.55], 0.3, zb, R - 0.15, zj], [0.022, x, [0.04, -0.48], [0.44, 0.56], zb, R + 0.15, zj], [0.018, x, [-0.03], 0.47, 0.14, R - 0.13, zj - 0.02], [0.014, x + 0.09, [0.03], 0.43, zb, R + 0.12, zj]]
@@ -546,9 +576,23 @@ def parts(q):
     out = [body(q)] + pods(q) + spine(q) + fin(q) + floor(q) + front_wing(q) + rear_wing(q) + halo(q) + cockpit_trim(q) + small_parts(q)
     if q < 2: out += [pit(q)] + mirrors(q) + wheel(q, True) + wheel(q, False)
     out += [links(q, True), links(q, False)]
+    for p in out:   # (the narrower car: the sidepods, the floor and what stands on it are drawn in a little)
+        if p.name in ('pod', 'podmouth', 'floor', 'vane', 'board', 'edgewing'): p.v = [(x, y, z * SIDE) for x, y, z in p.v]
     return out
 
 
-META = dict(length=L, width=W, wheel=R, rim=RIM, tyres=dict(front=TW_F, rear=TW_R),
+def link_ends(front):
+    l = corner_links(front); return dict(x=round(l[0][1], 4), zi=round(l[0][4], 4), zo=round(l[0][6], 4))
+
+
+parts(0)      # (so the front flap's hinge is known)
+# What the game needs to know about this car, saved in its file. length, width and wheel are the game's own car (the one
+# it drives and bumps with); the rest is where this car's own wheels, hinges and lamps are.
+META = dict(length=L, width=GAME_W, wheel=GAME_R, rim=RIM, tyres=dict(front=TW_F, rear=TW_R), tyreR=R,
+            axles=dict(front=round(at(1.1), 4), rear=round(at(4.7), 4)), track=dict(front=round(W / 2 - TW_F / 2, 4), rear=round(W / 2 - TW_R / 2, 4)),
+            links=dict(front=link_ends(True), rear=link_ends(False)),
             flap=dict(x=round(at(FLAP['m']) - math.cos(FLAP['tilt']) * FLAP['chord'], 4), y=round(FLAP['y'] + math.sin(FLAP['tilt']) * FLAP['chord'], 4)),
-            rainLight=[round(at(5.26), 4), 0.305, 0])
+            flapF=dict(FRONT_FLAP),
+            rainLight=[round(at(5.26), 4), 0.305, 0],
+            # the paint picture is laid out on the first car's layout: for every 10 cm back from the nose, where that is on the layout
+            paintAt=[round(unstretch(i / 10), 3) for i in range(56)])

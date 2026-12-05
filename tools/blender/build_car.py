@@ -131,6 +131,7 @@ def main():
                 for li, vi in zip(t.loops, t.vertices):
                     pt = from_b(me.vertices[vi].co); n = from_b(cn[li].vector)
                     if p.mirror and abs(pt[2]) < 1e-5: n = (n[0], n[1], 0.0)
+                    if p.lit and n[1] < 0: n = (n[0], -n[1], n[2])      # (a wing's underside is shaded like its top: its colour then shows from behind and below)
                     nq = tuple(int(round(c * 127)) for c in n)
                     key = (vi, nq)
                     if key not in seen:
@@ -142,7 +143,7 @@ def main():
             for pt in pos: blob += struct.pack('<3h', *(int(round(c * SCALE)) for c in pt))
             if len(blob) % 4: blob += b'\0\0'
             for (nq, n), pt in zip(nrm, pos):
-                a = shade(bvh, pt, n)
+                a = shade(bvh, pt, n); a = max(a, 0.85) if p.lit else a
                 blob += struct.pack('<4B', nq[0] + 128, nq[1] + 128, nq[2] + 128, max(0, min(255, int(round(a * 255)))))
             blob += struct.pack('<%dH' % len(idx), *idx)
             if len(blob) % 4: blob += b'\0' * (4 - len(blob) % 4)
