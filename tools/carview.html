@@ -3,13 +3,13 @@
      It shows the code-built car and the Blender-built car side by side from the same camera.
      Open it from the app's own folder over a local web server:  tools/carview.html?view=front&team=0
      view: front, side, rear, top, wheel, low    team: 0 to 10    lod: 0 (your own car), 1 (a rival) or 2 (the new car's far-away parts)
-     only: old or new (one car, full width)      drs=1: flap open    spin=1: the cars turn slowly -->
+     only: old or new (one car, full width)      first=file: an earlier Blender car's file, shown in the middle      drs=1: flap open    spin=1: the cars turn slowly -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Car viewer</title>
 <style>@font-face{font-family:'Orbitron';src:url('../fonts/orbitron-latin-900-normal.woff2') format('woff2');font-weight:900}@font-face{font-family:'Exo 2';src:url('../fonts/exo-2-latin-800-normal.woff2') format('woff2');font-weight:800}
 html,body{margin:0;height:100%;background:#20242b;overflow:hidden;font:600 15px system-ui,sans-serif;color:#fff}canvas{display:block;width:100%;height:100%}
 .tag{position:absolute;top:10px;padding:6px 12px;background:rgba(0,0,0,.55);border-radius:8px;white-space:pre}#a{left:10px}#b{left:calc(50% + 10px)}</style></head>
-<body><canvas id="c"></canvas><div class="tag" id="a"></div><div class="tag" id="b"></div>
+<body><canvas id="c"></canvas><div class="tag" id="a"></div><div class="tag" id="b"></div><div class="tag" id="d"></div>
 <script src="../teams.js"></script><script src="../myteams.js"></script>
 <script type="module">
 import * as THREE from '../lib/three.module.min.js';
@@ -51,13 +51,15 @@ const design = designFor(FFV.TEAMS[+(q.get('team') || 0) % FFV.TEAMS.length], +(
 const sides = [];
 async function build() {
     if (only !== 'new') { const m = createCar(design, opts); sides.push({ el: 'a', name: 'Now (built in code)', model: m }); }
-    if (only !== 'old') { let m = null; try { const np = await import('../newcar.js'); await np.loadCarPack(); np.useCarPack(true); m = createCar(design, opts); np.useCarPack(false); } catch (e) { console.warn('no new car yet: ' + e.message); }
-        if (m) sides.push({ el: only ? 'a' : 'b', name: 'New (built in Blender)', model: m }); }
+    if (only !== 'old') { try { const np = await import('../newcar.js'); await np.loadCarPack();
+            if (q.get('first')) { await np.swapCarPack(new URL(q.get('first'), location.href)); np.useCarPack(true); sides.push({ el: 'b', name: 'First Blender car', model: createCar(design, opts) }); await np.swapCarPack(); }   // (an earlier version's file, kept for comparing)
+            np.useCarPack(true); sides.push({ el: only ? 'a' : sides.length > 1 ? 'd' : 'b', name: q.get('first') ? 'Bolder Blender car' : 'New (built in Blender)', model: createCar(design, opts) }); np.useCarPack(false);
+        } catch (e) { console.warn('no new car yet: ' + e.message); } }
     if (lod === 2) for (const s of sides) if (s.model.farGroup) { s.model.farGroup.rotation.copy(s.model.group.rotation); s.model = { ...s.model, group: s.model.farGroup, wheels: [] }; }   // (the plainer parts a far-away car is made from)
     for (const s of sides) { s.scene = stage(s.model); s.n = count(s.model); }
     const cam = new THREE.PerspectiveCamera(+(q.get('fov') || 24), 1, 0.1, 200);
     const draw = t => {
-        const W = innerWidth, H = innerHeight, w = sides.length > 1 ? W / 2 : W; renderer.setSize(W, H, false);
+        const W = innerWidth, H = innerHeight, w = W / sides.length; renderer.setSize(W, H, false);
         cam.aspect = w / H; cam.position.set(...view[0]); cam.lookAt(...view[1]); cam.updateProjectionMatrix();
         sides.forEach((s, i) => {
             if (q.get('spin')) s.model.group.rotation.y = t / 3000;
@@ -66,7 +68,7 @@ async function build() {
         });
         if (q.get('spin')) requestAnimationFrame(draw);
     };
-    if (!sides[1]) document.getElementById('b').hidden = true;
+    ['a', 'b', 'd'].forEach((id, i) => { const e = document.getElementById(id); e.hidden = !sides[i]; e.style.left = `calc(${i * 100 / sides.length}% + 10px)`; });
     renderer.info.autoReset = false; draw(0); addEventListener('resize', () => draw(0));
     window.__view = { sides, stats: () => sides.map(s => ({ name: s.name, ...s.n })), ready: true };
 }

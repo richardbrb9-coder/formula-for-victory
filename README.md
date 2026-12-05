@@ -1271,25 +1271,32 @@ each other.
   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_car.py`
   (add `-- --render "/some/folder"` for Blender's own pictures of the clean model). It takes a couple of seconds and
   rewrites `models/racer.bin`. Bump `CACHE_NAME` in `sw.js` afterwards.
-- **What is new in the shape:** a lower, rounder nose that sits on the front wing; four-element front wing whose flaps curl
-  into rounded end plates; sidepods with a wide, shallow intake you can see into, a deep undercut and a top that slopes
-  down to the floor; an airbox and engine cover that flare into the body's shoulders; a shaped floor with curved fences
-  and an edge wing; a diffuser with fences; rounded rear wing end plates; streamlined suspension arms; wheel covers with
-  raised vanes, a bright rim lip, a centre nut, tyres with a bulging sidewall, and a deflector over each front tyre.
-  Plates have their edges rounded off in Blender, and every point carries a soft corner shadow worked out in Blender
-  (the dark under the sidepods and inside the intakes), which costs nothing to draw.
-- **What is the same, on purpose:** the size, the wheel places, the cockpit opening, the helmet's place, the mirrors, the
-  lamps and the DRS flap's hinge are the code-built car's own, so driving, bumps, cameras and the driver's-seat view
-  needed no changes. The driver, helmet and little steering wheel are the game's own.
+- **What is new in the shape** (the second, bolder version: the owner asked for a change you can see from the race
+  camera): a slim, long, low nose; a sweeping four-element front wing whose flaps arch up and curl down into end plates
+  that curl outwards, with a notch cut out, a foot and a dive plane; big sidepods with a wide, shallow intake you can
+  see into, a deep undercut, a flat top that ramps down to the floor and a narrow waist at the back; a slim engine
+  cover under a tall shark fin with a little T-wing; a wider, taller rear wing that dips in the middle, on two
+  swan-neck pylons, with big swept end plates and a two-element beam wing; a steeper, wider diffuser with fences;
+  boards and curved fences at the front corner of the floor and a long edge wing; deep-dish wheel covers with five
+  broad blades, a bright rim and a big centre nut. Plates have their edges rounded off in Blender, and every point
+  carries a soft corner shadow worked out in Blender, which costs nothing to draw.
+- **Bold colour panels.** Plain painted parts are given one of the team's three colours by name in the car's file
+  (`paint`, `paint2`, `accent`: see `colour` in `newcar.js`), all in ONE material with the colour on the points: the
+  rear wing's flap, the beam wing, the front end plates, the mirrors, the T-wing and a strip down each rear end plate
+  are in the stripe colour; the rear wing's main plane, the front wing's top flap, the halo and the floor boards are in
+  the second colour. So every car shows three colours from behind, whatever its paint pattern.
+- **What is the same, on purpose:** the length and width, the wheel places and sizes, the cockpit opening and the body
+  round it, the helmet's place, the halo and the mirrors are the code-built car's own, so driving, bumps, cameras and
+  the driver's-seat view needed no changes. The DRS flap's hinge moved with the bigger wing: the file says where it is. The driver, helmet and little steering wheel are the game's own.
 - **Liveries need nothing new.** The paint picture is the same one (`liveryTexture`): each point's place on it is
   worked out in `newcar.js` by the same rule `formula.js` uses (`paintUV`: from above like a sheet, or from the side for
   the engine cover, fin and rear end plates). Team colours, numbers, made-up sponsors, a family's own logo, the deep
-  gloss and its sticker marker all work as before. The front wing's flaps and end plates now take the livery too.
+  gloss and its sticker marker all work as before. The front wing's middle flaps now take the livery too.
 - **The file** (`models/racer.bin`, read by `meshpack.js`): a short list, then whole numbers: each point's place in tenths
   of a millimetre, the way its surface faces, its corner shadow, and the triangles. Only the right-hand half of the car
   is stored and the reader mirrors it. Tyres are stored as an outline and spun round the axle in the game.
-- **Three levels of detail** in the one file: your own car (about 28,800 triangles; the code-built car is 21,300), a
-  rival close by (about 10,300; was 7,700) and a rival far away (about 2,100, drawn as one piece; the code-built far
+- **Three levels of detail** in the one file: your own car (about 27,700 triangles; the code-built car is 21,300), a
+  rival close by (about 10,500; was 7,700) and a rival far away (about 2,200, drawn as one piece; the code-built far
   car is its 7,700-triangle rival build in one piece).
 - **Fewer pieces to draw.** Carbon, rubber, metal and the dark insides are ONE material with each part's colour on its
   points (`mats.trim`), and a rival's suspension links are part of its body. Your own car is 24 pieces (was 35), a rival
