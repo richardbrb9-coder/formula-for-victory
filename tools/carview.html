@@ -1,15 +1,17 @@
 <!doctype html>
 <!-- Formula for Victory: the car viewer (a workshop page, not part of the game and not saved for offline use).
-     It shows the code-built car and the Blender-built car side by side from the same camera.
+     It shows the racing car (made in Blender: tools/blender) from set cameras, with its triangles and pieces.
      Open it from the app's own folder over a local web server:  tools/carview.html?view=front&team=0
-     view: front, side, rear, top, wheel, low    team: 0 to 10    lod: 0 (your own car), 1 (a rival) or 2 (the new car's far-away parts)
-     only: old or new (one car, full width)      first=file: an earlier Blender car's file, shown in the middle (firstname= and newname= label them)      drs=1: flap open    spin=1: the cars turn slowly -->
+     view: front, side, rear, top, back, nose, wheel, rearwheel, low, cockpit, rearwing, frontwing, drs, under
+     team: 0 to 10    lod: 0 (your own car), 1 (a rival) or 2 (the plain parts a far-away car is made from)
+     drs=1: both flaps open    steer=0.2: front wheels turned    spin=1: the car turns slowly
+     first=file: an earlier version of the car's file, shown on the left for comparing (firstname= and newname= label them) -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Car viewer</title>
 <style>@font-face{font-family:'Orbitron';src:url('../fonts/orbitron-latin-900-normal.woff2') format('woff2');font-weight:900}@font-face{font-family:'Exo 2';src:url('../fonts/exo-2-latin-800-normal.woff2') format('woff2');font-weight:800}
 html,body{margin:0;height:100%;background:#20242b;overflow:hidden;font:600 15px system-ui,sans-serif;color:#fff}canvas{display:block;width:100%;height:100%}
 .tag{position:absolute;top:10px;padding:6px 12px;background:rgba(0,0,0,.55);border-radius:8px;white-space:pre}#a{left:10px}#b{left:calc(50% + 10px)}</style></head>
-<body><canvas id="c"></canvas><div class="tag" id="a"></div><div class="tag" id="b"></div><div class="tag" id="d"></div>
+<body><canvas id="c"></canvas><div class="tag" id="a"></div><div class="tag" id="b"></div>
 <script src="../teams.js"></script><script src="../myteams.js"></script>
 <script type="module">
 import * as THREE from '../lib/three.module.min.js';
@@ -19,7 +21,7 @@ const q = new URLSearchParams(location.search), FFV = window.FFV;
 const VIEWS = { front: [[6.6, 2.5, 5.6], [0.0, 0.42, 0]], side: [[0, 1.1, 11.5], [0, 0.45, 0]], rear: [[-7.0, 2.6, 5.0], [-0.1, 0.42, 0]], top: [[0.01, 12.5, 0], [0, 0, 0]],
     wheel: [[3.4, 0.75, 2.6], [1.5, 0.36, 0.7]], low: [[7.4, 0.6, 3.2], [0, 0.4, 0]], back: [[-9, 1.5, 0.01], [0, 0.5, 0]], nose: [[9, 1.5, 0.01], [0, 0.5, 0]], cockpit: [[1.6, 2.1, 2.3], [0.3, 0.7, 0]],
     rearwing: [[-5.0, 1.6, 2.2], [-2.3, 0.7, 0]], frontwing: [[4.6, 1.2, 1.9], [2.2, 0.2, 0.3]], drs: [[5.6, 2.3, -4.6], [0, 0.5, 0]], rearwheel: [[-3.6, 0.8, 2.7], [-1.9, 0.4, 0.7]], under: [[4.5, 0.25, 4.2], [0.3, 0.3, 0]] };
-const view = VIEWS[q.get('view')] || VIEWS.front, lod = +(q.get('lod') || 0), only = q.get('only');
+const view = VIEWS[q.get('view')] || VIEWS.front, lod = +(q.get('lod') || 0);
 const canvas = document.getElementById('c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.setScissorTest(true);
@@ -50,11 +52,9 @@ function count(model, scene, cam) {
 const design = designFor(FFV.TEAMS[+(q.get('team') || 0) % FFV.TEAMS.length], +(q.get('team') || 0)), opts = { merge: true, lite: lod > 0 };
 const sides = [];
 async function build() {
-    if (only !== 'new') { const m = createCar(design, opts); sides.push({ el: 'a', name: 'Now (built in code)', model: m }); }
-    if (only !== 'old') { try { const np = await import('../newcar.js'); await np.loadCarPack();
-            if (q.get('first')) { await np.swapCarPack(new URL(q.get('first'), location.href)); np.useCarPack(true); sides.push({ el: 'b', name: q.get('firstname') || 'Earlier Blender car', model: createCar(design, opts) }); await np.swapCarPack(); }   // (an earlier version's file, kept for comparing)
-            np.useCarPack(true); sides.push({ el: only ? 'a' : sides.length > 1 ? 'd' : 'b', name: q.get('newname') || 'New (built in Blender)', model: createCar(design, opts) }); np.useCarPack(false);
-        } catch (e) { console.warn('no new car yet: ' + e.message); } }
+    const np = await import('../newcar.js'); await np.loadCarPack();
+    if (q.get('first')) { await np.swapCarPack(new URL(q.get('first'), location.href)); sides.push({ el: 'a', name: q.get('firstname') || 'An earlier car', model: createCar(design, opts) }); await np.swapCarPack(); }   // (an earlier version's file, kept for comparing)
+    sides.push({ el: sides.length ? 'b' : 'a', name: q.get('newname') || 'The racing car', model: createCar(design, opts) });
     if (lod === 2) for (const s of sides) if (s.model.farGroup) { s.model.farGroup.rotation.copy(s.model.group.rotation); s.model = { ...s.model, group: s.model.farGroup, wheels: [] }; }   // (the plainer parts a far-away car is made from)
     for (const s of sides) { s.scene = stage(s.model); s.n = count(s.model); }
     const cam = new THREE.PerspectiveCamera(+(q.get('fov') || 24), 1, 0.1, 200);
@@ -68,7 +68,7 @@ async function build() {
         });
         if (q.get('spin')) requestAnimationFrame(draw);
     };
-    ['a', 'b', 'd'].forEach((id, i) => { const e = document.getElementById(id); e.hidden = !sides[i]; e.style.left = `calc(${i * 100 / sides.length}% + 10px)`; });
+    ['a', 'b'].forEach((id, i) => { const e = document.getElementById(id); e.hidden = !sides[i]; e.style.left = `calc(${i * 100 / sides.length}% + 10px)`; });
     renderer.info.autoReset = false; draw(0); addEventListener('resize', () => draw(0));
     window.__view = { sides, stats: () => sides.map(s => ({ name: s.name, ...s.n })), ready: true };
 }
