@@ -1495,7 +1495,7 @@ function updateCars(dt) {
             if (!(race && race.podium)) r.holder.visible = d2 < 420 * 420;
             showDetail(r, !!(e && e.full) || !!(race && (race.podium && !race.replay || race.grid && race.grid.warm > 0)));   // (and all of them for the flyover's very first frames: see startGridCam)
         }
-        r.wheelSpin += r.v * dt / r.design.wheel;
+        r.wheelSpin += r.v * dt / (r.model.wheelR || r.design.wheel);
         for (const w of r.model.wheels) {
             const { front, side } = w.userData;
             w.userData.spin.rotation.z = side > 0 ? -r.wheelSpin : r.wheelSpin;

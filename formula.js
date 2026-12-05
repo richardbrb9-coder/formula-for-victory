@@ -111,9 +111,10 @@ const stripV = (y, right) => { const v = 0.006 + 0.113 * (y - 0.3) / 0.7; return
 // DRS: swing a car's upper rear-wing flap open (k: 0 shut, 1 fully open, nearly flat) about its back edge. Looks only.
 export function setDrsFlap(car, k) {
     const f = car.userData.drsFlap; if (!f || f.k === k) return; f.k = k;
-    const a = 0.5 * k, c = Math.cos(a), s = Math.sin(a);
-    f.mesh.rotation.z = a; f.mesh.position.set(f.x - (f.x * c - f.y * s), f.y - (f.x * s + f.y * c), 0);
+    swing(f, 0.5 * k);
+    if (f.also) for (const g of f.also) swing(g, g.turn * k);   // (the Blender-built car's front wing flap opens with it: see newcar.js)
 }
+function swing(f, a) { const c = Math.cos(a), s = Math.sin(a); f.mesh.rotation.z = a; f.mesh.position.set(f.x - (f.x * c - f.y * s), f.y - (f.x * s + f.y * c), 0); }
 // A wing element: a thin curved blade running across the car. where(z) gives its front edge [x, y], its length front to
 // back (chord), its tilt (the back edge raised) and its thickness at that point across the car.
 function wingElement(zs, where) {

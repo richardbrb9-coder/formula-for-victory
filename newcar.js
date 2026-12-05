@@ -2,14 +2,17 @@
 // one the game uses). The shapes come from models/racer.bin, which tools/blender/build_car.py makes; this file puts
 // them together into the same kind of model as createFormulaCar, so the race, the replays, the cockpit view, the
 // springs, the bumps and the Driver Cards all work with it unchanged:
-//   - the same size, wheel places, cockpit opening, helmet, mirrors, lamps and DRS flap as the code-built car;
+//   - the same cockpit opening, helmet and mirrors as the code-built car; its own wheel places, sizes, hinges and lamps
+//     are written in its file, and the game goes on driving and bumping with the design's own numbers;
 //   - the same paint picture (team colours, number, made-up sponsors, a family's own logo): each point's place on the
 //     picture is worked out here by the same rule formula.js uses, so nothing about liveries had to change;
 //   - the driver, helmet and little steering wheel are the game's own (handed in by carmodel.js as 'kit').
 // TO TRY IT: add ?car=blender to the game's address. Without that, nothing here is even loaded.
 import * as THREE from './lib/three.module.min.js';
 import { loadMeshPack, mergeParts } from './meshpack.js';
-import { formulaFrame, cornerLinks, FORMULA_TYRES, steeringWheel, slickTexture } from './formula.js';
+import { formulaFrame, cornerLinks, steeringWheel, slickTexture } from './formula.js';
+// (the wheels' places and sizes, the hinges and the links' ends come from the car's own file: this car's axles are not
+// where the code-built car's are. The game's driving, bumps and cameras go on using the design's own numbers.)
 
 let pack = null, on = false, loading = null;
 export const wantsCarPack = () => /[?&]car=blender\b/.test(location.search);
@@ -23,9 +26,13 @@ export const carPackOn = d => on && !!pack && d.L === pack.head.meta.length && d
 
 // Where a point is on the paint picture: laid over the car from above like a sheet ('drape'), or from the side in a
 // strip along the picture's edge ('strip'), exactly as in formula.js (drape, UNDER and stripV there).
+// The picture is laid out on the code-built car's layout. This car's axles and overhangs are in different places, so its
+// file says, for every 10 cm back from the nose, where that is on the layout (paintAt): the number, stickers and
+// stripes then stay on the parts they belong to.
 const drape = z => 0.25 * (1 - Math.exp(-Math.abs(z) / 0.35)) / 0.912, UNDER = 0.36, UV = [0, 0];
+function layoutM(m) { const t = pack.head.meta.paintAt; if (!t) return m; const f = Math.min(t.length - 1.001, Math.max(0, m * 10)), i = Math.floor(f); return t[i] + (t[i + 1] - t[i]) * (f - i); }
 function paintUV(mode, x, y, z, ny, nz) {
-    UV[0] = Math.min(1, Math.max(0, (2.75 - x) / 5.5));
+    UV[0] = Math.min(1, Math.max(0, layoutM(2.75 - x) / 5.5));
     if (mode === 'strip') { UV[1] = Math.min(0.124, Math.max(0.001, 0.006 + 0.113 * (y - 0.3) / 0.7)); if (nz < -0.5) UV[0] = 0.9992; }   // (the inner face of a rear wing end plate is plain paint: a sticker there would read back to front)
     else { let g = drape(z); if (ny < 0) g += (UNDER - g) * Math.min(1, -ny); UV[1] = 0.5 - g; }
     return UV;
@@ -95,23 +102,26 @@ export function createPackCar(design, { merge = false, lite = false, draft = fal
     for (const [mat, list] of body) add(list, mat);
     // (DRS: on your own car the rear wing's upper flap is a part of its own, so the race can swing it open. See setDrsFlap)
     const flap = groups.get('flap|plain'); if (flap) car.userData.drsFlap = { mesh: add(flap, 'plain'), x: M.flap.x, y: M.flap.y };
+    // (and the front wing's top flap opens with it: it only looks the part. 'also' is swung by setDrsFlap in formula.js)
+    const flapF = groups.get('flapF|plain'); if (flapF && flap) car.userData.drsFlap.also = [{ mesh: add(flapF, 'plain'), x: M.flapF.x, y: M.flapF.y, turn: 0.42 }];
     car.userData.rainLight = new THREE.Vector3(...M.rainLight);
 
     // ---- wheels: tyre and rim turn, the brake drum does not; and the suspension links out to each wheel ----
+    const R = M.tyreR || p.wheel;
     for (const front of [true, false]) for (const side of [1, -1]) {
-        const o = front ? FORMULA_TYRES.front : FORMULA_TYRES.rear, s = front ? 'F' : 'R', w = new THREE.Group(), spin = new THREE.Group();
+        const k = front ? 'front' : 'rear', s = front ? 'F' : 'R', w = new THREE.Group(), spin = new THREE.Group(), tw = M.tyres[k];
         w.add(spin); Object.assign(w.userData, { spin, cal: new THREE.Group(), front, side, wheelRoot: true });
-        w.position.set(F.at(front ? F.frontAxle : F.rearAxle), p.wheel, side * (p.W / 2 - o.tw / 2)); if (side < 0) w.rotation.y = Math.PI;
+        w.position.set(M.axles ? M.axles[k] : F.at(front ? F.frontAxle : F.rearAxle), R, side * (M.track ? M.track[k] : p.W / 2 - tw / 2)); if (side < 0) w.rotation.y = Math.PI;
         spin.add(new THREE.Mesh(tyreGeometry(front, q), mats.tyre));
         const rim = wheelGeometry('rim' + s, q), hub = wheelGeometry('hub' + s, q);
         if (rim) spin.add(new THREE.Mesh(rim, mats.trim));
         if (hub) { const h = new THREE.Mesh(hub, mats.trim); h.scale.x = side; w.add(h); }   // (the cooling scoop faces forwards on both sides)
         // at speed the wheel's face blurs into a soft disc (see suspension.js)
-        if (mats.spinBlur) { const b = new THREE.Mesh(BLUR, mats.spinBlur); b.scale.setScalar(M.rim * 0.95); b.position.z = o.tw * 0.43 + 0.036; w.add(b); }
+        if (mats.spinBlur) { const b = new THREE.Mesh(BLUR, mats.spinBlur); b.scale.setScalar(M.rim * 0.95); b.position.z = tw * 0.43 + 0.045; w.add(b); }
         car.add(w); wheels.push(w);
         // (on your own car each corner's links are a piece of their own, so the race can make them follow the wheel)
         const ls = !lite && groups.get('link' + s + '|trim');
-        if (ls) { const cl = cornerLinks(F, front, side); links.push({ mesh: add(ls, 'trim', { sides: [side] }), wheel: w, side, x: cl.x, zi: cl.zi, zo: cl.zo }); }
+        if (ls) { const cl = M.links ? M.links[k] : cornerLinks(F, front, side); links.push({ mesh: add(ls, 'trim', { sides: [side] }), wheel: w, side, x: cl.x, zi: side * Math.abs(cl.zi), zo: side * Math.abs(cl.zo) }); }
     }
 
     // ---- far away the whole car is one simple shape (see farModel in race.js), made from these plainer parts ----
@@ -123,7 +133,7 @@ export function createPackCar(design, { merge = false, lite = false, draft = fal
     }
     const lid = new THREE.Mesh(HEAD, mats.caliper); lid.position.set(F.at(F.helmet.m), F.helmet.y, 0); far.add(lid);
     const tidy = disposer(car, mats);
-    return { group: car, mats, wheels, links, farGroup: far, draft: draft && !lite,
+    return { group: car, mats, wheels, links, farGroup: far, draft: draft && !lite, wheelR: R,   // (wheelR: the springs keep the tyres on the road by it: see suspension.js)
         dispose() { tidy(); far.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); mats.trim.dispose(); } };
 }
 const BLUR = new THREE.CircleGeometry(1, 32), FACE = new THREE.CircleGeometry(1, 10), HEAD = new THREE.SphereGeometry(0.125, 8, 6);
