@@ -169,7 +169,7 @@ function buildWing(g, concrete) {
         x.strokeStyle = 'rgba(0,0,0,0.35)'; x.lineWidth = 2; for (let y = h * 0.6 + 34; y < h; y += 14) { x.beginPath(); x.moveTo(14, y); x.lineTo(w - 14, y); x.stroke(); }
     }) });
     const panel = new THREE.MeshStandardMaterial({ color: 0xdfe2e6, roughness: 0.8, side: THREE.DoubleSide });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0xf6f7f8, roughness: 0.6, metalness: 0, emissive: 0xdfe3e8, emissiveIntensity: 0.28, side: THREE.DoubleSide });   // (a little of its own light, so its edges are never tinted green by the grass) roofMat.userData.snowRoof = true;
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0xf6f7f8, roughness: 0.6, metalness: 0, emissive: 0xdfe3e8, emissiveIntensity: 0.28, side: THREE.DoubleSide }); roofMat.userData.snowRoof = true;   // (a little of its own light, so its edges are never tinted green by the grass)
     const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f39, roughness: 0.6, metalness: 0.4 });
     const f = new Quads(true), p = new Quads(), r = new Quads(), ru = new Quads(), a = new Quads(), x0 = -len / 2, x1 = len / 2;
     // the front, bay after bay (with soft shade baked in: darker at its foot, and at the top under the wing's overhang)

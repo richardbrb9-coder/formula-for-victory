@@ -86,7 +86,7 @@ export function lasVegasScenery(ctx) {
                 for (let j = 0; j <= COLS; j++) {
                     const lat = -s.wr + (s.wl + s.wr) * j / COLS; let a = 0.02;
                     for (const [ld, side] of lamps) { const dd = wrapD(s.d - ld, L), c = side * s.hw * 0.4; a += 0.52 * Math.exp(-(dd * dd) / 170) * (0.45 + 0.55 * Math.exp(-((lat - c) ** 2) / (s.hw * s.hw * 1.3))); }
-                    g.pos.push(s.p.x + s.n.x * lat, s.p.y + 0.05, s.p.z + s.n.z * lat); g.col.push(0.25, 0.235, 0.2, Math.min(0.6, a));   // (measured: with the film effects and without, the road comes out the same) g.uv.push(0, 0);
+                    g.pos.push(s.p.x + s.n.x * lat, s.p.y + 0.05, s.p.z + s.n.z * lat); g.col.push(0.25, 0.235, 0.2, Math.min(0.6, a)); g.uv.push(0, 0);   // (measured: with the film effects and without, the road comes out the same)
                 }
                 if (i > i0) g.quadRow(base - COLS - 1, base, COLS + 1, false);
             }
