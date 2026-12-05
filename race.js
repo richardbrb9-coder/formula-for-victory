@@ -17,7 +17,7 @@ import { createCar, carStats, setPaintGloss, setDrsFlap } from './carmodel.js';
 import { teamDesign } from './teamdesign.js';
 import { pitLayout, buildPitMarks, PitPanel, BAY_GAP } from './pitstop.js';
 import { buildFlag, winFlag } from './flag.js';
-import { setTracksideLevel } from './trackside.js';
+import { setTracksideLevel, Sections } from './trackside.js';
 
 // =====================================================================
 //  THE TRACK (built by track.js from the circuit's data; everything else is placed along it)
@@ -559,6 +559,7 @@ function setupRace() {
     rivals.forEach((r, i) => Object.assign(r, { boosts: RIVAL_BOOSTS[difficulty] || 0, boostT: 0, boostOn: false, boostWait: 8 + Math.random() * 14, chase: 0,   // (chase: how hard it is chasing you, 0 to 1: see JEOPARDY)
        
         pitDone: 0, ps: pits && !r.puppet ? { hold: 2.6 + Math.random() * 1.8, state: null, bay: -1, target: 0, until: 0, out: 0, asked: -9, behind: null, since: 0 } : null }));   // (ps: its pit stops. hold: seconds it stands in its bay; asked: the lap on which it last looked for a bay; behind: the car that has its bay before it)
+    for (const s of allSeats) if (s.crew) s.crew.visible = false;   // (the pit crew: only out while a car is stopped in the box)
     if (pitMarks) { pitMarks.visible = pits; if (pits) pitMarks.userData.team(split ? '#E10600' : player.design.paint); }   // (the PIT sign and the STOP board wear your team's colour; with two players they stay red)
     if (flagPost) { flagPost.group.visible = mode !== 'trial'; flagPost.night(timeOfDay === 'night'); }   // (a time trial has no chequered flag)
     each(() => { closePit(); lastBoostHud = ''; lastHud = ''; lastPitHint = null; ui.pitHint.hidden = true; ui.view.classList.remove('pit-hinting', 'win-cut'); waitNote(''); });
@@ -934,6 +935,7 @@ function startPit(at) {
     r.holder.position.set(r.x, r.y, r.z); r.holder.rotation.y = r.heading; r.holder.updateMatrixWorld(true);
     for (const w of r.model.wheels) { w.getWorldPosition(v3); const dx = v3.x - r.x, dz = v3.z - r.z; wheels[(dx * c - dz * sn > 0 ? 0 : 2) + (dx * sn + dz * c > 0 ? 1 : 0)] = w; }
     r.pit = { t0: race.raceTime, taps: [0, 0, 0, 0], time: null, leaveAt: 0, wheels, cur: 0 };   // (cur: the wheel a controller's ring is on; 4 is "Drive on")
+    showCrew(r, wheels);
     if (!pitPanel) { const s = seat; pitPanel = new PitPanel(ui.view, null, i => as(s, () => pitTap(i)), () => as(s, () => endPit(false))); }
     // how to change them, in this driver's own words: a controller, the keys, or fingers
     const onPad = seat.padNow, keys = !(window.matchMedia && matchMedia('(pointer: coarse)').matches), G = window.FFVPad;
@@ -973,7 +975,27 @@ function endPit(done) {
     if (done && loud()) window.playSound('pitgo');   // (the green light: go!)
     flash(done ? `${P.word} GO! GO! GO!` : 'Back on track', done ? 2200 : 1200);
 }
-function closePit() { if (pitPanel) pitPanel.close(); if (ui) ui.view.classList.remove('pitting'); }
+function closePit() { if (pitPanel) pitPanel.close(); if (ui) ui.view.classList.remove('pitting'); if (seat && seat.crew) seat.crew.visible = false; }
+// THE PIT CREW: while your car stands in the box, your team's crew are round it: one kneeling at each wheel with a
+// wheel gun, one at the nose holding the lollipop out, one at the back with the jack. They are the smooth figures made
+// in Blender (models/trackside.bin: see trackside.js), in your team's colour, baked into ONE shape the first time you
+// stop (so a stop draws one more thing, and nothing at any other time), and only shown while the car is stopped.
+function showCrew(r, wheels) {
+    const colour = r.design.paint;
+    if (!seat.crew || seat.crew.parent !== world.group || seat.crew.userData.colour !== colour) {
+        if (seat.crew && seat.crew.parent) { seat.crew.parent.remove(seat.crew); seat.crew.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+        const crew = new THREE.Group(), set = new THREE.Group(), k = new Sections(), c = Math.cos(r.heading), sn = Math.sin(r.heading), v3 = new THREE.Vector3();
+        wheels.forEach(w => {      // (in the car's own space: x towards its nose, z to its right)
+            if (!w) return; w.getWorldPosition(v3); const dx = v3.x - r.x, dz = v3.z - r.z, x = dx * c - dz * sn, z = dx * sn + dz * c, side = z > 0 ? 1 : -1;
+            k.add('figKneel', x, 0, z + side * 1.2, { turn: side > 0 ? 0 : Math.PI, tint: colour });
+        });
+        k.add('figLollipop', 4.85, 0, 0.12, { turn: Math.PI / 2, tint: colour }).add('figJack', -3.85, 0, 0, { turn: -Math.PI / 2, tint: colour });
+        set.add(...k.group().children); crew.add(set); crew.add(SC.mergeStatic([set]));
+        crew.userData.colour = colour; crew.userData.always = true; crew.traverse(o => { o.castShadow = false; });
+        world.group.add(crew); seat.crew = crew;
+    }
+    seat.crew.position.set(r.x, r.y, r.z); seat.crew.rotation.y = r.heading; seat.crew.visible = true;
+}
 // A controller (or the second driver's keys) at a pit stop: the D-pad or stick moves a ring round the four wheels
 // (and down to "Drive on"), and cross presses the one it is on.
 function pitMove(dir) {
