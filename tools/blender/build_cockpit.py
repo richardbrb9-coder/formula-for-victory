@@ -1,6 +1,6 @@
 # Formula for Victory: build the view from the driver's seat in Blender and save it for the game.
 #
-#   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_cockpit.py -- [--render folder]
+#   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_cockpit.py -- [--render folder] [--only words] [--small] [--no-save]
 #
 # It makes the steering wheel, the gloves, the arms and the cockpit's surround (cockpit_shapes.py) at two levels of
 # detail. Blender fills the wheel's plate and gives it thickness, rounds off the hard edges, grows one smooth skin round
@@ -19,7 +19,7 @@ ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = os.path.join(HERE, '..', '..', 'models', 'cockpit.bin')
 RENDER = ARGS[ARGS.index('--render') + 1] if '--render' in ARGS else None
 ONLY = ARGS[ARGS.index('--only') + 1].split(',') if '--only' in ARGS else None      # (--only front,seat: just the pictures whose names hold one of these words)
-SMALL = '--small' in ARGS
+SMALL = '--small' in ARGS; SAVE = '--no-save' not in ARGS      # (--small: quick little pictures; --no-save: pictures only, the game's file is left alone)
 SCALE = 10000              # points are saved as whole tenths of a millimetre
 RAYS = 40
 MAT = dict(wheel='hard', hands='hard', armFore='soft', armUpper='soft', tub='soft', paint='paint')
@@ -146,17 +146,17 @@ def lay(pos, a, b, length):
 
 
 def in_car(made, turn=0.0):
-    """Every piece of one level, as triangles in the car: [(points, triangles, the piece)]."""
+    """Every piece of one level, as triangles in the car: [(points, triangles, the piece, the way each point faces)]."""
     out = []
     def tris(m, flip=False): return [(m.idx[i], m.idx[i + (2 if flip else 1)], m.idx[i + (1 if flip else 2)]) for i in range(0, len(m.idx), 3)]
     for m in made:
         mo = m.part.model
         for sd in ((1, -1) if m.part.mirror or mo.startswith('arm') else (1,)):
-            if mo in ('wheel', 'hands'): out.append(([C.wheel_to_car(p, turn, sd) for p in m.pos], tris(m, sd < 0), m))
+            if mo in ('wheel', 'hands'): O = C.wheel_to_car((0, 0, 0), turn, sd); out.append(([C.wheel_to_car(p, turn, sd) for p in m.pos], tris(m, sd < 0), m, [C.sub(C.wheel_to_car(n, turn, sd), O) for n in m.nrm]))
             elif mo.startswith('arm'):
                 Sh, E, W = C.reach(sd, turn); a, b, l = (E, W, C.LOWER) if mo == 'armFore' else (Sh, E, C.UPPER)
-                out.append((lay(m.pos, a, b, l), tris(m), m))
-            else: out.append(([(x, y, z * sd) for x, y, z in m.pos], tris(m, sd < 0), m))
+                out.append((lay(m.pos, a, b, l), tris(m), m, [C.sub(q, a) for q in lay(m.nrm, a, C.add(a, C.mul(C.norm(C.sub(b, a)), l)), l)]))
+            else: out.append(([(x, y, z * sd) for x, y, z in m.pos], tris(m, sd < 0), m, [(x, y, z * sd) for x, y, z in m.nrm]))
     return out
 
 
@@ -178,7 +178,7 @@ def main():
     for m in full:
         if m.part.model in ('wheel', 'hands'):
             for sd in ((1, -1) if m.part.mirror else (1,)): wheel_sets.append(([(x, y, z * sd) for x, y, z in m.pos], [tuple(m.idx[i:i + 3]) for i in range(0, len(m.idx), 3)]))
-    bvh = dict(wheel=tree(wheel_sets), car=tree([(vs, ts) for vs, ts, m in in_car(full)]))
+    bvh = dict(wheel=tree(wheel_sets), car=tree([(vs, ts) for vs, ts, m, ns in in_car(full)]))
     for name in ('armFore', 'armUpper'): bvh[name] = tree([(m.pos, [tuple(m.idx[i:i + 3]) for i in range(0, len(m.idx), 3)]) for m in full if m.part.model == name])
 
     blob = bytearray(); table = []; models = {}; report = []
@@ -207,9 +207,10 @@ def main():
     head = dict(version=1, kind='cockpit', scale=SCALE, meta=C.META, models=models, parts=table)
     js = json.dumps(head, separators=(',', ':')).encode('utf8'); js += b' ' * (-len(js) % 4)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, 'wb') as f: f.write(struct.pack('<I', len(js))); f.write(js); f.write(blob)
+    if SAVE:
+        with open(OUT, 'wb') as f: f.write(struct.pack('<I', len(js))); f.write(js); f.write(blob)
     for q, n, nv, nt, by in report: print('level %d: %d pieces, %d points, %d triangles (both hands, both arms, both sides)' % (q, n, nv, nt), by)
-    print('saved %s: %d bytes (list %d, shapes %d)' % (os.path.normpath(OUT), 4 + len(js) + len(blob), len(js), len(blob)))
+    print('%s %s: %d bytes (list %d, shapes %d)' % ('saved' if SAVE else 'not saved', os.path.normpath(OUT), 4 + len(js) + len(blob), len(js), len(blob)))
     if RENDER:
         import render_cockpit; render_cockpit.render(levels[0], in_car, RENDER, to_b, ONLY, SMALL)
 

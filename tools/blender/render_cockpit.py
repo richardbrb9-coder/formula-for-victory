@@ -28,12 +28,12 @@ def render(made, in_car, folder, to_b, only=None, small=False):
 
     def scene(turn, show):
         clear()
-        for vs, ts, m in in_car(made, turn):
+        for vs, ts, m, ns in in_car(made, turn):
             if m.part.model not in show: continue
             me = bpy.data.meshes.new(m.name); me.from_pydata([to_b(v) for v in vs], [], ts); me.update(); me.shade_smooth()
-            # (the shading worked out for the game is carried over, so the pictures show the same smooth and sharp edges)
+            # (the shading saved for the game is carried over, so the pictures show the same smooth and sharp edges)
+            me.normals_split_custom_set_from_vertices([Vector(to_b(n)).normalized() for n in ns])
             o = bpy.data.objects.new(m.name, me); sc.collection.objects.link(o); me.materials.append(material(m.col, m.part.model))
-            me.set_sharp_from_angle(angle=math.radians(40 if m.part.model in ('wheel', 'paint', 'tub') and not m.part.skin else 180))
         # the little screen: a dark glass with a soft glow (the game draws the gear, speed and lights on it)
         s = C.SCREEN; q = [C.wheel_to_car((s['x'], s['y'] + dy * s['h'] / 2, dz * s['w'] / 2), turn) for dy, dz in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
         me = bpy.data.meshes.new('screen'); me.from_pydata([to_b(v) for v in q], [], [(0, 1, 2, 3)]); o = bpy.data.objects.new('screen', me); sc.collection.objects.link(o)
@@ -56,7 +56,7 @@ def render(made, in_car, folder, to_b, only=None, small=False):
     # name: (the wheel's turn, what is shown, where the camera is, what it looks at, lens) in the car's directions
     views = {
         'the steering wheel on its own, from the front': (0, ('wheel',), C.wheel_to_car((-0.42, 0.02, 0)), W0, 60),
-        'the steering wheel from behind (gear paddles)': (0, ('wheel',), C.wheel_to_car((0.36, 0.16, 0.26)), C.wheel_to_car((0.04, 0, 0)), 60),
+        'the steering wheel from behind (gear paddles)': (0, ('wheel',), C.wheel_to_car((0.44, 0.2, 0.34)), C.wheel_to_car((0.02, 0, 0)), 60),
         'the steering wheel from one side': (0, ('wheel',), C.wheel_to_car((-0.3, 0.12, 0.3)), W0, 60),
         'gloves on the wheel': (0, ('wheel', 'hands', 'armFore', 'armUpper'), C.wheel_to_car((-0.46, 0.2, 0.0)), C.wheel_to_car((-0.03, 0, 0)), 50),
         'wheel and arms from above': (0, ('wheel', 'hands', 'armFore', 'armUpper'), (C.EYE[0] - 0.25, C.EYE[1] + 0.55, 0.5), (C.EYE[0] + 0.22, C.EYE[1] - 0.2, 0), 40),
