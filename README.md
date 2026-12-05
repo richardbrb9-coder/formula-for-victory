@@ -84,7 +84,7 @@ championship is still six races; the Extreme championship has all ten.
 | `sound.js` | The volume control and the limiter every sound goes through; the short sounds: menu taps, the start lights' beeps, the team radio, the pit stop, bumps and scrapes, the chequered flag, the crowd and the fanfare |
 | `soundfx.js` | What one driver hears while racing (`RaceSound`): engine, turbo and electric whine, gear changes, tyres, kerbs, gravel, wind, the rivals near by, the crowd, the cockpit's own mix |
 | `race.js` | The racing: driving, rivals, cameras, HUD, minimap, the position tower, results, podium, replay, sound; one driver's "seat" or two on a split screen |
-| `track.js` | Turns a circuit's data into the road: samples every 2 m, road, kerbs, run-off, barriers, grid, gantry |
+| `track.js` | Turns a circuit's data into the road: samples every 2 m, road, kerbs, run-off, barriers, grid, the start gantry (set out from Blender-made sections: see The trackside buildings) |
 | `circuits/index.js` | The list of circuits |
 | `circuits/monza.geo.js` | Monza's centre line, made from OpenStreetMap by `tools/build_circuit.py` (do not edit by hand) |
 | `circuits/monza.js` | Monza's widths, run-off areas, walls, fences and corner names (set by hand) |
@@ -98,14 +98,15 @@ championship is still six races; the Extreme championship has all ten.
 | `circuits/spa*.js` | Spa: the same three files. Seven kilometres through steep wooded hills: real climbs and drops, thick spruce forest, the pits inside the La Source hairpin |
 | `circuits/saopaulo*.js` | São Paulo: the same three files. A hilly bowl on the edge of a giant city: real climbs and drops, lakes in the infield, tower blocks, hillsides of little painted houses, palms |
 | `circuits/australia*.js` | Australia: the same three files. Flat park roads round a big lake: sailing boats, rows of palms, gum trees, a wall of glass towers across the park |
-| `circuits/common.js` | Scenery parts the newer circuits share: grandstand lists, boards, a pit lane ribbon, the podium stand |
+| `circuits/common.js` | Scenery parts the newer circuits share: grandstand lists, boards, a pit lane ribbon, the podium stand, what each block of a row of pit buildings is given (`pitRowOptions`) |
 | `sponsors.js`, `circuits/dressing.js` | The twelve made-up trackside sponsors (names, colours, marks, who sponsors which race, the one picture they share), and where their banners, boards and painted logos go round a circuit |
 | `backdrop.js` | The far distance: each circuit's photographed sky, painted horizon, haze, light and colour grade |
 | `tools/bake_sky.py` | Turns a Poly Haven sky photo (.hdr) into the two small pictures the game uses |
 | `formula.js` | The car's measurements as the game drives it, the paint picture's layout and designs, the DRS flaps' swing, the little steering wheel (the body itself is no longer built here) |
-| `carmodel.js`, `cockpit.js`, `suspension.js`, `damage.js`, `effects.js`, `post.js`, `reflections.js`, `weather.js`, `scenery.js`, `trackdetail.js`, `standdata.js` | Carried over from Supercar Legends (some trimmed) |
+| `carmodel.js`, `cockpit.js`, `suspension.js`, `damage.js`, `effects.js`, `post.js`, `reflections.js`, `weather.js`, `scenery.js`, `trackdetail.js` | Carried over from Supercar Legends (some trimmed; `scenery.js` now sets the buildings out from the Blender-made sections) |
 | `newcar.js`, `meshpack.js`, `models/racer.bin` | The racing car: its shapes (a file made in Blender), the little reader for that file, and the code that puts the car together for the race and the Driver Cards |
-| `tools/blender/` | The Blender scripts that ARE the car: `carshape.py` (its shape, in numbers), `build_car.py` (mirrors it, rounds edges, works out shading and corner shadows, writes `models/racer.bin`), `render_car.py` (pictures of the clean model) |
+| `trackside.js`, `models/trackside.bin` | The trackside buildings: their shapes (a file made in Blender: grandstands, the pit building and race-control tower, the pit wall's stands, the podium, the start gantry, the footbridge) and the code that hands out their sections, their three shared materials and their lights at night |
+| `tools/blender/` | The Blender scripts that ARE the buildings: `kit.py` (boxes, bars and tubes from numbers), `trackside_shapes.py` (every building's sections, at three levels of detail), `build_trackside.py` (welds them, works out shading and soft shadows, writes `models/trackside.bin`), `render_trackside.py` (pictures of each building). And the scripts that ARE the car: `carshape.py` (its shape, in numbers), `build_car.py` (mirrors it, rounds edges, works out shading and corner shadows, writes `models/racer.bin`), `render_car.py` (pictures of the clean model) |
 | `tools/carview.html` | A workshop page: the car from set cameras, with its triangles and pieces (and an earlier version's file beside it, if you have one) |
 | `netlobby.js`, `netsignal.js`, `netlink.js`, `netrace.js` | Racing a friend over Wi-Fi: the lobby and its room codes, the online meeting point, the direct link between the two devices, and the race itself (see "Racing a friend over Wi-Fi") |
 | `sw.js`, `manifest.json`, `icon-*.png` | Installing and working offline |
@@ -1333,6 +1334,91 @@ each other.
   on every team. On a Wi-Fi race each device shows both flaps opening on its own car, and the host shows them on the
   friend's car too; the joiner sees the host's car in the lighter build, which has no moving flaps (as before).
 
+## The trackside buildings (`trackside.js`, `models/trackside.bin`, `tools/blender/`)
+
+- **Made in Blender, by scripts only**, the same way as the car: the grandstands, the pit building with its
+  race-control tower, the pit wall's little stands, the podium by the pits, the start gantry and the footbridge. Their
+  shapes are in `models/trackside.bin`, read by `trackside.js` (through `meshpack.js`, the reader the car's file uses).
+- **Invented buildings.** Plain modern circuit buildings of our own: no real circuit's building was copied or traced,
+  nothing was downloaded, and nothing carries a real name or badge. They are made from numbers in
+  `tools/blender/trackside_shapes.py` (with a small kit for boxes, bars and tubes in `kit.py`).
+- **Sections, so one small file fits every circuit.** The file holds 10 m lengths, and `scenery.js` sets them side by
+  side where each circuit's own lists already said (the places, lengths, rows, sides and colours have not moved):
+  - a **grandstand** (`SC.grandstand`) is rows of concrete steps with seats and a stair in each aisle, a front wall
+    with a rail, a back wall, a steel frame holding a roof out over the crowd, floodlights and a flag, section after
+    section, with an end wall at each end. Seven rows, or ten (three more rows, and the same top stood further up the
+    slope). The crowd is still the pictures of seated spectators, one strip a row; its three pictures are now ONE
+    picture, so a stand's crowd is one thing to draw.
+  - a **pit building** (`SC.pitBuilding`) is sections of two garages (inside each: a car under its cover, tyres, tool
+    chests, spare wings or a wall of screens, in a team's colour; now and then the door is rolled down), a band in the
+    team's colour over the doors, a balcony and a floor of glass, a roof terrace with sunshades under a canopy in the
+    circuit's own colour, an end wall at each end, and stairs up the outside of a row's free ends.
+  - the **race-control tower** stands on the pit building's roof, on the section just past the start line
+    (`pitRowOptions` in `circuits/common.js` picks it), so it needs no ground of its own on any circuit.
+  - the **pit wall's stands** (`SC.pitWallStands`): five little roofed platforms with a row of screens, each in a
+    team's colour, behind the pit wall before the start line (clear of the marshal, the pit box and its boards).
+  - the **podium** by the pits (`podiumStand` in `circuits/common.js`), the **start gantry** (`track.js`: two legs, a
+    truss in sections stretched to fit the road, the board the lights hang on, with a hood over each lamp; the five
+    columns of lamps and the name board are as before), and the **footbridge** (`SC.footbridge`: Monza and
+    Silverstone; two stair towers and a walkway in sections stretched to fit).
+  - Silverstone's and Monaco's pit buildings are their own (the Wing; a block of the town) and were left alone; those
+    two circuits have no tower. Everything else above is on all ten circuits.
+- **To rebuild them** (Blender 5.2, never in a window):
+  `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_trackside.py`
+  (add `-- --render "/some/folder"` for Blender's own pictures of each building). It takes a few seconds, prints
+  every section's triangles at each level, and rewrites `models/trackside.bin`. Bump `CACHE_NAME` in `sw.js` afterwards.
+- **The file must be loaded before a race is built.** `loadTrackside()` (three tries) is called by `app.js` with the
+  car's file, and it is in the service worker's core list. If it cannot be fetched the race says "The race could not
+  load", as for the car's file.
+- **Keeping it affordable** (tablets, phones, the TV box):
+  - **Three materials for every building on every circuit** (`tracksideMaterials`): `matte` (concrete, paint, seats,
+    tyres), `shell` (the same, for the big parts that cast a shadow: roofs and outer walls) and `gloss` (glass and
+    bright steel), plus one for the garages' lamps. Each part's own colour is painted on its points, with the soft
+    shadows Blender worked out for corners and under roofs (a section's neighbours standing beside it, as they do in
+    the game). `SC.mergeStatic` then bakes each building into one shape per material. A whole pit building with its
+    tower and the pit wall's stands is 4 things to draw (the old building was 10); the podium is 3 (was 6); a group
+    of grandstands is 3 (was 4, and more where a group's roofs were of several colours).
+  - **Lights at night cost nothing.** What shines (windows, floodlights, screens, the garages' insides, the tower's
+    red lamp) is picked by each point from a strip of eight colours (`PALETTE` in `trackside.js`), which `race.js`
+    turns up at night with every other lit window (and off by day). No light sources are added.
+  - **Three levels of detail in the one file**, chosen by the quality setting when the circuit is built
+    (`setTracksideLevel`): High has the finest details (people on the terraces and in the garages, rails, small
+    fittings), Medium the full buildings without them, Low a plainer build. On Low nothing casts a shadow, so `shell`
+    is folded into `matte` and each building is one thing fewer to draw. A circuit built at one setting is built
+    again when a race starts at another (`loadCircuit` in `race.js`); changing the setting in the middle of a race
+    keeps the buildings it has until then.
+  - **A roof's underside is shaded as if it faced the sky** (`sky` in `kit.py`), so it is pale under the open sky
+    instead of going dark and green from the grass below. It costs nothing.
+  - **Snow** settles on the roofs: each roof point says how bright its snow is, `mergeStatic` keeps both sets of
+    colours, and `applyWeatherToGround` in `race.js` swaps them (the way it already did for other scenery).
+- **What it costs** (measured in headless Chrome, 11 cars on the grid, 1280 by 720, old buildings -> new. "Things
+  drawn" and "triangles drawn" are everything in one frame from a set camera, cars and shadows included; the work per
+  frame is with the processor slowed four times, like a tablet's):
+
+  | Circuit | Quality | Things drawn: from the grid | past the main stand | past the pits | Triangles drawn: from the grid | Triangles in the whole circuit | Work per frame (ms), the pack leaving the grid |
+  |---|---|---|---|---|---|---|---|
+  | Monza | Low | 174 -> 140 | 78 -> 61 | 172 -> 138 | 348k -> 209k | 494k -> 277k | 3.3 -> 2.9 |
+  | Monza | Medium | 227 -> 192 | 112 -> 91 | 203 -> 168 | 420k -> 349k | 508k -> 411k | 4.5 -> 4.3 |
+  | Monza | High | 366 -> 320 | 160 -> 128 | 252 -> 206 | 710k -> 720k | 516k -> 505k | 6.6 -> 6.2 |
+  | Spa | Low | 132 -> 117 | 108 -> 94 | 135 -> 120 | 348k -> 252k | 532k -> 382k | 2.5 -> 2.5 |
+  | Spa | Medium | 186 -> 168 | 162 -> 145 | 167 -> 149 | 484k -> 360k | 547k -> 478k | 4.1 -> 4.1 |
+  | Spa | High | 339 -> 314 | 279 -> 255 | 230 -> 205 | 847k -> 774k | 557k -> 548k | 6.4 -> 5.8 |
+  | Monaco | Low | 147 -> 145 | 138 -> 135 | 159 -> 157 | 329k -> 262k | 314k -> 247k | 2.8 -> 2.9 |
+  | Monaco | Medium | 193 -> 191 | 162 -> 160 | 183 -> 181 | 422k -> 353k | 342k -> 307k | 4.3 -> 4.3 |
+  | Monaco | High | 326 -> 323 | 205 -> 202 | 297 -> 295 | 662k -> 602k | 347k -> 330k | 6.3 -> 6.2 |
+  | Singapore (night) | Low | 160 -> 143 | 66 -> 57 | 148 -> 133 | 287k -> 194k | 453k -> 293k | 3.1 -> 3.0 |
+  | Singapore (night) | Medium | 202 -> 187 | 91 -> 79 | 192 -> 176 | 406k -> 297k | 462k -> 397k | 4.2 -> 4.2 |
+  | Singapore (night) | High | 343 -> 320 | 143 -> 122 | 262 -> 236 | 622k -> 580k | 468k -> 466k | 6.9 -> 6.2 |
+
+  Fewer things are drawn in every view at every level; fewer triangles too, except at Monza on High from the grid
+  and past the pits (1% more: its pit building is thirty sections long). The work per frame is the same or a little less. The other six circuits were not measured one by one:
+  they use the same sections.
+- **The file** is 539 kB (the list, then whole numbers: each point's place in millimetres, the way its surface
+  faces, its soft shadow, and the triangles). `standdata.js` (356 kB), which held the old grandstand, pit and bridge
+  sections, is gone.
+- **Not done:** Silverstone's and Monaco's own pit buildings (see above); banners on the pit buildings themselves;
+  the buildings do not swap to a plainer build with distance (they are switched off in the haze as before).
+
 ## Rules for this game
 
 - Made-up teams, drivers and sponsors only (the teams and drivers in `teams.js`, the trackside sponsors in `sponsors.js`). No real series, team, sponsor, hotel or company names or logos. Real place
@@ -1351,8 +1437,8 @@ each other.
 - Every screen must work with a game controller alone: anything new that can be pressed must be a real button (so the
   ring can find it), and nothing may need a hover or a long press. No controller maker's name or logo, ever.
 - Keep the number of separate things drawn low (tablets): build scenery, then bake it with `SC.mergeStatic` (one mesh per
-  material), share materials between copies (`shareMaterials` in `circuits/common.js` does it for buildings made one at a time, like
-  a pit building in several blocks), and plant all of a circuit's trees in one `SC.plantTrees` call. Rivals are drawn
+  material), share materials between copies (`shareMaterials` in `circuits/common.js` does it for buildings made one at a time; the
+  Blender-made buildings all share the same few materials already: see The trackside buildings), and plant all of a circuit's trees in one `SC.plantTrees` call. Rivals are drawn
   in full only when they are among the nearest few; each car's shadow comes from one simple shape on layer 1.
 
 ## Credits
