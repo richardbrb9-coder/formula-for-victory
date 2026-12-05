@@ -22,6 +22,9 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
+**Stage 15, phase A (a trial, not switched on):** a new, smoother racing car made in Blender, to compare with the car
+the game builds in code. The game still uses the code-built car everywhere. To see the new one, add `?car=blender` to
+the game's address, or open `tools/carview.html` for the two side by side. See "The Blender-built car" below.
 **Wi-Fi racing, step 1 (not live yet):** **Race a friend (Wi-Fi)** on the main menu: two devices on the same Wi-Fi in
 one race, one hosting with a room code such as TIGER 427 and one joining. See "Racing a friend over Wi-Fi" below.
 **Stage 14 (this version):** pit stops you must make, and no pit strategy. With **Pit stops: On** a 5-lap race has
@@ -99,6 +102,9 @@ championship is still six races; the Extreme championship has all ten.
 | `backdrop.js` | The far distance: each circuit's photographed sky, painted horizon, haze, light and colour grade |
 | `tools/bake_sky.py` | Turns a Poly Haven sky photo (.hdr) into the two small pictures the game uses |
 | `formula.js`, `carmodel.js`, `cockpit.js`, `suspension.js`, `damage.js`, `effects.js`, `post.js`, `reflections.js`, `weather.js`, `scenery.js`, `trackdetail.js`, `standdata.js` | Carried over from Supercar Legends (some trimmed) |
+| `newcar.js`, `meshpack.js`, `models/racer.bin` | Stage 15 trial: the Blender-built car (only used with `?car=blender`), the little reader for its file, and the file itself |
+| `tools/blender/` | The Blender scripts that ARE the new car: `carshape.py` (its shape, in numbers), `build_car.py` (mirrors it, rounds edges, works out shading and corner shadows, writes `models/racer.bin`), `render_car.py` (pictures of the clean model) |
+| `tools/carview.html` | A workshop page: the code-built car and the Blender-built car side by side from the same camera |
 | `netlobby.js`, `netsignal.js`, `netlink.js`, `netrace.js` | Racing a friend over Wi-Fi: the lobby and its room codes, the online meeting point, the direct link between the two devices, and the race itself (see "Racing a friend over Wi-Fi") |
 | `sw.js`, `manifest.json`, `icon-*.png` | Installing and working offline |
 
@@ -1250,6 +1256,48 @@ each other.
   on Low they keep a dark, glassy stand-in.
 - All its pictures are made in code and stay sharp at a slant close to your eyes (`NEAR_SHARP`). Nothing was
   downloaded for it.
+
+## The Blender-built car (Stage 15, phase A: a trial)
+
+- **Nothing has been replaced.** Every race still uses the code-built car (`formula.js`) unless the address has
+  `?car=blender` on the end (for example `index.html?car=blender`). The switch is read in `newcar.js` (`wantsCarPack`);
+  `app.js` then fetches `models/racer.bin` before the race is built, and `createCar` in `carmodel.js` hands Formula
+  designs to `createPackCar`. If the file cannot be fetched, the usual car is raced.
+- **To compare:** open `tools/carview.html` from a local web server (`?view=front|side|rear|top|wheel|low|cockpit|rearwing`,
+  `&team=0..10`, `&lod=0|1|2`, `&drs=1`, `&only=old|new`). Each half shows its triangles and pieces.
+- **An invented car.** A modern open-wheel single-seater of our own: no real car's shape was copied or traced, nothing
+  was downloaded, and it carries no maker's marks. It is made from numbers in `tools/blender/carshape.py`.
+- **To rebuild it** (Blender 5.2, never in a window):
+  `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_car.py`
+  (add `-- --render "/some/folder"` for Blender's own pictures of the clean model). It takes a couple of seconds and
+  rewrites `models/racer.bin`. Bump `CACHE_NAME` in `sw.js` afterwards.
+- **What is new in the shape:** a lower, rounder nose that sits on the front wing; four-element front wing whose flaps curl
+  into rounded end plates; sidepods with a wide, shallow intake you can see into, a deep undercut and a top that slopes
+  down to the floor; an airbox and engine cover that flare into the body's shoulders; a shaped floor with curved fences
+  and an edge wing; a diffuser with fences; rounded rear wing end plates; streamlined suspension arms; wheel covers with
+  raised vanes, a bright rim lip, a centre nut, tyres with a bulging sidewall, and a deflector over each front tyre.
+  Plates have their edges rounded off in Blender, and every point carries a soft corner shadow worked out in Blender
+  (the dark under the sidepods and inside the intakes), which costs nothing to draw.
+- **What is the same, on purpose:** the size, the wheel places, the cockpit opening, the helmet's place, the mirrors, the
+  lamps and the DRS flap's hinge are the code-built car's own, so driving, bumps, cameras and the driver's-seat view
+  needed no changes. The driver, helmet and little steering wheel are the game's own.
+- **Liveries need nothing new.** The paint picture is the same one (`liveryTexture`): each point's place on it is
+  worked out in `newcar.js` by the same rule `formula.js` uses (`paintUV`: from above like a sheet, or from the side for
+  the engine cover, fin and rear end plates). Team colours, numbers, made-up sponsors, a family's own logo, the deep
+  gloss and its sticker marker all work as before. The front wing's flaps and end plates now take the livery too.
+- **The file** (`models/racer.bin`, read by `meshpack.js`): a short list, then whole numbers: each point's place in tenths
+  of a millimetre, the way its surface faces, its corner shadow, and the triangles. Only the right-hand half of the car
+  is stored and the reader mirrors it. Tyres are stored as an outline and spun round the axle in the game.
+- **Three levels of detail** in the one file: your own car (about 28,800 triangles; the code-built car is 21,300), a
+  rival close by (about 10,300; was 7,700) and a rival far away (about 2,100, drawn as one piece; the code-built far
+  car is its 7,700-triangle rival build in one piece).
+- **Fewer pieces to draw.** Carbon, rubber, metal and the dark insides are ONE material with each part's colour on its
+  points (`mats.trim`), and a rival's suspension links are part of its body. Your own car is 24 pieces (was 35), a rival
+  close by 19 (was 34), a rival far away 1 (as before).
+- **Still to do before it could replace the code-built car:** the owner's say-so; then load the file for every race
+  (not only with the switch), have the Driver Cards wait for it too (today they only show the new car once a race has
+  loaded it) and bump `ART_V` in `cards.js`, and take `createFormulaCar`'s body-building out of `formula.js` (its
+  measurements, paint and cockpit helpers stay: the new car uses them).
 
 ## Rules for this game
 
