@@ -22,7 +22,12 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Stage 15 (this version):** a new racing car, made in Blender: a slim low nose, sweeping wings, big sculpted
+**Stage 17 (this version):** the cars feel more physical, and drive exactly as they did. The body dips its nose and
+lifts its tail under braking and squats when it pulls away; a kerb gives it a kick, a thump and a light shake of the
+picture; a hard bump throws a few bits of carbon and paint and a puff of smoke; a front tyre now and then smokes under
+very hard braking; and a wheel that takes a hard knock wobbles until the pit crew change it. Settings has **Camera
+shake: On / Off**. See "The cars feel physical" below.
+**Stage 15:** a new racing car, made in Blender: a slim low nose, sweeping wings, big sculpted
 sidepods, a shark fin, three team colours you can see from behind, and a front wing flap that opens with DRS. It is
 used everywhere a car is shown. It draws in fewer pieces than the old car, so it costs a tablet no more. See "The
 racing car" below.
@@ -104,6 +109,7 @@ championship is still six races; the Extreme championship has all ten.
 | `tools/bake_sky.py` | Turns a Poly Haven sky photo (.hdr) into the two small pictures the game uses |
 | `formula.js` | The car's measurements as the game drives it, the paint picture's layout and designs, the DRS flaps' swing, the little steering wheel (the body itself is no longer built here) |
 | `carmodel.js`, `cockpit.js`, `suspension.js`, `damage.js`, `effects.js`, `post.js`, `reflections.js`, `weather.js`, `scenery.js`, `trackdetail.js` | Carried over from Supercar Legends (some trimmed; `scenery.js` now sets the buildings out from the Blender-made sections) |
+| `physfx.js` | The small things that fly about (new in Stage 17): bits of carbon and paint from a bump, and tyre smoke. Two fixed pools, each one thing to draw (see "The cars feel physical") |
 | `newcar.js`, `meshpack.js`, `models/racer.bin` | The racing car: its shapes (a file made in Blender), the little reader for that file, and the code that puts the car together for the race and the Driver Cards |
 | `trackside.js`, `models/trackside.bin` | The trackside buildings: their shapes (a file made in Blender: grandstands, the pit building and race-control tower, the pit wall's stands, the podium, the start gantry, the footbridge) and the code that hands out their sections, their three shared materials and their lights at night |
 | `tools/blender/` | The Blender scripts that ARE the buildings: `kit.py` (boxes, bars and tubes from numbers), `trackside_shapes.py` (every building's sections, at three levels of detail), `build_trackside.py` (welds them, works out shading and soft shadows, writes `models/trackside.bin`), `render_trackside.py` (pictures of each building). And the scripts that ARE the car: `carshape.py` (its shape, in numbers), `build_car.py` (mirrors it, rounds edges, works out shading and corner shadows, writes `models/racer.bin`), `render_car.py` (pictures of the clean model) |
@@ -1004,6 +1010,7 @@ Everything starts with `ffv_`. Every one is read carefully: anything missing or 
 | `ffv_steer` | Touch steering: `stick` or `buttons` (new in Stage 12) |
 | `ffv_bumps` | Bumps between cars: `shunt` (the usual) or `classic` (new in Stage 13) |
 | `ffv_pits` | Pit stops everyone must make, in races of 5 laps or more: `true` (the usual) or `false` (new in Stage 14) |
+| `ffv_camShake` | Camera shake: `true` (the usual) or `false`, which keeps the picture steady (new in Stage 17) |
 
 Racing a friend over Wi-Fi saves nothing new, on the device or anywhere else (it uses your saved team, laps and rivals, like any race).
 
@@ -1030,7 +1037,7 @@ is doing (`updateEngine`), and it turns that into sound:
 | Gear changes | Up: the engine is cut for 85 ms, then a pop. Down: a 130 ms blip of revs and a bark. Lifting off at high revs: pops and crackles, and the turbo letting go | The gear changing; GO let go |
 | Turbo and electric motor | A sine that spools up slowly with GO held; a triangle wave that follows the car's speed and is loudest on the brakes (harvesting) | Revs, speed, the brake pedal |
 | Tyres | Narrow-band noise: a squeal that grows with how far past their grip the tyres are, and a chirp at the first bite of hard braking at speed | `latK` and `brakeK` on the car (set for the sounds only) |
-| Kerbs, grass, gravel | A buzz at the rate the wheels cross the kerb's ridges; a rumble on grass; a brighter one with crunching stones on gravel | The suspension's bumps; the surface under the car |
+| Kerbs, grass, gravel | A buzz at the rate the wheels cross the kerb's ridges, and (Stage 17) a soft low thump the moment a wheel climbs one; a rumble on grass; a brighter one with crunching stones on gravel | The suspension's bumps; the surface under the car |
 | Wind, air intake | Low-passed noise that rises with speed; band-passed noise that follows the revs (loud in the cockpit) | Speed; revs and GO |
 | Rivals | The nearest three (two each with two players), each from its own side, quieter and duller with distance, with a Doppler shift, and a whoosh as one goes by or is passed. A car keeps its own voice while it is near | Where the other cars are |
 | Crowd | A wobbling murmur within about a hundred metres of a grandstand (`crowdNear` in `race.js`, from the circuit's own list of stands) | Where you are on the lap |
@@ -1090,13 +1097,119 @@ Settings says, and takes the Bumps line out of Settings.
   car alongside its room, and drift back to their line after a push.
 - The numbers are all in one place (`SHUNT` in `race.js`): the box, the bounce, the two caps, how soon they come
   back, the scrub, and the twitch of the nose for each level of rivals.
-- A bump you are in shakes the camera a little, shakes the controller (not on the TV app, which has no shake) and
+- A bump you are in shakes the camera a little (not with "Camera shake: Off"), shakes the controller (not on the TV app, which has no shake) and
   makes a thud, with a scrape for a side bump, from the side it came from.
+- A harder bump throws a few bits of carbon and paint and a puff of smoke, and a harder one still can bend a wheel
+  (Stage 17: see "The cars feel physical"). Looks only.
 - **Grip, steering and braking are never touched.** Only speed and place change, and only at the moment of a bump.
 
 **Classic** (`classicBumps`) is the game exactly as it was before Stage 13, not a line changed: cars are round
 (2.6 m), you are pushed out of a rival's way and lose a little speed, and on open circuits the rivals pass through
 each other.
+
+## The cars feel physical: dip, kerbs, bits, smoke and a bent wheel (Stage 17)
+
+**Everything in this section changes only what you see and hear.** Grip, top speed, braking, steering, lap times, the
+rivals, the bumps themselves, pit stops, DRS, weather, worn tyres and Wi-Fi racing are as they were. How that was
+checked is at the end.
+
+**The body on its springs** (`suspension.js`). The cars already leant in corners and bobbed over kerbs; the racing
+car hardly dipped at all (a third of a degree, lost in the picture). It now has numbers of its own (`RACER`):
+
+- **Braking:** the nose dips and, more than that, the tail comes up: about one degree at full braking (the nose down
+  3 cm, the rear wing up 6 cm). **Pulling away:** the tail squats, about half as much. Both follow how hard the car is
+  really slowing or speeding up, through the same damped spring as before, so they come and go smoothly.
+- **Corners:** the lean is as it was (under two degrees).
+- The car's floor is only three to four centimetres off the road, so its two lowest corners are held clear of the
+  road whatever the dip and the lean add up to (`STOPS`), as a real car's bump stops and plank would hold them.
+- The wheels never move from the road: only the body, the driver's-seat camera that rides on it, and the wishbones
+  between them.
+
+**Kerbs** (`suspension.js`, `race.js`, `soundfx.js`). The wheels already rode the kerb's ridges and the tyres buzzed.
+Now, the moment a wheel climbs a kerb the body gets a short kick up and away from it, which the springs settle, and
+there is a soft low thump. While a wheel is on a kerb at speed the car "rattles" (`susp.rattle`, 0 to 1) and that
+driver's own camera shakes by it: two centimetres at most from the chase cameras, less from the driver's seat (which
+already rides on the body). Two players: each view shakes only for its own car.
+
+**Camera shake: On / Off** (Settings, kept as `ffv_camShake`; On unless you choose otherwise). Off stills every shake
+of the picture: kerbs, bumps, barriers and the buzz at top speed. Nothing else changes.
+
+**Bits and smoke** (`physfx.js`, thrown by `damage.js` and `race.js`).
+
+- A bump hard enough (`BITS_FROM`: about 8 mph of closing speed between cars, or a barrier at 40 mph) throws a handful
+  of thin chips: half carbon, the rest the car's own paint and a few of the other car's. They fly on with the cars,
+  tumble, bounce, slide to a stop and shrink away in about three seconds, with a puff or two of grey smoke where the
+  cars met. (The bigger parts a car can lose, an end plate or a mirror, are as before.)
+- **A locked wheel:** when a car brakes very hard from speed, now and then one front tyre (the inside one, if the car
+  is turning) smokes for a third of a second (`lockSmoke` in `race.js`). It is worked out from how the car is seen to
+  slow, so it is the same for you, the rivals, a friend's car and a replay. Not in rain or snow, not on grass.
+- Each kind is ONE thing to draw however many there are (an instanced shape; the smoke's squares are turned to face
+  each camera just before it draws, so two players each see it properly), and nothing is drawn while none is in the
+  air. The pools are fixed (40 bits, 48 puffs) and made once: nothing is created while racing.
+- **Low graphics has none of it; Medium throws fewer bits than High.** A two-player race runs one level lower, as ever.
+- They are thrown from a bump's own record (`damage.js`), so a replay throws the same bits at the same moment, and in
+  a Wi-Fi race each device throws its own from the marks the host already sends: **no new messages, `PROTO` is still 2.**
+
+**A bent wheel** (`damage.js`, `suspension.js`). A hard knock (`WOBBLE_FROM`: about 16 mph of closing speed, or a
+barrier at 80 mph) that lands within reach of a wheel bends it: its rim leans a few degrees off true and the lean goes
+round with the wheel, so it wobbles (shown turning no faster than the eye can follow). It stays bent until the pit
+crew change the wheels (`freshen` calls `dmg.reset`, which straightens them), and comes back at the right moment in a
+replay. Only the part that spins is leant: the wheel's place on the road, and the grip, are never touched. A bent
+wheel does not slow the car.
+
+**Its own dice.** The new effects never roll `Math.random`, which the rivals and the bumps use: they have a small
+random-number maker of their own (`fxRandom` in `physfx.js`), seeded from each bump's record. So a seeded test race
+gives exactly the same result with or without them.
+
+**How "it drives the same" was checked** (the scripts are in `tools/test/stage17`, which is not in git):
+
+- `ab.mjs`: seven whole races run without drawing (`simForTest`), with seeded dice, on the game before and after:
+  Monza twice, Spa in rain, Monaco, Singapore, Silverstone on Classic bumps, Suzuka in snow without pit stops. Every
+  car's every lap time, the finishing order, every pit stop and where every car ended are the same to the last digit.
+  The one number that differs is how many marks were recorded: a car that has already had its share of scuffs now
+  still records a hard bump, so that it can throw bits and bend a wheel (a record is a list of looks, nothing else).
+- `drawn.mjs`: six DRAWN races stepped a sixtieth of a second at a time with the page's clock replaced, so the game
+  before and after are given exactly the same frames (everything runs: suspension, effects, cameras, the picture):
+  Monza, Spa in rain on High, Monaco, Singapore on Classic bumps, two players on a split screen, and Silverstone in
+  snow on Low. Every car's lap times, place, speed and heading, the bumps, the barrier touches and the dice match
+  exactly, digit for digit (as the old game matches itself run twice); again only the count of marks differs.
+  (three.js names each new object with random letters; in this test those rolls come from dice of their own, so that
+  making two more objects does not shift the race's.)
+- `checks.mjs`: Low graphics throws nothing; a pit stop straightens a bent wheel (your own and a rival's); a replay
+  throws the same bits and bends the same wheel; a night race; two players; Settings keeps "Camera shake".
+  `wifi.mjs`: a Wi-Fi race between two tabs: the bits fly and the same wheels bend on both, the marks and the results
+  agree. `sw.mjs`: the new file is saved for playing offline, and a race starts and throws bits with the network off.
+
+**What it costs** (`drawn.mjs` with `PERF=1`: the first 60 seconds of a race, the pack away from the grid, bumps,
+kerbs and locked wheels, 11 cars; the game before and after are given exactly the same 3,600 frames, with the
+processor slowed four times; three runs each, turn and turn about, started only when nothing else on the Mac was
+using more than 45% of a core):
+
+| Circuit, graphics | | Work each frame, ms (the three runs) | 95th | 99th | Things drawn each frame, average | Most in any frame |
+| --- | --- | --- | --- | --- | --- | --- |
+| Monza, Medium | before | 2.71 (2.71, 2.72, 2.68) | 5.2 | 6.8 | 143.3 | 255 |
+| Monza, Medium | after | 2.74 (2.73, 2.80, 2.74) | 5.2 | 7.0 | 144.0 | 255 |
+| Spa, Medium | before | 3.04 (3.06, 3.04, 3.00) | 5.6 | 7.1 | 168.5 | 266 |
+| Spa, Medium | after | 3.14 (3.14, 3.16, 3.11) | 5.8 | 7.3 | 169.4 | 266 |
+| Monza, High | before | 4.81 (4.83, 4.81, 4.74) | 8.8 | 10.9 | 271.2 | 545 |
+| Monza, High | after | 4.92 (4.90, 5.01, 4.92) | 8.9 | 10.8 | 271.8 | 545 |
+| Spa, High | before | 5.09 (5.05, 5.09, 6.37) | 8.3 | 9.8 | 291.5 | 603 |
+| Spa, High | after | 5.13 (5.10, 5.13, 6.08) | 8.3 | 9.8 | 292.4 | 605 |
+
+- **Work:** 0.03 to 0.11 ms more a frame (the middle of the twelve before-and-after pairs is 0.07 ms, about 2%).
+  (This is the game's own work for a frame with the processor slowed four times, not the time between frames.)
+- **Things drawn:** frame by frame, a little under half the frames draw exactly what they drew before and nearly all
+  the rest one or two more (the bits, the smoke, or both): on average less than one more a frame. The two pools never
+  add more than two. In 32 of the 14,400 frames the count differs by something else (from 2 fewer to 5 more), most
+  likely because the kerb shake moves the camera a centimetre or two, which now and then puts something at the very
+  edge of the picture in or out of view. The bits and smoke are left out of the car's reflections, and they cast no
+  shadows.
+- Low graphics draws nothing new at all.
+- Not measured on the tablet itself: that is for the tablet test.
+
+**Not done:** a bent wheel does not slow the car or pull it to one side (that would change the driving); the smoke is
+not lit by the track's lamps at night (it is simply drawn darker); the new effects have not been tried on the Shield
+TV or a phone, only in the test browser (the code they run is the same).
 
 ## Adding a circuit
 
