@@ -364,6 +364,7 @@ function renderSettings() {
         line('Pit stops', 'pits', opts.pits, [[true, '🔧 On'], [false, 'Off']], 'On: a 5-lap race has one pit stop and a 10-lap race has two, for you and for every rival. Miss one and your tyres wear out. Off: no pit stops at all. (The Extreme championship always has them.)') +
         (FFV.SHUNT_BUILT === false ? '' : line('Bumps', 'bumps', store('bumps', 'shunt') === 'classic' ? 'classic' : 'shunt', [['shunt', '💥 Shunt'], ['classic', 'Classic']], 'Shunt: cars push each other about. Hit from behind, you lurch forward; from the side, you are pushed across the road. Classic: the gentler old way.')) +
         line('Graphics', 'quality', opts.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Auto picks for you. Choose Low if the racing feels jerky. A two-player race runs one step lower.') +
+        line('Camera shake', 'camShake', store('camShake', true) !== false, [[true, 'On'], [false, 'Off']], 'The picture shakes a little on kerbs, in bumps and at top speed. Off keeps it steady.') +
         (window.FFVPad && !FFVPad.shakes ? '' : line('Controller shake', 'rumble', !window.FFVPad || FFVPad.rumbleOn, [[true, 'On'], [false, 'Off']], 'A game controller shakes gently on walls and kerbs.')) +
         line('Two-player screen', 'split', opts.split, [['side', '◧ Side by side'], ['stack', '⬒ Top and bottom']], 'How the screen is split when two people race.') +
         line('TV layout', 'tv', window.FFVPad ? FFVPad.tvSetting() : 'auto', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], 'Bigger words, kept away from the edges of the screen. Auto: on a TV, or a big screen with no touch and no mouse.') +
@@ -381,6 +382,7 @@ document.getElementById('settings').addEventListener('click', e => {
     if (k === 'steer') storeSet('steer2', v === 'stick' ? 'stick' : 'buttons');
     if (k === 'units' && v !== units) { window.toggleUnits(); return; }
     if (k === 'quality') { opts.quality = v; storeSet('raceQuality', v); }
+    if (k === 'camShake') storeSet('camShake', yes);
     if (k === 'rumble' && window.FFVPad) FFVPad.setRumble(yes);
     if (k === 'split') { opts.split = v === 'stack' ? 'stack' : 'side'; storeSet('split', opts.split); }
     if (k === 'tv' && window.FFVPad) FFVPad.setTv(v);

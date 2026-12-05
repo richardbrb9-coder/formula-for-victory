@@ -12,6 +12,7 @@
 //    the road, lies there for a while and then shrinks away. The meshes for the falling pieces come from a small pool.
 // Work is only done at the moment of a bump. The falling pieces are the only thing updated every frame, and only while
 // one is moving. Each bump is described by a small record, so a replay can show the same damage at the same moment.
+// Stage 17: a harder bump also throws a few small bits and a puff of smoke (physfx.js), and can bend a wheel (see below).
 import * as THREE from './lib/three.module.min.js';
 
 // the most damage one car can collect in a race
@@ -19,6 +20,10 @@ const MAX_SCUFFS = 14, MAX_DENTS = 6, MAX_PARTS = 2, MAX_CHIPS = 2;
 const DENT_LIMIT = 0.075;                     // no point of the body ever moves further than this (metres)
 const PIECES = 12, PIECE_STAYS = 8, PIECE_FADES = 1.2;   // falling pieces: how many at once, how long they lie on the road and how long they take to shrink away (seconds)
 const SPLITTER_CUT = 0.85;                    // a splitter only ever loses a corner: the outer end of each half
+// Stage 17: a bump this hard (0 to 1) throws a few small bits of carbon and paint and a puff of smoke (physfx.js), and
+// one harder still, landing within reach of a wheel, bends that wheel: it wobbles until the pit crew change it
+// (suspension.js shows the wobble). Both are looks only, like everything else here.
+const BITS_FROM = 0.3, WOBBLE_FROM = 0.6, WHEEL_REACH = 1.3;
 
 // a small repeatable random-number maker: the same seed always gives the same scratches (so replays match the race)
 function seeded(seed) {
@@ -30,8 +35,9 @@ function seeded(seed) {
 const flat = a => a - Math.PI * Math.round(a / Math.PI);
 
 export class Damage {
-    constructor(scene) {
-        this.scene = scene;
+    constructor(scene, fx = null) {
+        this.scene = scene; this.fx = fx;   // (fx: the flying bits and smoke, see physfx.js)
+        this.other = new THREE.Color();
         // the pool of falling pieces, re-used all race long. A knocked-off part is shown with a copy of its own shape and
         // the car's own materials; a chip of bodywork is a small flat block in the car's paint colour.
         this.box = new THREE.BoxGeometry(1, 1, 1);
@@ -53,6 +59,7 @@ export class Damage {
         const paint = meshes.find(m => m.material === mats.paint && m.geometry.attributes.uv) || null;
         const box = new THREE.Box3(); if (paint) { paint.geometry.computeBoundingBox(); box.copy(paint.geometry.boundingBox); } else box.setFromObject(root);
         const d = { meshes, paint, box, inside: mats.interior || null, parts: [], shell: null, tex: null, ctx: null, W: 0, H: 0, scuffs: 0, dents: 0, lost: 0, chips: 0,
+            wob: new Float32Array(4), wheelAt: model.wheels.slice(0, 4).map(w => [w.position.x, w.userData.side * Math.abs(w.position.z)]), colour: new THREE.Color(racer.design.paint),   // (wob: how bent each wheel is, 0 to 1)
             mPerU: box.max.x - box.min.x, mPerV: 2 * ((box.max.z - box.min.z) + (box.max.y - box.min.y)) * 0.9 };
         // the scuff skin: the same shape as the painted body (it shares its points, so it follows every dent), with its own small picture
         if (paint) {
@@ -108,8 +115,12 @@ export class Damage {
             if (d.lost < MAX_PARTS) d.parts.forEach((p, i) => { const dist = Math.hypot(p.centre.x - this.c.x, p.centre.z - this.c.z); if (!p.lost && dist < best) { best = dist; part = i; } });
             if (part < 0 && d.chips < MAX_CHIPS) part = -2;
         }
-        if (!scuff && !dent && part === -1) return null;
-        const ev = { lx, lz, sev, colour, seed: (Math.random() * 4294967296) >>> 0, scuff, dent, part };
+        // (a car that has had its share of marks still throws bits, and can still bend a wheel, on a hard enough bump. Its
+        // record's seed is then made from the bump's own numbers, not drawn from the race's dice: the race's dice must
+        // fall exactly as they did before Stage 17)
+        const bare = !scuff && !dent && part === -1;
+        if (bare && (light || sev < BITS_FROM)) return null;
+        const ev = { lx, lz, sev, colour, seed: bare ? (Math.imul(Math.round(sev * 1e6) + 1, 2654435761) ^ Math.imul(Math.round(lx * 1e5) + 7, 40503) ^ Math.round(lz * 1e5)) >>> 0 : (Math.random() * 4294967296) >>> 0, scuff, dent, part };
         this.apply(racer, ev, true);
         return ev;
     }
@@ -122,6 +133,18 @@ export class Damage {
         this.edgePoint(d, ev.lx, ev.lz, 0.96);
         if (ends) this.c.z += (rnd() - 0.5) * (d.box.max.z - d.box.min.z) * 0.5; else this.c.x += (rnd() - 0.5) * Math.min(1.4, d.mPerU * 0.3);
         const px = this.c.x, pz = this.c.z;
+        // a hard knock within reach of a wheel bends it (the nearest one)
+        if (ev.sev >= WOBBLE_FROM) {
+            let best = WHEEL_REACH, wi = -1;
+            for (let i = 0; i < d.wheelAt.length; i++) { const dist = Math.hypot(d.wheelAt[i][0] - px, d.wheelAt[i][1] - pz); if (dist < best) { best = dist; wi = i; } }
+            if (wi >= 0) d.wob[wi] = Math.max(d.wob[wi], 0.55 + 0.45 * Math.min(1, (ev.sev - WOBBLE_FROM) / 0.3));
+        }
+        // bits and a puff of smoke fly from where it landed (their own dice, seeded from this bump: a replay throws the same)
+        if (pieces && this.fx && ev.sev >= BITS_FROM) {
+            const c = Math.cos(racer.heading), s = Math.sin(racer.heading), floor = racer.y || 0;
+            this.fx.burst(racer.x + px * c + pz * s, floor + 0.34, racer.z - px * s + pz * c, c * racer.v, -s * racer.v, ev.lx * c + ev.lz * s, -ev.lx * s + ev.lz * c, ev.sev,
+                d.colour, ev.colour ? this.other.set(ev.colour) : null, floor, ev.seed ^ 0x5bd1e995);
+        }
         if (d.paint) this.nearest(d);
         if (ev.scuff && d.paint) { this.scuff(d, this.uv[0], this.uv[1], !ends, ev.sev, ev.colour, rnd); d.scuffs++; }
         if (ev.dent) { this.dent(d, this.c, -ev.lx, -ev.lz, 0.26 + 0.2 * ev.sev, 0.02 + 0.035 * ev.sev); d.dents++; }
@@ -148,7 +171,7 @@ export class Damage {
         }
         if (d.shell) { d.ctx.clearRect(0, 0, d.W, d.H); d.tex.needsUpdate = true; d.shell.visible = false; }
         for (const p of d.parts) p.lost = false;
-        d.scuffs = d.dents = d.lost = d.chips = 0;
+        d.scuffs = d.dents = d.lost = d.chips = 0; d.wob.fill(0);   // (and its wheels run true again)
     }
 
     // ---- where a bump lands ----

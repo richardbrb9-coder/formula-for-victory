@@ -32,7 +32,7 @@ export class Effects {
         for (let i = 0; i < this.SPARKS; i++) this.sparkPos[i * 3 + 1] = -100;
         // speed lines
         this.lines = Array.from({ length: 46 }, () => ({ a: Math.random() * Math.PI * 2, r: Math.random(), speed: 0.6 + Math.random() * 0.8 }));
-        this.shake = 0;
+        this.shake = 0; this.still = false;
         this.enabled = true;
     }
     // a burst of sparks at a point, flying away from 'dir'
@@ -83,7 +83,7 @@ export class Effects {
     }
     // camera shake offset (small, and only when something happens or at very high speed)
     shakeOffset(speedFrac, t) {
-        const s = this.shake * 0.25 + Math.max(0, speedFrac - 0.8) * 0.05;
+        const s = this.still ? 0 : this.shake * 0.25 + Math.max(0, speedFrac - 0.8) * 0.05;   // (still: "Camera shake: Off" in Settings)
         return [Math.sin(t * 61) * s, Math.sin(t * 47 + 1) * s * 0.7];
     }
     // speed lines drawn on a 2D layer over the 3D view, getting stronger with speed (and with slipstream)

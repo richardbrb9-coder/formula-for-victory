@@ -4,6 +4,7 @@ import * as THREE from './lib/three.module.min.js';
 import * as SC from './scenery.js';
 import { Effects } from './effects.js';
 import { Damage } from './damage.js';
+import { PhysFx, fxRandom } from './physfx.js';
 import { buildCockpit } from './cockpit.js';
 import { fitSuspension, updateSuspension, jolt } from './suspension.js';
 import { ReflectionProbe, reflectiveMaterials } from './reflections.js';
@@ -182,7 +183,7 @@ const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14
 //  STATE
 // =====================================================================
 let renderer, scene, camera, raf = null, started = false, lastT = 0;
-let sky = null, sun = null, hemi = null, efx = null, dmg = null, headlight = null, carGlow = null, look = null, elapsed = 0;
+let sky = null, sun = null, hemi = null, efx = null, dmg = null, pfx = null, headlight = null, carGlow = null, look = null, elapsed = 0;
 let timeOfDay = 'day';
 let weatherKind = Object.keys(WEATHERS).includes(store('raceWeather', 'sunny')) ? store('raceWeather', 'sunny') : 'sunny', weather = null;
 // graphics quality: 'auto' picks a level and steps down if the frame rate drops
@@ -381,7 +382,7 @@ function updateReflections() {
         // strength from carmodel.js, e.g. the darker see-through glass, as a multiplier)
         if (tex) for (const m of reflectiveMaterials(r.model)) { if (m.userData.envBase === undefined) m.userData.envBase = m.envMapIntensity; m.envMapIntensity = scene.environmentIntensity * 1.35 * m.userData.envBase; }
     }
-    if (tex) probe.update(scene, race.podium && !race.replay ? podium.group.position : player.holder.position, [player.holder, weather && weather.group, ...(quality === 'high' ? [] : [...world.noProbe, ...rivals.map(r => r.holder)])].filter(Boolean), sky);   // (below High graphics the big buildings and the other cars are left out of the reflections)
+    if (tex) probe.update(scene, race.podium && !race.replay ? podium.group.position : player.holder.position, [player.holder, weather && weather.group, pfx.bits, pfx.smoke, ...(quality === 'high' ? [] : [...world.noProbe, ...rivals.map(r => r.holder)])].filter(Boolean), sky);   // (pfx: the flying bits and the smoke are not worth a place in the reflections)   // (below High graphics the big buildings and the other cars are left out of the reflections)
 }
 // where the sun is in the picture, and how strongly its lens flare shows (sunny days and sunsets only)
 const sunTmp = new THREE.Vector3(), sunUV = new THREE.Vector2(), SUN_SUNSET = new THREE.Color(1, 0.62, 0.32), SUN_DAY = new THREE.Color(1, 0.93, 0.8);
@@ -464,6 +465,7 @@ function drawView() {
     }
 }
 function drawScenes() {
+    pfx.face(camera);   // (the smoke turns to face whichever camera is about to draw it)
     renderer.render(scene, camera);
     if (camMode !== 3 || !player || !player.cockpit) return;
     if (!cockpitScene) {
@@ -543,10 +545,10 @@ function setupRace() {
     }
     if (efx) efx.clear();
     // crash damage (looks only, never how the car drives): every car starts each race as good as new
-    dmg.clearPieces();
+    dmg.clearPieces(); pfx.clear();
     field = [...humans, ...rivals];
     for (const r of field) dmg.fit(r);
-    try { for (const o of dmg.warmUp(player)) { const was = o.visible; o.visible = true; renderer.compile(o, camera, scene); o.visible = was; } } catch (e) { /* made ready at the first bump instead */ }
+    try { for (const o of [...dmg.warmUp(player), ...pfx.warmUp()]) { const was = o.visible; o.visible = true; renderer.compile(o, camera, scene); o.visible = was; } } catch (e) { /* made ready at the first bump instead */ }
     race = { phase: net ? 'wait' : 'lights', t: 0, lightsT: 0, raceTime: 0, results: null, tape: [], tapeTimes: [], hits: [], flagFrom: null, flagFor: [],
         limit: null, star: null, chaser: null, chased: null };   // (flagFrom: when the chequered flag came out; flagFor: when each car took it; limit: two players, when the race ends if the second driver is not home; star: the driver the replay follows; chaser and chased: see JEOPARDY)
     // boosts and pit stops: everyone starts with a full set of boosts; in a race with pit stops every car must make
@@ -1529,6 +1531,36 @@ function updateCars(dt) {
             w.rotation.y = (side < 0 ? Math.PI : 0) + (front ? r.steer : 0);
         }
         updateSuspension(r, dt, race && race.replay ? null : roadHeight);   // (replays: the body still leans and dips, without road bumps)
+        lockSmoke(r, dt);
+    }
+}
+// TYRE SMOKE FROM A LOCKED WHEEL (looks only: the brakes and the grip are never touched). Now and then, when a car brakes
+// very hard from speed, one front tyre (the inside one, if it is turning) smokes for a moment. Worked out from how the car
+// is seen to slow, so it is the same for you, the rivals, a friend's car over Wi-Fi and a replay. Not in the wet, not
+// on the grass, not on Low graphics, and only for cars near a camera. Its dice are its own (see physfx.js).
+const LOCK = { from: -14, speed: 26, rest: 2.5, every: 0.04, near: 85 * 85 };
+function lockSmoke(r, dt) {
+    const s = r.susp; if (!s || !pfx.level) return;
+    const hard = s.accel < LOCK.from && r.v > LOCK.speed && !r.onGrass && !r.pit && weatherKind !== 'rain' && weatherKind !== 'snow';
+    s.lockRest = Math.max(0, (s.lockRest || 0) - dt);
+    if (hard && !s.lockWas && !s.lockRest) {
+        s.lockRest = LOCK.rest;
+        if (fxRandom() < (r.isPlayer ? Math.max(0.3, Math.min(0.85, (r.v - 20) / 50)) : 0.3) && (r.isPlayer || r.holder.visible && camDist2(r.x, r.z) < LOCK.near)) {
+            s.lockT = 0.26 + fxRandom() * 0.2; s.lockE = 0;
+            s.lockSide = Math.abs(r.steer) > 0.02 ? Math.sign(r.steer) : fxRandom() < 0.5 ? 1 : -1;   // (r.steer: positive is left; the wheel on the inside of the turn carries least weight)
+        }
+    }
+    s.lockWas = hard;
+    if (!(s.lockT > 0)) return;
+    if (s.accel > -7 || r.v < 10) { s.lockT = 0; return; }
+    s.lockT -= dt; s.lockE += dt;
+    if (s.lockE < LOCK.every) return;
+    s.lockE = 0;
+    const c = Math.cos(r.heading), sn = Math.sin(r.heading);
+    for (const w of r.model.wheels) {
+        if (!w.userData.front || w.userData.side * s.lockSide > 0) continue;   // (side: +1 is the car's right)
+        const lx = w.position.x - 0.25, lz = w.position.z;
+        pfx.puff(r.x + lx * c + lz * sn, r.y + 0.22, r.z - lx * sn + lz * c, c * r.v * 0.45, -sn * r.v * 0.45, 0.5, 0.4, 0.7);
     }
 }
 // How high the ground is under a wheel: flat road with the faintest ripple, ridged kerbs on the corners, bumpy grass
@@ -1831,7 +1863,7 @@ function startPodium() {
     race.podiumAt = null;
     race.podium = { t: 0, top, party: stepped && !matchMedia('(prefers-reduced-motion: reduce)').matches };
     outsideViews(); fitViews();                                // (seen from outside, on the whole screen)
-    stopEngines(); if (efx) efx.clear(); dmg.clearPieces();
+    stopEngines(); if (efx) efx.clear(); dmg.clearPieces(); pfx.clear();
     if (window.playSound) window.playSound(stepped ? 'bigcheer' : 'cheer');   // the crowd, as the cars go up on the steps
     podiumScene();
     // the sheet under the cars: who came where, each lap and the race time. Second, first, third, the same way round as the steps.
@@ -1888,7 +1920,7 @@ function podiumFrame(dt) {
     camPos.copy(camera.position); camLook.copy(podiumLook);
     followSun(P.x, P.z, P.y); tunnelLight(dt, 0); world.update(dt);
     if (weather) weather.update(dt, camera.position, 0, 0);
-    efx.update(dt); drawConfetti(P, dt); flagFrame(dt);
+    efx.update(dt); pfx.update(dt); drawConfetti(P, dt); flagFrame(dt);
     drawFrame();
 }
 
@@ -1940,11 +1972,12 @@ function startReplay() {
     bar.hidden = false; document.getElementById('race-stage').classList.add('replaying');
     stopEngines();
     if (efx) efx.clear();
+    pfx.clear();
     nextShot(race.replay);
 }
 function stopReplay() {
     if (!race || !race.replay) return;
-    replayHits(Infinity, false); dmg.clearPieces();                  // all the race's damage is back on the cars
+    replayHits(Infinity, false); dmg.clearPieces(); pfx.clear();     // all the race's damage is back on the cars
     const again = race.replay.again; race.replay = null; if (!again) ownViews(); fitViews();
     if (race.podium) { efx.clear(); as(seats[0], podiumScene); }
     const bar = document.getElementById('race-replay'); if (bar) bar.hidden = true;
@@ -1994,7 +2027,7 @@ function replayHits(t, pieces) {
 }
 function replayFrame(dt) {
     const R = race.replay, len = race.tapeTimes[race.tapeTimes.length - 1] - race.tapeTimes[0];
-    R.t += dt; if (R.t >= len) { R.t = 0; R.cam = null; R.hit = 0; for (const c of field) dmg.reset(c); dmg.clearPieces(); }       // loops round to the start
+    R.t += dt; if (R.t >= len) { R.t = 0; R.cam = null; R.hit = 0; for (const c of field) dmg.reset(c); dmg.clearPieces(); pfx.clear(); }       // loops round to the start
     replayPose(R.t); replayHits(R.t, true); updateCars(dt);
     // the director: cut to the next shot every few seconds (a trackside shot lasts until the cars have passed)
     R.shotT += dt;
@@ -2059,6 +2092,10 @@ function tunnelLight(dt, f = samples[player.idx].tunnel) {
     scene.environmentIntensity = look.light.env * (1 - 0.7 * tunnelNow);
     if (weather) weather.group.visible = tunnelNow < 0.5;
 }
+// A light shake of this driver's own camera while their car is on a kerb (metres, up and down: a couple of centimetres
+// at most). Settings has "Camera shake: On / Off" (ffv_camShake): Off stills this and every other shake of the picture.
+let camShake = true;
+function kerbRattle(r) { const k = camShake && r.susp && !r.cut ? r.susp.rattle : 0; return k ? Math.sin(elapsed * 83) * k * 0.02 + Math.sin(elapsed * 131 + 1) * k * 0.008 : 0; }
 function placeCamera(snap = false, dt = 0.016) {
     const r = player, fx = Math.cos(r.heading), fz = -Math.sin(r.heading);
     const [back, up, ahead] = camMode === 0 ? [8.2, 3.1, 7] : [5.4, 1.9, 8];
@@ -2075,7 +2112,7 @@ function placeCamera(snap = false, dt = 0.016) {
         // the camera rides with the body (like a camera fixed inside a real car), so the dash and bonnet stay still in view
         r.holder.updateMatrixWorld(); const onBody = r.susp ? r.susp.sprung : r.holder; onBody.localToWorld(eye); onBody.localToWorld(ahead);
         camera.position.copy(eye);
-        if (efx) { const [sx, sy] = efx.shakeOffset(r.v / r.perf.vmax, elapsed); camera.position.y += sy * 0.25; ahead.x += sx * 0.5; }
+        if (efx) { const [sx, sy] = efx.shakeOffset(r.v / r.perf.vmax, elapsed); camera.position.y += sy * 0.25 + kerbRattle(r) * 0.35; ahead.x += sx * 0.5; }
         camera.lookAt(ahead);
         camera.fov = viewFov((camMode === 3 ? 66 : 62) + Math.min(10, Math.max(0, r.v - 30) * 0.18)); camera.updateProjectionMatrix();
         if (camMode === 3) { const gs = gearState(r), u = window.getUnits ? window.getUnits() : 'mph'; ck.update({ steer: window.__ckSteer ?? r.steer, pos: mode === 'race' && race && !race.grid ? positionOf(r) : 0, lap: mode === 'race' ? Math.min(raceLaps(), Math.max(1, r.lap + 1)) : mode === 'trial' ? Math.max(1, r.lap + 1) : 0, laps: mode === 'race' ? raceLaps() : 0, speed: Math.abs(r.v) * (u === 'mph' ? 2.23694 : 3.6), mps: Math.abs(r.v), rpm: 0.18 + gs.inGear * 0.78, gear: gs.gear, weather: weatherKind }, dt); }
@@ -2088,7 +2125,7 @@ function placeCamera(snap = false, dt = 0.016) {
     else if (window.__camLook) { const [bearing, pitch = 0, h = 3] = window.__camLook, b = bearing * Math.PI / 180, e = pitch * Math.PI / 180; camPos.set(r.x, r.y + h, r.z); camLook.set(r.x + Math.sin(b) * Math.cos(e) * 100, r.y + h + Math.sin(e) * 100, r.z - Math.cos(b) * Math.cos(e) * 100); }   // testing only: look towards a compass bearing (to check the horizon)
     else if (window.__aerial) { camPos.set(r.x + window.__aerial * 0.6, r.y + window.__aerial, r.z + window.__aerial * 0.6); camLook.set(r.x, r.y, r.z); }   // testing only
     camera.position.copy(camPos);
-    if (efx) { const [sx, sy] = efx.shakeOffset(r.v / r.perf.vmax, elapsed); camera.position.x += sx; camera.position.y += sy; }
+    if (efx) { const [sx, sy] = efx.shakeOffset(r.v / r.perf.vmax, elapsed); camera.position.x += sx; camera.position.y += sy + kerbRattle(r); }
     camera.lookAt(camLook);
     camera.fov = viewFov(60 + Math.min(14, Math.max(0, r.v - 30) * 0.25) + (r.slip ? 3 : 0) + (r.boostOn ? 4 : 0)); camera.updateProjectionMatrix();   // (the view opens out a little in a slipstream or a boost)
 }
@@ -2318,8 +2355,9 @@ function updateEngine() {
     const lock = hard ? Math.min(1, (r.v - 25) / 30) * (0.2 + 0.5 * Math.max(0, 1 - (now - engine.brakeAt) / 0.5)) : 0;
     const slip = r.sliding ? Math.min(1, 0.55 + ((r.latK || 0) - 1.6) * 0.5) : Math.max(0, Math.min(0.4, ((r.latK || 0) - 0.8) / 0.6));
     engine.fx.update({ v: r.v, vmax: r.perf.vmax, gear: gs.gear, rpm: 0.18 + gs.inGear * 0.78, gas: !!r.throttle, gasK: r.gasK || 0, brake: r.brakeK || 0, slip, lock,
-        onKerb: !!(r.susp && Math.max(...r.susp.bumps) > 0.025), surface: r.onGrass ? (r.onGravel ? 'gravel' : 'grass') : 'road',
+        onKerb: !!(r.susp && Math.max(...r.susp.bumps) > 0.025), kerbHit: r.susp ? r.susp.kerbHit : 0, surface: r.onGrass ? (r.onGravel ? 'gravel' : 'grass') : 'road',
         cockpit: camMode === 3 && !r.cut, engineOn, soundOn, crowd: crowdNear(r), tunnel: tunnelNow, rivals: rv });
+    if (r.susp) r.susp.kerbHit = 0;   // (the thump of climbing a kerb has been heard)
 }
 const startEngines = () => each(() => startEngine()), stopEngines = () => each(() => stopEngine());   // (two players: one each, in one shared mix)
 // (stopping takes every part of the sound apart, so nothing is left behind from race to race)
@@ -2465,7 +2503,7 @@ function updateEffects(dt, lead = true) {   // (lead: the first seat of the fram
             efx.puff(c.x - cx * cb + cz * sd * 0.75, c.z - cz * cb - cx * sd * 0.75, weatherKind === 'rain' ? 'spray' : 'powder', c.v * cx, c.v * cz);
         }
     }
-    if (lead) { if (weather) weather.update(dt, camera.position, r.v * fwdX, r.v * fwdZ); efx.update(dt); dmg.update(dt); }
+    if (lead) { if (weather) weather.update(dt, camera.position, r.v * fwdX, r.v * fwdZ); efx.update(dt); dmg.update(dt); pfx.update(dt); }
     const live = splitNow();
     efx.drawSpeedLines(player.cut ? 0 : r.v / r.perf.vmax, !player.cut && (r.slip || r.boostOn), dt, live ? seatRect(seat) : null);   // (none from the trackside camera; two players: in this driver's own part of the screen)
     if (!live) efx.lensDrops(dt, weatherKind === 'rain' && camMode < 2);
@@ -2853,6 +2891,7 @@ function loadCircuit(c) {
 function setAtmosphere(theme) {
     // (the circuit's own sky, horizon, haze and light, for this weather: see backdrop.js)
     const th = look = BD.lookFor(TRACK, weatherLook(SC.lookFor(theme, timeOfDay), weatherKind)), low = quality === 'low';
+    if (pfx) pfx.tone = timeOfDay === 'night' ? 0.42 : timeOfDay === 'sunset' ? 0.8 : 1;   // (tyre smoke is not lit by anything: darker at night)
     if (sky) { scene.remove(sky); sky.material.dispose(); }
     sky = BD.makeSky(th, low, () => { if (TRACK && TRACK.theme === theme && look === th) setAtmosphere(theme); }); scene.add(sky);   // (made again when its photo arrives)
     // distant scenery fades into exactly the colour of the bottom of the sky, so there is no edge where it ends
@@ -2920,6 +2959,7 @@ function applyQuality(q) {
     if (probe && q !== quality) { probe.dispose(); probe = null; }   // (made again at the right size)
     const skyChanges = (q === 'low') !== (quality === 'low');
     quality = q; SC.setDetail(q !== 'low');
+    if (pfx) pfx.setLevel(q === 'low' ? 0 : q === 'medium' ? 1 : 2);   // (the flying bits and tyre smoke: none on Low, fewer on Medium)
     const Q = SC.QUALITY[q];
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pixelRatio) * (split ? SPLIT_SHARP : 1));   // (two players: a touch less sharp, to pay for drawing the scene twice)
     const wantShadows = Q.shadows > 0;
@@ -2950,7 +2990,7 @@ function init() {
     // the speed lines are drawn on a see-through layer over the 3D view
     const overlay = document.createElement('canvas'); overlay.className = 'race-fx';
     canvas.after(overlay);
-    efx = new Effects(scene, overlay); weather = new Weather(scene); dmg = new Damage(scene);
+    efx = new Effects(scene, overlay); weather = new Weather(scene); pfx = new PhysFx(scene); dmg = new Damage(scene, pfx);   // (pfx: the bits and smoke of a bump, and the smoke off a locked tyre: physfx.js)
     // headlights for night races (one light that follows your car)
     headlight = new THREE.SpotLight(0xfff4e0, 60, 90, 0.45, 0.5, 1.4); headlight.visible = false;
     carGlow = new THREE.PointLight(0xc8d8ff, 18, 14, 1.6); carGlow.visible = false;   // like light from street lamps falling on your car
@@ -2997,6 +3037,7 @@ export function start(opts) {
     if (!renderer) return false;
     // (these can also be changed on the Settings screen between races)
     soundOn = store('raceSound', true) !== false; engineOn = store('raceEngine', true) !== false; helpOn = store('raceHelp', true) !== false; bumps = store('bumps', 'shunt') === 'classic' ? 'classic' : 'shunt';
+    camShake = store('camShake', true) !== false; efx.still = !camShake;   // ("Camera shake" in Settings: Off keeps the picture steady)
     document.getElementById('race-stage').classList.toggle('steer-stick', steerMode() === 'stick'); stickLetGo();
     document.getElementById('race-sound').classList.toggle('active', soundOn);
     document.getElementById('race-engine').classList.toggle('active', engineOn);
@@ -3089,6 +3130,8 @@ const netApi = {
 // for testing: drive automatically along the racing line
 export function autopilot(on) { window.__autopilot = on; }
 export function drawCountForTest() { const i = renderer.info.render; return { calls: i.calls, triangles: i.triangles }; }   // testing only: what the last frame drew (shadows, reflections and the picture)
+export function fxForTest(k = 0) { const r = field[k], s = r && r.susp; return { ...pfx.count(), level: pfx.level, shake: camShake, rattle: s && +s.rattle.toFixed(3), kerbOn: s && s.kerbOn, lockT: s && +(s.lockT || 0).toFixed(2), accel: s && +s.accel.toFixed(1), lat: s && +s.lat.toFixed(1), wob: r && r.damage ? Array.from(r.damage.wob, x => +x.toFixed(2)) : null, spin: r ? r.model.wheels.map(w => +w.userData.spin.rotation.x.toFixed(3)) : null }; }   // testing only: the bits, the smoke, the kerb rattle and the bent wheels
+export function wobbleForTest(k = 0, i = 0, amount = 1) { const r = field[k]; if (!r || !r.damage) return null; r.damage.wob[i] = amount; return Array.from(r.damage.wob); }   // testing only: bend a wheel (0 front right, 1 front left, 2 rear right, 3 rear left)
 export function suspDebug() { const s = player && player.susp; return s && { pitch: +s.pitch.toFixed(4), roll: +s.roll.toFixed(4), heave: +s.heave.toFixed(4), heat: +s.heat.toFixed(2), bumps: s.bumps.map(b => +b.toFixed(3)), parts: s.corners.length || (s.links ? s.links.length : 0) }; }
 export function qualiForTest() { return quali && { ...quali, order: qualiOrder(), grid: gridOrder }; }   // testing only
 export function simLapForTest(f) { return simLap(f); }   // testing only

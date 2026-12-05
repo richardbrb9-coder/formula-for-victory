@@ -135,7 +135,7 @@ export class RaceSound {
     // is it time to be told the news again? (about thirty times a second is plenty for the ear, and half the work)
     due() { return !this.stopped && (this.offline || this.ctx.currentTime - this.lastT >= 0.028); }
     // s: { v, vmax, gear, rpm (0 to 1), gas (GO is down), gasK (how far, 0 to 1), brake (0 to 1), slip and lock (the tyres:
-    //      0 to 1), onKerb, surface ('road', 'grass' or 'gravel'), cockpit, engineOn, soundOn, crowd (0 to 1: how near a
+    //      0 to 1), onKerb, kerbHit (0 to 1, the moment a wheel climbs a kerb), surface ('road', 'grass' or 'gravel'), cockpit, engineOn, soundOn, crowd (0 to 1: how near a
     //      grandstand), tunnel (0 to 1), rivals: [{ key, dist, side (-1 to 1), ahead (metres in front), closing, v, vmax }] }
     update(s) {
         const ctx = this.ctx, t = ctx.currentTime;
@@ -187,6 +187,8 @@ export class RaceSound {
         const gravel = s.surface === 'gravel', offRoad = gravel || s.surface === 'grass', roll = Math.min(1, v / 25);
         k(this.kerbG.gain, loud * (s.onKerb && v > 5 ? 0.05 : 0), 0.02); k(this.kerb.frequency, clamp(v / 0.375, 20, 400), 0.03);
         k(this.ground.g.gain, loud * ((offRoad ? (gravel ? 0.12 : 0.09) : 0) + (s.onKerb ? 0.04 : 0)) * roll, 0.05); k(this.ground.f.frequency, gravel ? 1350 : 650, 0.08);
+        // (a wheel has just climbed a kerb: a soft low thump under the buzz. kerbHit: 0 to 1, how fast the car met it)
+        if (s.kerbHit > 0 && loud && t > (this.nextThump || 0)) { this.nextThump = t + 0.12; this.burst(t, { type: 'lowpass', freq: 170, to: 70, q: 0.9, len: 0.03, rise: 0.004, decay: 0.035, vol: 0.16 + 0.22 * Math.min(1, s.kerbHit), dest: ck ? this.inside : this.outside }); }
         if (gravel && loud && v > 6 && t > this.nextCrunch) {   // gravel: stones crunching and pinging under the car
             this.nextCrunch = t + 0.05 + Math.random() * 0.08;
             this.burst(t + Math.random() * 0.03, { freq: 1100 + Math.random() * 2400, q: 2.2, vol: (0.07 + Math.random() * 0.09) * roll, decay: 0.012 });
