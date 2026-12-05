@@ -7,8 +7,25 @@ import * as THREE from './lib/three.module.min.js';
 
 export async function loadMeshPack(url) {
     const res = await fetch(url); if (!res.ok) throw new Error('mesh pack: ' + res.status);
-    const buf = await res.arrayBuffer(), n = new DataView(buf).getUint32(0, true);
-    return { head: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), data: buf.slice(4 + n) };
+    const buf = await res.arrayBuffer(), n = buf.byteLength >= 4 ? new DataView(buf).getUint32(0, true) : -1;
+    if (n < 2 || 4 + n > buf.byteLength) throw new Error('mesh pack: cut short');
+    const pack = { head: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), data: buf.slice(4 + n) };
+    check(pack);
+    return pack;
+}
+// A file cut short or damaged on the way is turned away here (so the next try fetches it again), not part-way through
+// building a car: every part's numbers must lie inside the file, and every triangle's corners inside its part.
+function check({ head: h, data }) {
+    const bad = why => { throw new Error('mesh pack: ' + why); }, int = v => Number.isInteger(v) && v >= 0;
+    if (!h || !(h.scale > 0) || !Array.isArray(h.parts) || !Array.isArray(h.lods) || !h.meta || !h.tyres) bad('no list');
+    for (const e of h.parts) {
+        if (!e || !int(e.o) || !int(e.nv) || !int(e.ni) || e.o % 2 || e.ni % 3) bad('a part is damaged');
+        let at = e.o + e.nv * 6; at += at % 4;
+        if (at + e.nv * 4 + e.ni * 2 > data.byteLength) bad('cut short');
+        const I = new Uint16Array(data, at + e.nv * 4, e.ni); for (let i = 0; i < I.length; i++) if (I[i] >= e.nv) bad('a part is damaged');
+    }
+    for (const l of h.lods) if (!Array.isArray(l) || l.some(i => !h.parts[i])) bad('a level of detail is damaged');
+    for (const k of ['front', 'rear']) if (!Array.isArray(h.tyres[k]) || h.tyres[k].some(p => !Array.isArray(p) || p.length < 2)) bad('a tyre is damaged');
 }
 const tint = new THREE.Color();
 // Join parts of a pack into ONE shape (one thing to draw).
