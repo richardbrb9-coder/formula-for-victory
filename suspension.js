@@ -2,6 +2,7 @@
 // squats when accelerating, leans out of corners and bounces over kerbs and grass, while the wheels stay on the road.
 // It is worked out from how each car's speed and direction change, so it works the same for you, the rivals and replays.
 // It only changes how the cars look: the driving is exactly the same.
+// Stage 17 added: the Formula racer's own dip and squat, the kick and rattle of a kerb, and a bent wheel's wobble.
 // The player's car also gets the real parts you can see through the wheels and under the car: wishbones, coil springs
 // and dampers, which move with each wheel.
 import * as THREE from './lib/three.module.min.js';
@@ -12,6 +13,19 @@ const PIVOT_Y = 0.45;                         // the body leans around a point a
 const PITCH = { w: 8.5, z: 0.5, k: 0.0042, max: 0.045 };   // per m/s² of speeding up / slowing down
 const ROLL = { w: 9.5, z: 0.45, k: 0.0034, max: 0.055 };      // per m/s² of cornering
 const HEAVE = { w: 13, z: 0.42 };
+// THE FORMULA RACER (Stage 17). It is low and stiff, so it has numbers of its own, in step with what it is asked to do:
+//  - braking: the nose dips and, more than that, the tail comes up (the front springs are hard against their stops, the
+//    rear ones let go), up to about one degree at full braking. Speeding up: the tail squats, about half as much.
+//  - cornering: it leans out as before, under two degrees.
+//  - its floor is three to four centimetres off the road, so whatever it does it is held clear of the road (STOPS:
+//    the low front corner and the low rear corner of the body: how far out they are, and how far each may drop).
+// Everything here is still only how the car looks. (k: radians for each m/s² of slowing, speeding up or cornering.)
+const RACER = { dive: 0.00082, diveMax: 0.0185, squat: 0.00062, squatMax: 0.008, roll: 0.00119, lift: 1.0 };
+const STOPS = { fx: 2.3, fz: 0.9, fd: 0.022, rx: 2.5, rz: 0.55, rd: 0.036 };
+// a kerb counts as a kerb from this height under a wheel (grass and the road's own ripple are lower)
+const KERB = 0.025;
+// a wheel bent by a hard knock: how far its rim leans off true (radians) at the worst, and how fast it can be seen to turn
+const WOBBLE = 0.085, WOBBLE_RATE = 15;
 
 // Split a race car into the body (on springs) and the wheels, and add the suspension parts if asked.
 export function fitSuspension(racer, parts = false) {
@@ -25,7 +39,8 @@ export function fitSuspension(racer, parts = false) {
     g.add(sprung);
     const R = racer.model.wheelR || racer.design.wheel;   // (wheelR: a model whose tyres are not quite the design's size says so, and they still sit on the road)
     const s = { sprung, pitch: 0, pitchV: 0, roll: 0, rollV: 0, heave: 0, heaveV: 0, lastV: 0, lastH: null, accel: 0, lat: 0,
-        bumps: wheels.map(() => 0), heat: 0, corners: [], R, links: null, stiff: links ? 0.35 : racer.model.lean || 1 };   // (stiff: a Formula racer hardly leans or dips at all; a tall Off-roader leans and dips more)
+        bumps: wheels.map(() => 0), heat: 0, corners: [], R, links: null, stiff: links ? 0.35 : racer.model.lean || 1,
+        racer: !!links, kerbOn: 0, kerbHit: 0, kerbRest: 0, rattle: 0, wobA: 0, wobOn: false };   // (stiff: a Formula racer hardly leans or dips at all; a tall Off-roader leans and dips more)
     if (live.length) { s.links = links; for (const m of live) { m.matrixAutoUpdate = false; m.frustumCulled = false; } }
     else if (parts && !axles.length) { const fr = carFrame(racer.design); s.corners = wheels.map(w => buildCorner(g, w, racer.model.mats, R, racer.design, fr.pr)); }
     racer.susp = s;
@@ -120,12 +135,17 @@ export function updateSuspension(r, dt, road) {
     const clamp = (v, m) => Math.max(-m, Math.min(m, v));
     // the nose rises under power and dips under braking; the body leans out of the corner
     // (never so far that the nose or tail would touch the road)
-    const pMax = Math.min(PITCH.max, (r.design.ride || 0.1) * 0.75 / (r.design.L / 2)) * s.stiff;
-    spring(s, PITCH, clamp(s.accel * PITCH.k * s.stiff, pMax), dt, 'pitch');
-    spring(s, ROLL, clamp(s.lat * ROLL.k * s.stiff, ROLL.max), dt, 'roll');
+    const pMax = s.racer ? RACER.diveMax : Math.min(PITCH.max, (r.design.ride || 0.1) * 0.75 / (r.design.L / 2)) * s.stiff;
+    if (s.racer) {
+        spring(s, PITCH, s.accel < 0 ? Math.max(-RACER.diveMax, s.accel * RACER.dive) : Math.min(RACER.squatMax, s.accel * RACER.squat), dt, 'pitch');
+        spring(s, ROLL, clamp(s.lat * RACER.roll, ROLL.max), dt, 'roll');
+    } else {
+        spring(s, PITCH, clamp(s.accel * PITCH.k * s.stiff, pMax), dt, 'pitch');
+        spring(s, ROLL, clamp(s.lat * ROLL.k * s.stiff, ROLL.max), dt, 'roll');
+    }
     // bumps under each wheel, from the road
     const w = r.model.wheels, c = Math.cos(r.heading), sn = Math.sin(r.heading);
-    let sum = 0, front = 0, rear = 0, left = 0, right = 0;
+    let sum = 0, front = 0, rear = 0, left = 0, right = 0, on = 0;
     for (let i = 0; i < w.length; i++) {
         const lx = w[i].position.x, lz = w[i].userData.side * Math.abs(w[i].position.z);
         const wx = r.x + lx * c + lz * sn, wz = r.z - lx * sn + lz * c;       // the wheel's place on the ground
@@ -135,17 +155,47 @@ export function updateSuspension(r, dt, road) {
         sum += s.bumps[i];
         if (w[i].userData.front) front += s.bumps[i]; else rear += s.bumps[i];
         if (w[i].userData.side > 0) right += s.bumps[i]; else left += s.bumps[i];
+        if (s.bumps[i] > KERB) on |= 1 << i;
     }
+    // KERBS. The moment a wheel climbs one the body gets a short kick up and away from it, which the springs then settle;
+    // and while any wheel is on one at speed the car 'rattles' (0 to 1: race.js shakes the driver's camera a little by it).
+    // (one kick as it climbs on, not one for every ridge: no more than three a second)
+    const speed = Math.abs(r.v), fresh = on & ~s.kerbOn; s.kerbOn = on; s.kerbRest = Math.max(0, s.kerbRest - dt);
+    if (fresh && road && speed > 8 && !s.kerbRest) {
+        s.kerbRest = 0.33;
+        const kk = Math.min(1, speed / 45); let side = 0;
+        for (let i = 0; i < w.length; i++) if (fresh & (1 << i)) side += w[i].userData.side;
+        s.heaveV += 0.13 * kk; s.rollV -= Math.sign(side) * 0.3 * kk * (s.racer ? 0.5 : 1); s.kerbHit = Math.max(s.kerbHit, kk);
+    }
+    const rt = on && road && speed > 8 ? Math.min(1, speed / 55) : 0;
+    s.rattle += (rt - s.rattle) * Math.min(1, dt * (rt > s.rattle ? 30 : 6)); if (!(s.rattle > 0.002)) s.rattle = 0;   // (and never a broken number)
+    // A BENT WHEEL. damage.js keeps which wheels have had a hard knock (wob: 0 to 1 each), until the pit crew change
+    // them. The rim leans off true and the lean goes round with the wheel, so it wobbles. (Shown turning no faster than
+    // the eye can follow.) Only the part that spins is leant: the wheel's place on the road is never touched.
+    const wob = r.damage && r.damage.wob;
+    if (wob && (wob[0] > 0 || wob[1] > 0 || wob[2] > 0 || wob[3] > 0)) {
+        s.wobA += Math.min(speed / s.R, WOBBLE_RATE) * dt; if (!(s.wobA < 1e4)) s.wobA = 0;
+        for (let i = 0; i < w.length; i++) { const sp = w[i].userData.spin, a = (wob[i] || 0) * WOBBLE; if (sp) { sp.rotation.x = a * Math.cos(s.wobA + i * 1.9); sp.rotation.y = a * Math.sin(s.wobA + i * 1.9); } }
+        s.wobOn = true;
+    } else if (s.wobOn) { for (let i = 0; i < w.length; i++) { const sp = w[i].userData.spin; if (sp) { sp.rotation.x = 0; sp.rotation.y = 0; } } s.wobOn = false; }
     // the body follows the bumps through the springs (softened), and tips over them
     spring(s, HEAVE, sum / w.length * 0.6, dt, 'heave');
     const L = r.design.L * 0.6, W = r.design.W * 0.85;
     const pitch = clamp(s.pitch + (front - rear) / 2 / L * 0.6, pMax * 1.2), roll = clamp(s.roll - (right - left) / 2 / W * 0.6, ROLL.max * 1.2);
+    // (the Formula racer: as the nose dips the whole body comes up a little, so it is the tail that rises most; and its
+    // low corners are held off the road, as a real car's bump stops and plank would hold them)
+    let heave = s.heave;
+    if (s.racer) {
+        if (pitch < 0) heave -= pitch * RACER.lift;
+        const ar = Math.abs(roll), over = Math.max(-pitch * STOPS.fx + ar * STOPS.fz - heave - STOPS.fd, pitch * STOPS.rx + ar * STOPS.rz - heave - STOPS.rd);
+        if (over > 0) heave += over;
+    }
     // turn and lift the body around its pivot
     const sp = s.sprung;
     sp.rotation.set(roll, 0, pitch);
     const cy = PIVOT_Y;
     // keep the pivot where it was: position = pivot - rotated(pivot), plus the rise and fall
-    sp.position.set(cy * Math.sin(pitch), s.heave + cy - cy * Math.cos(pitch) * Math.cos(roll), -cy * Math.sin(roll));
+    sp.position.set(cy * Math.sin(pitch), heave + cy - cy * Math.cos(pitch) * Math.cos(roll), -cy * Math.sin(roll));
     // brakes glow when you brake hard from speed, and cool down slowly
     if (s.accel < -7 && r.v > 15) s.heat = Math.min(1, s.heat + dt * (-s.accel - 7) * 0.045);
     else s.heat = Math.max(0, s.heat - dt * 0.16);
@@ -159,7 +209,7 @@ export function updateSuspension(r, dt, road) {
     // the Formula racer's links: each corner's set is one piece, sheared so that its inner ends ride with the body
     // and its outer ends with the wheel (y moves by a + k * z)
     if (s.links) for (const q of s.links) {
-        const bodyDy = s.heave + q.x * pitch - q.zi * roll, k = (q.wheel.position.y - s.R - bodyDy) / (q.zo - q.zi), e = q.mesh.matrix.elements;
+        const bodyDy = heave + q.x * pitch - q.zi * roll, k = (q.wheel.position.y - s.R - bodyDy) / (q.zo - q.zi), e = q.mesh.matrix.elements;
         e[9] = k; e[13] = bodyDy - k * q.zi; q.mesh.matrixWorldNeedsUpdate = true;
     }
     // a solid axle rides with its two wheels, tipping when one of them is higher than the other
@@ -170,7 +220,7 @@ export function updateSuspension(r, dt, road) {
     }
     // the suspension parts follow
     for (const q of s.corners) {
-        const wx = q.x, bodyDy = s.heave + q.x * pitch - q.side * Math.abs(q.zi) * roll, wheelDy = q.wheel.position.y - s.R;
+        const wx = q.x, bodyDy = heave + q.x * pitch - q.side * Math.abs(q.zi) * roll, wheelDy = q.wheel.position.y - s.R;
         stretchZ(q.lower, wx, q.li + bodyDy, q.zi, q.lo + wheelDy, q.zo);
         stretchZ(q.upper, wx, q.ui + bodyDy, q.zi, q.uo + wheelDy, q.zo);
         // the coil-over runs from the outer end of the lower wishbone up to a mount on the body
