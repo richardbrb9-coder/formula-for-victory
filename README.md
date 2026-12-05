@@ -409,6 +409,12 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
 - **A new circuit** only needs `pit: { side, at }` in its data file (`side`: 1 the driver's left, -1 the right; `at`:
   metres past the start line to the middle of the box). Left out, the box goes on the right, its middle 36.5 m past
   the line.
+- **The crew are there when you stop** (`showCrew` in `race.js`). While your car stands in the box, six of your team
+  are round it in your team's colour: one kneeling at each wheel with a wheel gun, one at the nose holding the
+  lollipop out, one at the back with the jack. They are the smooth figures made in Blender (see The trackside
+  buildings), baked into ONE shape the first time you stop, so a stop draws one more thing and the rest of the race
+  nothing more. They are only for show: they appear when the car has stopped and go when it leaves, and nothing about
+  the stop itself has changed. The rivals' stops have no crew (ten more shapes would be too many on a tablet).
 - **The crew help you in** (`pitGuide` in `race.js`). Anywhere in the painted lane or the box, with GO let
   go, the crew have the car: they slow it (up to 1.4 times as hard as the brake pedal, `PIT_HARD`, like a pit limiter),
   nudge the steering towards the middle of the lane, and stop it in the box. Until it is time to slow, they keep
@@ -516,7 +522,12 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
 ## The chequered flag (`flag.js`, `race.js`)
 
 - A marshal in orange overalls and a white helmet with a dark visor (no face) stands on a small raised stand just
-  behind the barrier, holding a big chequered flag on a pole. Everything is made in code: no pictures are loaded.
+  behind the barrier, holding a big chequered flag on a pole. The marshal is one of the smooth, rounded figures made
+  in Blender (see The trackside buildings); the stand, the pole and the cloth are made in code. No pictures are loaded.
+- **The arms follow the pole.** The pole swings as it always has (the same place, speed and timing). Each frame it
+  waves, each arm is laid from its shoulder to its hand on the pole and bends at the elbow to suit (`reach` in
+  `flag.js`: two bones and one sum), so the arms reach out, fold and follow the swing instead of turning as one stiff
+  block. The cloth has a second, finer ripple that grows towards its free edge.
 - **Where it stands** is worked out from the start line (`flagLayout`): 6 m before the line, on the pit wall's side,
   0.95 m behind that side's barrier. That is clear of the gantry (on the line), the grid (on the road), the pit box
   (from 10.5 m past the line; its nearest countdown board is 14.5 m before the line, held high over the barrier) and
@@ -538,8 +549,9 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
   in that last second, the cut ends at the line.
 - "You win!" on the results and on the podium has a small waving chequered flag on each side (`winFlag`): twelve
   thin strips of one picture, moved by CSS `transform` only, and still for anyone who has asked for less motion.
-- Cost: three things to draw (the stand and marshal, the arms and pole, the cloth). The cloth is 104 points moved by
-  a few sums a frame, only while it waves and only within 450 m. At night its white squares glow a little.
+- Cost: three things to draw, as before (the stand and the marshal's body; the pole and both arms, as one shape whose
+  arm points are moved; the cloth). The cloth is 104 points and the arms about 300, moved by a few sums a frame, only
+  while it waves and only within 450 m. At night the cloth's white squares glow a little.
 - Testing: `__race.flagForTest()` says where it is and whether it is waving; `__noCut = true` switches the cut off.
 
 ## Trophies (`trophies.js`)
@@ -1382,13 +1394,38 @@ each other.
     red lamp) is picked by each point from a strip of eight colours (`PALETTE` in `trackside.js`), which `race.js`
     turns up at night with every other lit window (and off by day). No light sources are added.
   - **Three levels of detail in the one file**, chosen by the quality setting when the circuit is built
-    (`setTracksideLevel`): High has the finest details (people on the terraces and in the garages, rails, small
-    fittings), Medium the full buildings without them, Low a plainer build. On Low nothing casts a shadow, so `shell`
+    (`setTracksideLevel`): High has the finest details (rails, small fittings, the finest figures), Medium the full
+    buildings with plainer figures, Low a plainer build with no figures standing about. A part that is exactly the
+    same at two levels is saved once. On Low nothing casts a shadow, so `shell`
     is folded into `matte` and each building is one thing fewer to draw. A circuit built at one setting is built
     again when a race starts at another (`loadCircuit` in `race.js`); changing the setting in the middle of a race
     keeps the buildings it has until then.
-  - **A roof's underside is shaded as if it faced the sky** (`sky` in `kit.py`), so it is pale under the open sky
-    instead of going dark and green from the grass below. It costs nothing.
+  - **A roof's underside is its roof's own colour, darker, and is shaded as if it faced the track** (`sky` and `dim`
+    in `kit.py`), so it reads as a shaded, coloured roof (as the first buildings' did) instead of going green from
+    the grass below. It costs nothing.
+  - **Light and shade that cost nothing** (the polish round: the first Blender-made buildings looked flat):
+    - *Glass that shines.* `gloss` is nearly a mirror and shows the sky the race already keeps for the cars' paint
+      (`scene.environment`). In Blender each pane is tipped a degree or two its own way (`tilt` in
+      `build_trackside.py`), so a wall of glass glints pane by pane instead of going one flat colour.
+    - *Deeper soft shadows.* The corner shadows go much darker than before and are deepened (`DARKEST`, `DEPTH`):
+      under the stands' roofs and the canopies, in the depths of the garages (whose walls now really face into the
+      room), where walls meet the ground. Pillars and walls have a dark foot.
+    - *Fewer flat whites.* Garage walls are grey panels with joints, a darker foot and a rail; outside walls are
+      off-white panels of two tones; and every plain wall's shade wanders a few per cent from place to place
+      (`MOTTLE`: the same every build), as concrete and paint do.
+    - *Night.* Windows and garages glow warmer. Outside each open garage door is a pale apron with the team's lines,
+      and at night the room's light lies on it and fades away over 3.4 m (`fade`: each point of the apron picks its
+      place between "light" and "none" on the strip of colours, which is why the strip is smoothed). What stands in a
+      garage does not glow, so cars, tool chests and people show dark against the lit walls.
+- **People** are smooth, rounded, stylised figures, with no faces (a helmet with a dark visor, a cap with a peak, or
+  plain hair). Each is a skeleton of joints in `trackside_shapes.py` (`body`, and a pose for each: standing, an arm in
+  the air, sitting at the pit wall's screens, kneeling with a wheel gun, holding the lollipop, holding the jack);
+  `build_trackside.py` has Blender grow one skin round it (the Skin modifier), round it off (one level of
+  subdivision) and thin it out to a set number of triangles (about 750 for the pit stop's crew on High, 210 for a
+  guest on a terrace), and each triangle wears what its nearest bone wears (overalls in the copy's own colour,
+  gloves, boots). A figure is saved once however many stand about: a building's section only lists where its figures
+  stand (`people` in the file), and `Sections.add` sets copies there, which are baked into the building's own shapes.
+  One mechanic stands in each open garage and two guests on each section's terrace (High and Medium).
   - **Snow** settles on the roofs: each roof point says how bright its snow is, `mergeStatic` keeps both sets of
     colours, and `applyWeatherToGround` in `race.js` swaps them (the way it already did for other scenery).
 - **What it costs** (measured in headless Chrome, 11 cars on the grid, 1280 by 720, old buildings -> new. "Things
@@ -1397,23 +1434,25 @@ each other.
 
   | Circuit | Quality | Things drawn: from the grid | past the main stand | past the pits | Triangles drawn: from the grid | Triangles in the whole circuit | Work per frame (ms), the pack leaving the grid |
   |---|---|---|---|---|---|---|---|
-  | Monza | Low | 174 -> 140 | 78 -> 61 | 172 -> 138 | 348k -> 209k | 494k -> 277k | 3.3 -> 2.9 |
-  | Monza | Medium | 227 -> 192 | 112 -> 91 | 203 -> 168 | 420k -> 349k | 508k -> 411k | 4.5 -> 4.3 |
-  | Monza | High | 366 -> 320 | 160 -> 128 | 252 -> 206 | 710k -> 720k | 516k -> 505k | 6.6 -> 6.2 |
-  | Spa | Low | 132 -> 117 | 108 -> 94 | 135 -> 120 | 348k -> 252k | 532k -> 382k | 2.5 -> 2.5 |
-  | Spa | Medium | 186 -> 168 | 162 -> 145 | 167 -> 149 | 484k -> 360k | 547k -> 478k | 4.1 -> 4.1 |
-  | Spa | High | 339 -> 314 | 279 -> 255 | 230 -> 205 | 847k -> 774k | 557k -> 548k | 6.4 -> 5.8 |
-  | Monaco | Low | 147 -> 145 | 138 -> 135 | 159 -> 157 | 329k -> 262k | 314k -> 247k | 2.8 -> 2.9 |
-  | Monaco | Medium | 193 -> 191 | 162 -> 160 | 183 -> 181 | 422k -> 353k | 342k -> 307k | 4.3 -> 4.3 |
-  | Monaco | High | 326 -> 323 | 205 -> 202 | 297 -> 295 | 662k -> 602k | 347k -> 330k | 6.3 -> 6.2 |
-  | Singapore (night) | Low | 160 -> 143 | 66 -> 57 | 148 -> 133 | 287k -> 194k | 453k -> 293k | 3.1 -> 3.0 |
-  | Singapore (night) | Medium | 202 -> 187 | 91 -> 79 | 192 -> 176 | 406k -> 297k | 462k -> 397k | 4.2 -> 4.2 |
-  | Singapore (night) | High | 343 -> 320 | 143 -> 122 | 262 -> 236 | 622k -> 580k | 468k -> 466k | 6.9 -> 6.2 |
+  | Monza | Low | 174 -> 140 | 78 -> 61 | 172 -> 138 | 348k -> 214k | 494k -> 282k | 3.7 -> 3.7 |
+  | Monza | Medium | 227 -> 192 | 112 -> 91 | 203 -> 168 | 420k -> 386k | 508k -> 446k | 5.6 -> 4.5 |
+  | Monza | High | 366 -> 320 | 160 -> 128 | 252 -> 206 | 710k -> 778k | 516k -> 530k | 6.3 -> 6.1 |
+  | Spa | Low | 132 -> 117 | 108 -> 94 | 135 -> 120 | 348k -> 255k | 532k -> 386k | 3.6 -> 3.1 |
+  | Spa | Medium | 186 -> 168 | 162 -> 145 | 167 -> 149 | 484k -> 388k | 547k -> 506k | 4.6 -> 6.1 |
+  | Spa | High | 339 -> 314 | 279 -> 264 | 230 -> 205 | 847k -> 823k | 557k -> 571k | 7.4 -> 7.0 |
+  | Monaco | Low | 147 -> 145 | 138 -> 135 | 159 -> 157 | 329k -> 263k | 314k -> 248k | 3.6 -> 3.2 |
+  | Monaco | Medium | 193 -> 192 | 162 -> 161 | 183 -> 182 | 422k -> 354k | 342k -> 307k | 4.9 -> 5.5 |
+  | Monaco | High | 326 -> 324 | 205 -> 203 | 297 -> 296 | 662k -> 604k | 347k -> 333k | 6.4 -> 6.2 |
+  | Singapore (night) | Low | 160 -> 143 | 66 -> 57 | 148 -> 133 | 287k -> 198k | 453k -> 298k | 3.1 -> 3.2 |
+  | Singapore (night) | Medium | 202 -> 189 | 91 -> 81 | 192 -> 178 | 406k -> 328k | 462k -> 426k | 4.9 -> 4.7 |
+  | Singapore (night) | High | 343 -> 318 | 143 -> 122 | 262 -> 237 | 622k -> 631k | 468k -> 490k | 7.4 -> 9.4 |
 
-  Fewer things are drawn in every view at every level; fewer triangles too, except at Monza on High from the grid
-  and past the pits (1% more: its pit building is thirty sections long). The work per frame is the same or a little less. The other six circuits were not measured one by one:
-  they use the same sections.
-- **The file** is 539 kB (the list, then whole numbers: each point's place in millimetres, the way its surface
+  Fewer things are drawn in every view at every level, and the polish round added none. Fewer triangles on Low and
+  Medium everywhere. On High the figures and the garages' fittings cost some: 10% more from the grid at Monza (its pit
+  building is thirty sections long), 1% at Singapore, fewer at Spa and Monaco; the whole circuit holds 3 to 5% more
+  (Monaco fewer). The work per frame is about the same (these timings wander by a millisecond or more from run to
+  run). The other six circuits were not measured one by one: they use the same sections.
+- **The file** is 520 kB (the list, then whole numbers: each point's place in millimetres, the way its surface
   faces, its soft shadow, and the triangles). `standdata.js` (356 kB), which held the old grandstand, pit and bridge
   sections, is gone.
 - **Not done:** Silverstone's and Monaco's own pit buildings (see above); banners on the pit buildings themselves;
