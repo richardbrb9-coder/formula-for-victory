@@ -981,20 +981,23 @@ function closePit() { if (pitPanel) pitPanel.close(); if (ui) ui.view.classList.
 // in Blender (models/trackside.bin: see trackside.js), in your team's colour, baked into ONE shape the first time you
 // stop (so a stop draws one more thing, and nothing at any other time), and only shown while the car is stopped.
 function showCrew(r, wheels) {
-    const colour = r.design.paint;
-    if (!seat.crew || seat.crew.parent !== world.group || seat.crew.userData.colour !== colour) {
-        if (seat.crew && seat.crew.parent) { seat.crew.parent.remove(seat.crew); seat.crew.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-        const crew = new THREE.Group(), set = new THREE.Group(), k = new Sections(), c = Math.cos(r.heading), sn = Math.sin(r.heading), v3 = new THREE.Vector3();
-        wheels.forEach(w => {      // (in the car's own space: x towards its nose, z to its right)
-            if (!w) return; w.getWorldPosition(v3); const dx = v3.x - r.x, dz = v3.z - r.z, x = dx * c - dz * sn, z = dx * sn + dz * c, side = z > 0 ? 1 : -1;
-            k.add('figKneel', x, 0, z + side * 1.2, { turn: side > 0 ? 0 : Math.PI, tint: colour });
+    try {   // (the crew are only to look at: if they could not be made, the stop goes on just the same)
+        const colour = r.design.paint, c = Math.cos(r.heading), sn = Math.sin(r.heading), v3 = new THREE.Vector3(), at = [];
+        wheels.forEach(w => {      // (where each wheel is, in the car's own space: x towards its nose, z to its right)
+            if (!w) return; w.getWorldPosition(v3); const dx = v3.x - r.x, dz = v3.z - r.z; at.push([dx * c - dz * sn, dx * sn + dz * c]);
         });
-        k.add('figLollipop', 4.85, 0, 0.12, { turn: Math.PI / 2, tint: colour }).add('figJack', -3.85, 0, 0, { turn: -Math.PI / 2, tint: colour });
-        set.add(...k.group().children); crew.add(set); crew.add(SC.mergeStatic([set]));
-        crew.userData.colour = colour; crew.userData.always = true; crew.traverse(o => { o.castShadow = false; });
-        world.group.add(crew); seat.crew = crew;
-    }
-    seat.crew.position.set(r.x, r.y, r.z); seat.crew.rotation.y = r.heading; seat.crew.visible = true;
+        const key = colour + at.map(([x, z]) => Math.round(x * 2) / 2 + ',' + Math.round(z * 2) / 2).join(' ');   // (made again for another colour, or another car's wheels; to the half metre, so a steered front wheel is no change)
+        if (!seat.crew || seat.crew.parent !== world.group || seat.crew.userData.key !== key) {
+            if (seat.crew && seat.crew.parent) { seat.crew.parent.remove(seat.crew); seat.crew.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+            const crew = new THREE.Group(), set = new THREE.Group(), k = new Sections();
+            for (const [x, z] of at) { const side = z > 0 ? 1 : -1; k.add('figKneel', x, 0, z + side * 1.2, { turn: side > 0 ? 0 : Math.PI, tint: colour }); }
+            k.add('figLollipop', 4.85, 0, 0.12, { turn: Math.PI / 2, tint: colour }).add('figJack', -3.85, 0, 0, { turn: -Math.PI / 2, tint: colour });
+            set.add(...k.group().children); crew.add(set); crew.add(SC.mergeStatic([set]));
+            crew.userData.key = key; crew.userData.always = true; crew.traverse(o => { o.castShadow = false; });
+            world.group.add(crew); seat.crew = crew;
+        }
+        seat.crew.position.set(r.x, r.y, r.z); seat.crew.rotation.y = r.heading; seat.crew.visible = true;
+    } catch (e) { console.warn('pit crew', e); if (seat.crew) seat.crew.visible = false; }
 }
 // A controller (or the second driver's keys) at a pit stop: the D-pad or stick moves a ring round the four wheels
 // (and down to "Drive on"), and cross presses the one it is on.
