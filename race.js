@@ -474,7 +474,7 @@ function drawScenes() {
     const ck = player.cockpit.group;
     if (ck.parent !== cockpitScene) { cockpitScene.add(ck); ck.matrixAutoUpdate = false; }
     if (split) for (const h of humans) if (h !== player && h.cockpit) h.cockpit.group.visible = false;   // (only this driver's own steering wheel and hands)
-    ck.visible = true; ck.matrix.copy((player.susp && camShake ? player.susp.sprung : player.model.group).matrixWorld);   // (the dash rides with the camera) ck.matrixWorldNeedsUpdate = true;
+    ck.visible = true; ck.matrix.copy((player.susp && camShake ? player.susp.sprung : player.model.group).matrixWorld); ck.matrixWorldNeedsUpdate = true;   // (the dash rides with the camera)
     ckHemi.color.copy(hemi.color); ckHemi.groundColor.set(0x2a2b2e); ckHemi.intensity = hemi.intensity;
     ckSun.color.copy(sun.color); ckSun.intensity = sun.intensity * 0.6;
     ckSun.position.copy(camera.position).addScaledVector(sun.userData.dir || new THREE.Vector3(0.5, 0.8, 0.3), 50); ckSun.target.position.copy(camera.position);
@@ -2110,7 +2110,7 @@ function placeCamera(snap = false, dt = 0.016) {
         const turn = camMode === 3 ? r.steer * 0.35 : 0;
         const ahead = new THREE.Vector3(eye.x + Math.cos(turn) * 10, eye.y - (ck.drop ? ck.drop[camMode - 2] : camMode === 3 ? 0.75 : r.design.cabin[0] < 0.33 ? 1.9 : 1.25), eye.z - Math.sin(turn) * 10);   // (low bonnets: look a little more down, so the bonnet shows)
         // the camera rides with the body (like a camera fixed inside a real car), so the dash and bonnet stay still in view
-        r.holder.updateMatrixWorld(); const onBody = r.susp && camShake ? r.susp.sprung : r.model.group; onBody.localToWorld(eye);   // (Camera shake Off: fixed to the car itself, not its springs, so kerbs and braking never move the view) onBody.localToWorld(ahead);
+        r.holder.updateMatrixWorld(); const onBody = r.susp && camShake ? r.susp.sprung : r.model.group; onBody.localToWorld(eye); onBody.localToWorld(ahead);   // (Camera shake Off: fixed to the car itself, not its springs, so kerbs and braking never move the view)
         camera.position.copy(eye);
         if (efx) { const [sx, sy] = efx.shakeOffset(r.v / r.perf.vmax, elapsed); camera.position.y += sy * 0.25 + kerbRattle(r) * 0.35; ahead.x += sx * 0.5; }
         camera.lookAt(ahead);
