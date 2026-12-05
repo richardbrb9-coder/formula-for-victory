@@ -101,8 +101,11 @@ function stretchY(m, x, ay, az, by, bz) {
 }
 function spring(st, P, target, dt, key) {
     // a damped spring towards the target (pitch, roll or heave)
-    const v = key + 'V', a = P.w * P.w * (target - st[key]) - 2 * P.z * P.w * st[v];
-    st[v] += a * dt; st[key] += st[v] * dt;
+    // (in steps of at most 1/50 s: one long step makes the sum swing further each time until the body flies off
+    // the screen. A frame is never longer than 0.05 s in the game, which is safe, but the test speed-up is not)
+    const v = key + 'V', n = Math.ceil(dt / 0.02), h = dt / n;
+    for (let i = 0; i < n; i++) { const a = P.w * P.w * (target - st[key]) - 2 * P.z * P.w * st[v]; st[v] += a * h; st[key] += st[v] * h; }
+    if (!Number.isFinite(st[key]) || !Number.isFinite(st[v])) { st[key] = 0; st[v] = 0; }   // (and never a broken number: the body would vanish)
 }
 
 // Each frame. road(wx, wz) gives the height of the ground under a wheel (kerbs and grass are bumpy).
