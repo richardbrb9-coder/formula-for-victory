@@ -8,7 +8,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import * as SC from '../scenery.js';
 import { Geo, sweep } from '../track.js';
-import { Quads, smooth, wrapD, inZone, buildStands, onStand, boards, ribbon, podiumStand, shareMaterials } from './common.js';
+import { Quads, smooth, wrapD, inZone, buildStands, onStand, boards, ribbon, podiumStand, shareMaterials, pitRowOptions } from './common.js';
 
 // grandstands: [metres round the lap, side (1 left, -1 right), length, rows, gap behind the wall]
 const STANDS = [
@@ -130,7 +130,9 @@ export function australiaScenery(ctx) {
         const laneMat = SC.photoMat('asphalt_02', 1, 1, 0xb4b8be, 0.9); laneMat.side = THREE.DoubleSide;
         if (lane.length >= 4) { const lm = ribbon(lane, 9, laneMat, () => 0, 0.012); lm.userData.always = true; group.add(lm); }
         const blocks = [];
-        for (const d of PITS.groups) { const b = SC.pitBuilding(PITS.sections); SC.placeBeside(ctx, b, d, -PITS.front); b.position.y -= 0.05; b.userData.far = 950; b.userData.noProbe = true; blocks.push(b); }
+        const rowOpts = pitRowOptions(L, PITS.groups, PITS.sections, -1, 0x0B5D4E);   // (the canopy's colour, stairs at the free ends, the race-control tower)
+        for (const [n, d] of PITS.groups.entries()) { const b = SC.pitBuilding(PITS.sections, rowOpts[n]); SC.placeBeside(ctx, b, d, -PITS.front); b.position.y -= 0.05; b.userData.far = 950; b.userData.noProbe = true; blocks.push(b); }
+        blocks.push(...SC.pitWallStands(ctx, -1));   // (the pit wall's little stands share the building's materials, so they are baked in with it)
         shareMaterials(blocks); group.add(SC.mergeStatic(blocks));   // (the four blocks are then drawn as one building)
         const pod = podiumStand('AUSTRALIA', ['#012169', '#f4f4f0', '#E4002B']);
         SC.placeBeside(ctx, pod, -9, -PITS.front); group.add(SC.mergeStatic([pod]));

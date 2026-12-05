@@ -3,6 +3,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import * as SC from '../scenery.js';
 import { dress } from './dressing.js';
+import { Sections } from '../trackside.js';
 
 export const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // The height of a ground mesh made as a grid (nx by nz cells of 'cell' metres from x0, z0; 'pos' its corners, x y z,
@@ -59,17 +60,7 @@ export function buildStands(ctx, STANDS, roof = 0x1E3A8A, far = 950, reach = 420
     for (const [d, side, len, rows, gap, colour] of STANDS) {
         const s = T.sampleAt(d);
         const st = SC.grandstand(ctx, d, side * ((side > 0 ? s.wl : s.wr) + gap), len, rows, colour || roof);
-        st.userData.far = far; st.userData.noProbe = true;
-        st.children.forEach((part, i) => { if (part.isInstancedMesh && i < 2) part.castShadow = false; });   // only the roof casts a shadow
-        // fewer separate things to draw: one crowd picture for the whole stand, the end walls with the concrete, no glass
-        let crowd = null, concrete = null;
-        for (const part of [...st.children]) {
-            const m = part.material;
-            if (m.transparent) st.remove(part);
-            else if (m.alphaTest) { crowd = crowd || m; part.material = crowd; }
-            else if (m.vertexColors && !m.metalness && !m.userData.snowRoof) concrete = concrete || m;
-        }
-        for (const part of st.children) if (!part.isInstancedMesh && concrete) part.material = concrete;
+        st.userData.far = far; st.userData.noProbe = true;   // (only its roof casts a shadow, and every stand shares the same few materials: see trackside.js)
         stands.push({ st, d });
     }
     while (stands.length) {
@@ -87,6 +78,15 @@ export function shareMaterials(objs) {
         const key = [m.type, m.color ? m.color.getHex() : '', m.roughness, m.metalness, m.emissive ? m.emissive.getHex() : '', m.emissiveIntensity, !!m.vertexColors, !!m.transparent, m.opacity, m.side, m.map ? m.map.uuid : '', !!m.userData.snowRoof].join('|');
         if (!seen.has(key)) seen.set(key, m); else if (seen.get(key) !== m) { o.material = seen.get(key); m.dispose(); }
     });
+}
+// What each block of a row of pit buildings is given (see SC.pitBuilding): the canopy's colour, stairs up the outside
+// of the row's free ends, and the race-control tower on the roof of the section nearest 'at' metres past the start line.
+// groups: where each block's middle is, round the lap, the first block first; side: 1 the driver's left, -1 the right.
+export function pitRowOptions(L, groups, sections, side, roof, { at = 16, stairs = 'both' } = {}) {
+    const x = side > 0 ? -1 : 1;   // (which way along the track a building's own x runs)
+    let best = null;
+    groups.forEach((d, b) => { for (let i = 0; i < sections; i++) { const off = Math.abs(wrapD(d + x * (i - (sections - 1) / 2) * 10 - at, L)); if (!best || off < best.off) best = { b, i, off }; } });
+    return groups.map((d, b) => ({ roof, tower: b === best.b ? best.i : null, stairs: [b === 0 && stairs === 'both' ? -x : 0, b === groups.length - 1 && stairs !== 'none' ? x : 0].filter(Boolean) }));
 }
 // is this spot (which side of the track, how far round, how far beyond the wall) taken up by a grandstand?
 export const onStand = (STANDS, L, d, side, clear) => STANDS.some(([sd, ss, len, rows, gap]) => side === ss && Math.abs(wrapD(d - sd, L)) < len / 2 + 8 && clear < gap + rows * 0.9 + 9);
@@ -129,15 +129,11 @@ export function ribbon(flat, width, mat, height = () => 0, lift = 0.012) {
     const m = q.mesh(mat); m.receiveShadow = true; return m;
 }
 
-// The podium by the pits: steps for the top three in front of a board with the circuit's name and its flag's colours
+// The podium by the pits (made in Blender: see trackside.js): a deck out over the pit lane with the steps for the top
+// three, in front of a board with the circuit's name and its flag's colours. It shares the buildings' materials.
 export function podiumStand(name, stripes) {
-    const pod = new THREE.Group(), white = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.7 }), dark = new THREE.MeshStandardMaterial({ color: 0x232831, roughness: 0.6, metalness: 0.3 });
-    const box = (w, h, dp, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dp), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; pod.add(m); return m; };
-    box(18, 0.5, 11, 0, 5.6, -5.5, white);
-    box(18, 0.9, 0.12, 0, 6.3, -10.95, dark);
-    for (const x of [-8.6, 8.6]) { box(0.5, 5.4, 0.5, x, 2.7, -10.4, dark); box(0.12, 0.9, 11, x * 1.045, 6.3, -5.5, dark); }
-    const gold = new THREE.MeshStandardMaterial({ color: 0xFFB300, roughness: 0.5 }), silver = new THREE.MeshStandardMaterial({ color: 0xC9CED6, roughness: 0.5 }), bronze = new THREE.MeshStandardMaterial({ color: 0xC98A4B, roughness: 0.5 });
-    box(2.4, 1.3, 2.2, 0, 6.5, -5, gold); box(2.4, 0.95, 2.2, -2.5, 6.3, -5, silver); box(2.4, 0.65, 2.2, 2.5, 6.17, -5, bronze);
+    const pod = new THREE.Group();
+    pod.add(...new Sections().add('podium').group().children);
     const back = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.6), new THREE.MeshStandardMaterial({ roughness: 0.7, map: SC.canvasTex(1024, 256, (x, w, h) => {
         x.fillStyle = '#12151b'; x.fillRect(0, 0, w, h);
         for (let i = 0; i < 32; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#f4f4f0' : '#12151b'; x.fillRect(i * 32, j * 16, 32, 16); x.fillRect(i * 32, h - 32 + j * 16, 32, 16); }
@@ -148,6 +144,5 @@ export function podiumStand(name, stripes) {
         x.font = '700 30px Orbitron, Arial Black, sans-serif'; x.fillStyle = '#FFB300'; x.fillText('FORMULA FOR VICTORY  ·  GRAND PRIX', w / 2, h - 58);
     }, false) }));
     back.rotation.y = Math.PI; back.position.set(0, 8.15, -1.2); pod.add(back);
-    box(18.2, 4.8, 0.2, 0, 8.15, -1.08, dark);
     return pod;
 }

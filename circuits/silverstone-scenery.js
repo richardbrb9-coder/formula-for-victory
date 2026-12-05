@@ -75,6 +75,8 @@ export function silverstoneScenery(ctx) {
         const s0 = samples[0].p, along = (s0.x - wing.x) * dx + (s0.z - wing.z) * dz - 9;   // (level with the start line)
         pod.position.set(wing.x + dx * along, 0, wing.z + dz * along); pod.rotation.y = wing.heading; group.add(pod);
         group.add(SC.mergeStatic([pod]));
+        // the pit wall's little stands (made in Blender: see trackside.js), all baked into one shape
+        { const perches = SC.mergeStatic(SC.pitWallStands(ctx, -1)); perches.userData.far = 700; perches.userData.noProbe = true; group.add(perches); }
     }
     const inPaddock = (x, z) => {   // the Wing, the pit lane in front of it and the paddock behind
         const c = Math.cos(wing.heading), s = Math.sin(wing.heading), lx = (x - wing.x) * c - (z - wing.z) * s, lz = (x - wing.x) * s + (z - wing.z) * c;

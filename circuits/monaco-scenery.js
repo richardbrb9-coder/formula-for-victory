@@ -299,6 +299,8 @@ export function monacoScenery(ctx) {
         const q = chunk('pits'), len = PITS.to - PITS.from, mid = PITS.from + len / 2, sm = at(mid), p = spot(mid, -1, PITS.out);
         building(q, { x: p.x, z: p.z, heading: p.heading + Math.PI, w: len, dp: PITS.deep, base: land(p.x, p.z) - 2, ground: sm.p.y - 0.3, floors: 2, fh: 3.6, bay: 6, style: MODERN, groundFloor: GARAGE, tint: [0.97, 0.97, 0.97], roof: [0.8, 0.12, 0.15] });
         mark(footprint(p.x, p.z, p.heading, len + 4, PITS.deep + 3, 1));
+        // the pit wall's little stands (made in Blender: see trackside.js), between the wall and the garages, baked into one shape
+        { const perches = SC.mergeStatic(SC.pitWallStands(ctx, -1, -27, 4)); perches.userData.far = 600; perches.userData.noProbe = true; group.add(perches); }
         for (let d = 3066; d < PITS.from - 8; d += 15) { const s = at(d), pp = T.pathAt(d, -(s.wr + 2.1), 0); palms.push([pp.x, pp.y + 0.12, pp.z, R(7, 9)]); }
     }
     // the paddock, between the pit lane and the pool: the teams' trucks and awnings, and a few palms

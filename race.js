@@ -17,6 +17,7 @@ import { createCar, carStats, setPaintGloss, setDrsFlap } from './carmodel.js';
 import { teamDesign } from './teamdesign.js';
 import { pitLayout, buildPitMarks, PitPanel, BAY_GAP } from './pitstop.js';
 import { buildFlag, winFlag } from './flag.js';
+import { setTracksideLevel } from './trackside.js';
 
 // =====================================================================
 //  THE TRACK (built by track.js from the circuit's data; everything else is placed along it)
@@ -30,6 +31,7 @@ const pathAt = (d, extraOffset = 0, lineScale = 0.9) => T.pathAt(d, extraOffset,
 // the starting grid: two staggered columns behind the line [metres behind the line, metres from the middle of the road]
 const GRID = Array.from({ length: window.FFV.TEAMS.length }, (_, k) => [-12 - k * 8, k % 2 ? -3.2 : 3.2]);
 function buildTrack(scene) {
+    setTracksideLevel(quality);   // (the buildings made in Blender come at three levels of detail: see trackside.js)
     const made = buildTrackMeshes(T, GRID), group = made.group, b = T.box;
     const bounds = { minX: b.minX - 260, maxX: b.maxX + 260, minZ: b.minZ - 260, maxZ: b.maxZ + 260 };
     // scenery for this circuit (see circuits/): ground, trees, stands, pits and landmarks
@@ -2813,10 +2815,10 @@ function canvasTex(w, h, draw) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 function loadCircuit(c) {
-    if (world && TRACK === c) return;
+    if (world && TRACK === c && world.builtFor === quality) return;   // (built again if the quality setting has changed since: the Blender-made buildings come at three levels of detail)
     if (world) { scene.remove(world.group); world.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { for (const k of ['map', 'alphaMap', 'normalMap', 'roughnessMap', 'emissiveMap']) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }); }); }   // (every picture: the photo ones are copies made for this circuit, and going back to a circuit builds it afresh)
     tunnelNow = 0; TRACK = c; T = buildTrackData(c); samples = T.samples; N = T.N; trackLen = T.trackLen; tvCams = null;
-    world = buildTrack(scene);
+    world = buildTrack(scene); world.builtFor = quality;
     PIT = pitLayout(T, c); pitMarks = buildPitMarks(T, PIT); pitMarks.visible = false; world.group.add(pitMarks);   // (the painted pit box: shown in races that have pit stops)
     flagPost = buildFlag(T, c, PIT.side); world.group.add(flagPost.group);   // (the marshal with the chequered flag: placed from the start line and the pit wall's side, see flag.js)
     setAtmosphere(c.theme);

@@ -11,7 +11,7 @@ import * as THREE from '../lib/three.module.min.js';
 import * as SC from '../scenery.js';
 import { Geo } from '../track.js';
 import { seaFogColour } from '../backdrop.js';
-import { Quads, wrapD, inZone, buildStands, onStand, boards, ribbon, podiumStand, shareMaterials } from './common.js';
+import { Quads, wrapD, inZone, buildStands, onStand, boards, ribbon, podiumStand, shareMaterials, pitRowOptions } from './common.js';
 
 const PAVE = 3.2, VERGE = 12;                                           // the pavement behind the wall, and the lit sand beyond it
 // grandstands: [metres round the lap, side (1 left, -1 right), length, rows, gap behind the wall]
@@ -247,7 +247,9 @@ export function jeddahScenery(ctx) {
         if (lane.length >= 4) { const lm = ribbon(lane, 8, laneMat, () => 0, 0.012); lm.userData.always = true; group.add(lm); }
         for (let i = 0; i < lane.length; i += 2) mark(footprint(lane[i], lane[i + 1], 0, 12, 12));
         const blocks = [];
-        for (const k of [-126, -76, -26, 24, 74]) { const d = k < 0 ? L + k : k, b = SC.pitBuilding(PITS.sections); SC.placeBeside(ctx, b, d, PITS.front); b.userData.far = 950; b.userData.noProbe = true; blocks.push(b); const p = spot(d, 1, PITS.front + 7); mark(footprint(p.x, p.z, p.heading, 54, 20, 3)); }
+        const rowOpts = pitRowOptions(L, [-126, -76, -26, 24, 74].map(k => (k + L) % L), PITS.sections, 1, 0x1F7A5A);   // (the canopy's colour, stairs at the free ends, the race-control tower)
+        for (const [n, k] of [-126, -76, -26, 24, 74].entries()) { const d = k < 0 ? L + k : k, b = SC.pitBuilding(PITS.sections, rowOpts[n]); SC.placeBeside(ctx, b, d, PITS.front); b.userData.far = 950; b.userData.noProbe = true; blocks.push(b); const p = spot(d, 1, PITS.front + 7); mark(footprint(p.x, p.z, p.heading, 54, 20, 3)); }
+        blocks.push(...SC.pitWallStands(ctx, 1));   // (the pit wall's little stands share the building's materials, so they are baked in with it)
         shareMaterials(blocks); group.add(SC.mergeStatic(blocks));   // (the five blocks are then drawn as one building)
         const pod = podiumStand('JEDDAH', ['#0B6B3A', '#f4f4f0', '#0B6B3A']);
         SC.placeBeside(ctx, pod, -9, PITS.front); group.add(SC.mergeStatic([pod]));

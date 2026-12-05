@@ -1,7 +1,7 @@
 // Formula for Victory: the look of the race world (carried over from Supercar Legends). Sky, distant hills, reflections, shadows, quality levels,
 // and the scenery for each circuit. Made in code plus a few saved pictures (skies, trees, textures), so it works offline.
 import * as THREE from './lib/three.module.min.js';
-import { STANDS, PITS, BRIDGE } from './standdata.js';
+import { tracksideMeta, Sections } from './trackside.js';
 import { makeSky } from './backdrop.js';
 import { drawBoard, sponsorsFor, raceName } from './sponsors.js';
 
@@ -98,19 +98,21 @@ export function mergeStatic(objs) {
         });
     }
     for (const [mat, e] of byMat) {
-        const useCol = !!mat.vertexColors || e.parts.some(p => p.c), useUv = e.parts.every(p => p.g.attributes.uv);
+        const useCol = !!mat.vertexColors || e.parts.some(p => p.c), useUv = e.parts.every(p => p.g.attributes.uv), useSnow = e.parts.some(p => p.g.attributes.snow);
         let nv = 0, ni = 0; for (const p of e.parts) { nv += p.g.attributes.position.count; ni += p.g.index ? p.g.index.count : p.g.attributes.position.count; }
         const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = useUv ? new Float32Array(nv * 2) : null, col = useCol ? new Float32Array(nv * 3) : null;
-        const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+        const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), snow = useSnow && col ? new Float32Array(nv * 3) : null;
         let vo = 0, io = 0;
         for (const { g, m, c } of e.parts) {
-            const P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, flip = m.determinant() < 0, t = c || white;
+            const P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, W = g.attributes.snow, flip = m.determinant() < 0, t = c || white;
             NM.getNormalMatrix(m);
             for (let i = 0, j = vo; i < P.count; i++, j++) {
                 v.fromBufferAttribute(P, i).applyMatrix4(m); pos[j * 3] = v.x; pos[j * 3 + 1] = v.y; pos[j * 3 + 2] = v.z;
                 if (Nn) { v.fromBufferAttribute(Nn, i).applyMatrix3(NM).normalize(); nor[j * 3] = v.x; nor[j * 3 + 1] = v.y; nor[j * 3 + 2] = v.z; }
                 if (uv) { uv[j * 2] = U.getX(i); uv[j * 2 + 1] = U.getY(i); }
                 if (col) { col[j * 3] = (C ? C.getX(i) : 1) * t.r; col[j * 3 + 1] = (C ? C.getY(i) : 1) * t.g; col[j * 3 + 2] = (C ? C.getZ(i) : 1) * t.b; }
+                // (a point of a Blender-made roof says how bright the snow lying on it is: 0 where none settles. See trackside.js)
+                if (snow) { const w = W ? W.getX(i) : 0; if (w > 0) { snow[j * 3] = 0.85 * w; snow[j * 3 + 1] = 0.88 * w; snow[j * 3 + 2] = 0.93 * w; } else { snow[j * 3] = col[j * 3]; snow[j * 3 + 1] = col[j * 3 + 1]; snow[j * 3 + 2] = col[j * 3 + 2]; } }
             }
             const count = g.index ? g.index.count : P.count, at = i => g.index ? g.index.getX(i) : i;
             for (let i = 0; i < count; i += 3) { idx[io++] = vo + at(i); idx[io++] = vo + at(flip ? i + 2 : i + 1); idx[io++] = vo + at(flip ? i + 1 : i + 2); }
@@ -122,6 +124,7 @@ export function mergeStatic(objs) {
         if (col) { geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (!mat.vertexColors) { mat.vertexColors = true; mat.needsUpdate = true; } }
         geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
         const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = e.cast; mesh.receiveShadow = e.receive; mesh.renderOrder = e.order;
+        if (snow) mesh.userData.cols = { normal: col.slice(), snow };   // (race.js swaps these when it snows: see applyWeatherToGround)
         out.add(mesh);
     }
     for (const root of objs) if (root.parent) root.parent.remove(root);
@@ -465,132 +468,109 @@ export function marshalPosts(ctx, every = 280) {
         placeBeside(ctx, post, d, (k++ % 2 ? 1 : -1) * (HW + ctx.RUNOFF + 3.5));
     }
 }
-// a grandstand with a crowd (the crowd is a texture of coloured dots on each step)
-// Grandstands: 10 m sections modelled in Blender (concrete terraces, aisles, railing, back wall, steel columns and a
-// cantilever roof on trusses) with soft shadows baked in, placed side by side. The crowd is pictures of seated
-// spectators (also made in Blender), one strip per row.
-const standGeo = {};
-// a roof material that turns white when it snows (see applyWeatherToGround in race.js)
-const snowRoof = m => { m.userData.snowRoof = true; return m; };
-function standPart(rows, name) { return bakedPart(STANDS[rows], name, 'stand' + rows); }
-// a part of a building made in Blender, as a geometry (turned so the side that faced the track faces local -z)
-function bakedPart(data, name, key, turn = true) {
-    key += name;
-    if (standGeo[key]) return standGeo[key];
-    const p = data.parts[name], g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(p.nor, 3));
-    const c = new Float32Array(p.ao.length * 3); p.ao.forEach((a, i) => { const v = 0.35 + 0.65 * a; c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = v; });
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setIndex(p.idx);
-    if (turn) g.rotateY(Math.PI);          // so it stands away from the road (local +z), like the rest of the scenery
-    return (standGeo[key] = g);
+// =====================================================================
+//  THE BUILDINGS MADE IN BLENDER (trackside.js reads them from models/trackside.bin): grandstands, the pit building
+//  with its race-control tower, the pit wall's little stands and the footbridge. Each is set out here from 10 m
+//  sections to fit the circuit, then baked by mergeStatic into a few shapes that share three materials.
+// =====================================================================
+// Grandstands: 10 m sections (concrete steps with seats and stairs, a front wall and rail, a back wall, a steel frame
+// holding a roof out over the crowd, floodlights, a flag), an end wall at each end. The crowd is pictures of seated
+// spectators (made in Blender), one strip per row, stood on the seats.
+const TEAM_COLOURS = [0xE10600, 0x00B8D9, 0xFFB300, 0x1E3A8A, 0x00A86B, 0xFF6D00, 0x7E57C2, 0xF4F6F8, 0x1B1F26, 0xC6FF00];
+// the crowd: three different mixes of people, all on ONE picture (so a stand's whole crowd is one thing to draw)
+const CROWD = { w: 2048, h: 400, gap: 8, n: 3 };
+let crowdMaterial = null; const crowdStrips = {};
+function crowdMat() {
+    if (crowdMaterial) return crowdMaterial;
+    const c = document.createElement('canvas'); c.width = CROWD.w; c.height = CROWD.n * CROWD.h + (CROWD.n - 1) * CROWD.gap; const x = c.getContext('2d');
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    for (let k = 0; k < CROWD.n; k++) imageLoader.load(`stands/crowd_${k + 1}.webp`, img => { x.drawImage(img, 0, k * (CROWD.h + CROWD.gap), CROWD.w, CROWD.h); map.needsUpdate = true; });
+    return (crowdMaterial = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.9, side: THREE.DoubleSide }));
 }
-const crowdMats = [];
-function crowdMat(k) {
-    if (!crowdMats[k]) {
-        const map = loader.load(`stands/crowd_${k + 1}.webp`); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-        crowdMats[k] = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.9, side: THREE.DoubleSide });
-    }
-    return crowdMats[k];
-}
-// the grandstands' materials, shared by every stand with the same roof colour (so mergeStatic can draw them together)
-const standMatCache = {};
-function standMats(roofColour) {
-    const base = standMatCache.base || (standMatCache.base = {
-        concrete: new THREE.MeshStandardMaterial({ color: 0xc9ccd1, vertexColors: true, roughness: 0.92 }),
-        steel: new THREE.MeshStandardMaterial({ color: 0x59616e, vertexColors: true, metalness: 0.6, roughness: 0.45 }),
-        glass: new THREE.MeshStandardMaterial({ color: 0xa8c8dc, transparent: true, opacity: 0.28, roughness: 0.1, metalness: 0.2, depthWrite: false }),
-        wall: new THREE.MeshStandardMaterial({ color: 0xb4b8be, roughness: 0.92 })
-    });
-    return standMatCache[roofColour] || (standMatCache[roofColour] = { ...base, roof: snowRoof(new THREE.MeshStandardMaterial({ color: roofColour, vertexColors: true, metalness: 0.25, roughness: 0.5, side: THREE.DoubleSide })) });
+// one strip of the crowd (mix k), w metres long
+function crowdStrip(k, w, h) {
+    const key = k + '|' + w; if (crowdStrips[key]) return crowdStrips[key];
+    const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, H = CROWD.n * CROWD.h + (CROWD.n - 1) * CROWD.gap, top = 1 - k * (CROWD.h + CROWD.gap) / H, bottom = top - CROWD.h / H;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, bottom + uv.getY(i) * (top - bottom) * 0.995);
+    g.rotateY(Math.PI); return (crowdStrips[key] = g);
 }
 export function grandstand(ctx, d, lateral, length = 70, rows = 8, roofColour = 0xE10600) {
-    const R = rows >= 9 ? 10 : 7, S = STANDS[R], bays = Math.max(1, Math.round(length / 10)), W = S.halfWidth * 2;
-    const st = new THREE.Group(), m = new THREE.Matrix4(), mats = standMats(roofColour);
-    for (const name of Object.keys(S.parts)) {
-        const mesh = new THREE.InstancedMesh(standPart(R, name), mats[name], bays);
-        for (let b = 0; b < bays; b++) mesh.setMatrixAt(b, m.makeTranslation((b - (bays - 1) / 2) * W, 0, 0));
-        mesh.castShadow = name !== 'glass'; mesh.receiveShadow = true; st.add(mesh);
+    const S = tracksideMeta().stand, R = rows >= 9 ? 10 : 7, bays = Math.max(1, Math.round(length / 10)), W = S.width;
+    const st = new THREE.Group(), m = new THREE.Matrix4(), k = new Sections(roofColour), x = b => (b - (bays - 1) / 2) * W;
+    // (the back wall, the frame and the roof are made for the tallest stand: a lower stand has them further down the slope)
+    const dy = -(S.topRows - R) * S.rise, dz = -(S.topRows - R) * S.tread;
+    // blocks of seats: mostly the stand's own colour, with pale and dark blocks between
+    const seats = [roofColour, 0xe6e6e0, roofColour, 0x39404c], first = Math.floor(Math.random() * 4);
+    for (let b = 0; b < bays; b++) {
+        const seat = seats[(b + first) % 4];
+        k.add('standRows', x(b), 0, 0, { tint: seat }); if (R === 10) k.add('standRowsUp', x(b), 0, 0, { tint: seat });
+        k.add('standTop', x(b), dy, dz, { tint: TEAM_COLOURS[Math.floor(Math.random() * TEAM_COLOURS.length)] });   // (its flag's colour)
     }
+    k.add('standEnd' + R, x(0)).add('standEnd' + R, x(bays - 1), 0, 0, { flip: true }).add('standFrame', x(bays - 1) + W, dy, dz);
+    st.add(...k.group().children);
     // the crowd: one strip of spectators per row in each section, in three different mixes
     const stripW = W - S.aisle * 2, stripH = 1.953, byMix = [[], [], []];
-    for (let b = 0; b < bays; b++) for (let r = 0; r < R; r++) byMix[Math.floor(Math.random() * 3)].push([(b - (bays - 1) / 2) * W, S.front + (r + 1) * S.rise + 0.353 + stripH / 2, r * S.tread + 0.5, r]);
+    for (let b = 0; b < bays; b++) for (let r = 0; r < R; r++) byMix[Math.floor(Math.random() * 3)].push([x(b), S.front + (r + 1) * S.rise + 0.353 + stripH / 2, r * S.tread + 0.5, r]);
     const shadeCol = new THREE.Color();   // (baked shade: the rows further back sit deeper under the roof, so they are darker)
-    const strip = new THREE.PlaneGeometry(stripW, stripH); strip.rotateY(Math.PI);
-    byMix.forEach((list, k) => {
+    byMix.forEach((list, mix) => {
         if (!list.length) return;
-        const mesh = new THREE.InstancedMesh(strip, crowdMat(k), list.length);
-        list.forEach(([x, y, z, r], i) => { mesh.setMatrixAt(i, m.makeTranslation(x, y, z)); mesh.setColorAt(i, shadeCol.setScalar(1 - 0.48 * Math.pow(r / (R - 1), 1.3))); });
+        const mesh = new THREE.InstancedMesh(crowdStrip(mix, stripW, stripH), crowdMat(), list.length);
+        list.forEach(([px, py, pz, r], i) => { mesh.setMatrixAt(i, m.makeTranslation(px, py, pz)); mesh.setColorAt(i, shadeCol.setScalar(1 - 0.48 * Math.pow(r / (R - 1), 1.3))); });
         st.add(mesh);
     });
-    // end walls
-    const top = S.front + R * S.rise, back = R * S.tread;
-    for (const sgn of [1, -1]) {
-        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.3, top + 3.2, back + 0.6), mats.wall);
-        wall.position.set(sgn * (bays * W / 2 + 0.15), (top + 3.2) / 2, (back + 0.6) / 2 - 0.25); wall.castShadow = wall.receiveShadow = true; st.add(wall);
-    }
     placeBeside(ctx, st, d, lateral);   // rows climb away from the road (local +z)
     return st;
 }
 
-// The pit building: 10 m sections modelled in Blender (two garages each, some with the doors open showing tyres,
-// a workbench and lights inside; a glass hospitality floor with a balcony; a roof canopy over the pit lane).
-// Each section gets a team colour on the strip over its doors and on its tool chests.
-const TEAM_COLOURS = [0xE10600, 0x00B8D9, 0xFFB300, 0x1E3A8A, 0x00A86B, 0xFF6D00, 0x7E57C2, 0xF4F6F8, 0x1B1F26, 0xC6FF00];
-export function pitBuilding(sections) {
-    const g = new THREE.Group(), m = new THREE.Matrix4(), col = new THREE.Color(), W = PITS.a.halfWidth * 2;
-    const mats = {
-        wall: new THREE.MeshStandardMaterial({ color: 0xf6f3ee, vertexColors: true, roughness: 0.85 }),
-        accent: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.5 }),
-        floor: new THREE.MeshStandardMaterial({ color: 0x5a5e66, vertexColors: true, roughness: 0.7 }),
-        lamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 1.1 }),
-        tyre: new THREE.MeshStandardMaterial({ color: 0x1a1b1e, vertexColors: true, roughness: 0.9 }),
-        steel: new THREE.MeshStandardMaterial({ color: 0x6a717c, vertexColors: true, metalness: 0.6, roughness: 0.45 }),
-        door: new THREE.MeshStandardMaterial({ color: 0xa9b0ba, vertexColors: true, metalness: 0.5, roughness: 0.45 }),
-        glass: new THREE.MeshStandardMaterial({ color: 0x1c2b3a, metalness: 0.7, roughness: 0.08 }),
-        roof: snowRoof(new THREE.MeshStandardMaterial({ color: 0xE10600, vertexColors: true, roughness: 0.5 }))
-    };
-    const picks = Array.from({ length: sections }, () => ['a', 'b', 'c'][Math.floor(Math.random() * 3)]);
-    const teams = Array.from({ length: sections }, () => TEAM_COLOURS[Math.floor(Math.random() * TEAM_COLOURS.length)]);
-    for (const v of ['a', 'b', 'c']) {
-        const here = picks.map((p, i) => p === v ? i : -1).filter(i => i >= 0); if (!here.length) continue;
-        for (const name of Object.keys(PITS[v].parts)) {
-            const mesh = new THREE.InstancedMesh(bakedPart(PITS[v], name, 'pits' + v), mats[name], here.length);
-            here.forEach((i, k) => { mesh.setMatrixAt(k, m.makeTranslation((i - (sections - 1) / 2) * W, 0, 0)); if (name === 'accent') mesh.setColorAt(k, col.set(teams[i])); });
-            mesh.castShadow = name === 'wall' || name === 'roof'; mesh.receiveShadow = name !== 'lamp'; g.add(mesh);   // only the big parts cast shadows (cheaper)
-        }
+// The pit building: 10 m sections (two garages each, with tyres, tool chests, spare wings or a wall of screens inside,
+// or the door rolled down; a floor of glass with a balcony; a roof terrace with sunshades under a canopy), an end
+// wall at each end. Each section gets a team's colour on the band over its doors and on what is in its garages.
+// o.roof: the canopy's colour;  o.stairs: [-1] and/or [1], stairs up the outside of the left / right end;
+// o.tower: which section (0 = the first) carries the race-control tower on its roof.
+export function pitBuilding(sections, o = {}) {
+    const P = tracksideMeta().pits, W = P.width, g = new THREE.Group(), k = new Sections(o.roof ?? 0xE10600), x = i => (i - (sections - 1) / 2) * W;
+    const kinds = [0, 0, 0, 1, 1, 1, 2, 2, 3].map(i => P.garages[i]);   // (tyres, spare wings, screens, and now and then a closed door)
+    for (let i = 0; i < sections; i++) {
+        const tint = TEAM_COLOURS[Math.floor(Math.random() * TEAM_COLOURS.length)];
+        k.add('pitShell', x(i), 0, 0, { tint });
+        for (const side of [-1, 1]) k.add(kinds[Math.floor(Math.random() * kinds.length)], x(i) + side * P.door, 0, 0, { tint, flip: Math.random() < 0.5 });
     }
-    const endMat = new THREE.MeshStandardMaterial({ color: 0xd9dce0, roughness: 0.85 });
-    for (const sgn of [1, -1]) {         // end walls
-        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 9.2, 14.3), endMat);
-        wall.position.set(sgn * (sections * W / 2 + 0.2), 4.6, 7.15); wall.castShadow = wall.receiveShadow = true; g.add(wall);
-    }
+    k.add('pitEnd', x(0)).add('pitEnd', x(sections - 1), 0, 0, { flip: true }).add('pitFrame', x(sections - 1) + W);
+    for (const end of o.stairs || []) k.add('pitStair', end < 0 ? x(0) : x(sections - 1), 0, 0, { flip: end > 0 });
+    if (Number.isInteger(o.tower)) k.add('tower', x(Math.max(0, Math.min(sections - 1, o.tower))));
+    g.add(...k.group().children);
     return g;
 }
-// The covered footbridge (modelled in Blender), stretched to fit across the track, with a banner on each side
+// The pit wall's stands: little roofed platforms with a row of screens, each with a roof in a team's colour, just
+// behind the pit wall before the start line (clear of the marshal with the flag, the pit box and its boards).
+// Returns them as a list, already in place: bake them with the pit building (they share its materials).
+export function pitWallStands(ctx, side, from = -27, n = 5, step = 15) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+        const dd = from - i * step, s = ctx.T.sampleAt(dd), one = new THREE.Group();
+        one.add(...new Sections().add('perch', 0, 0, 0, { tint: TEAM_COLOURS[(i * 3 + 1) % TEAM_COLOURS.length] }).group().children);
+        placeBeside(ctx, one, dd, side * ((side > 0 ? s.wl : s.wr) + 0.85)); one.userData.noProbe = true; out.push(one);
+    }
+    return out;
+}
+// The covered footbridge: a stair tower at each end and a walkway between them, in sections stretched a little to fit
+// across the track, with a banner hung under it on each side
 // (banner: a made-up sponsor from sponsors.js, with the words to show as its name; or just some words)
 // a bridge's banner for this circuit: the race's name, in its title partner's colours
 export const raceBanner = circuit => ({ ...sponsorsFor(circuit.id).title, name: raceName(circuit) });
 export function footbridge(group, span, banner = 'FORMULA FOR VICTORY') {
-    const B = BRIDGE, sx = span / B.span;
-    const mats = {
-        concrete: new THREE.MeshStandardMaterial({ color: 0xd4d7dc, vertexColors: true, roughness: 0.85 }),
-        steel: new THREE.MeshStandardMaterial({ color: 0xF4F6F8, vertexColors: true, metalness: 0.4, roughness: 0.4 }),
-        deck: new THREE.MeshStandardMaterial({ color: 0x2a2f39, vertexColors: true, roughness: 0.7 }),
-        roof: snowRoof(new THREE.MeshStandardMaterial({ color: 0x2a2f39, vertexColors: true, metalness: 0.3, roughness: 0.5 })),
-        glass: new THREE.MeshStandardMaterial({ color: 0x9fc0d6, transparent: true, opacity: 0.3, metalness: 0.3, roughness: 0.1, depthWrite: false })
-    };
-    for (const name of Object.keys(B.parts)) {
-        const mesh = new THREE.Mesh(bakedPart(B, name, 'bridge', false), mats[name]); mesh.scale.x = sx;
-        mesh.castShadow = name === 'concrete' || name === 'roof' || name === 'deck'; mesh.receiveShadow = true; group.add(mesh);
-    }
+    const B = tracksideMeta().bridge, n = Math.max(3, Math.round(span / B.bay)), k = new Sections(0x2a2f39);
+    for (let i = 0; i < n; i++) k.add('bridgeBay', -span / 2 + i * span / n, 0, 0, { sx: span / n / B.bay });
+    k.add('bridgeTower', -span / 2).add('bridgeTower', span / 2, 0, 0, { flip: true });
+    group.add(...k.group().children);
     const signTex = canvasTex(1024, 96, (x, w, h) => {
         if (typeof banner === 'object') { drawBoard(x, banner, 0, 0, w, h, { line: '' }); return; }
         x.fillStyle = '#E10600'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = '900 64px Arial Black, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(banner, w / 2, h / 2 + 4); }, false);
-    // the banner hangs under the walkway, facing both ways along the track
+    // the banner hangs under the walkway, facing both ways along the track (one material: the two are drawn as one)
+    const signMat = new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.6 });
     for (const face of [1, -1]) {
-        const sign = new THREE.Mesh(new THREE.PlaneGeometry(span * 0.62, 1.5), new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.6 }));
-        sign.position.set(0, B.height - 1.25, face * (B.halfWidth + 0.08)); sign.rotation.y = face > 0 ? 0 : Math.PI; group.add(sign);
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(span * 0.62, 1.5), signMat);
+        sign.position.set(0, B.deck - 1.25, face * (B.half + 0.2)); sign.rotation.y = face > 0 ? 0 : Math.PI; group.add(sign);
     }
 }
 

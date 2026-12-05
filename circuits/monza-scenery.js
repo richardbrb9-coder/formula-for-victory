@@ -4,7 +4,7 @@
 // crossing over the track on its bridge, advertising boards for made-up brands, and braking boards before the chicanes.
 import * as THREE from '../lib/three.module.min.js';
 import * as SC from '../scenery.js';
-import { boards } from './common.js';
+import { boards, podiumStand } from './common.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const wrapAngle = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
@@ -58,26 +58,12 @@ export function monzaScenery(ctx) {
         const apronMat = SC.photoMat('asphalt_02', 1, 1, 0xc9ccd2, 0.9); apronMat.side = THREE.DoubleSide;
         const am = apron.mesh(apronMat); am.receiveShadow = true; group.add(am);
         group.add(lines.mesh(new THREE.MeshBasicMaterial({ color: 0xf2f2f2, side: THREE.DoubleSide })));
-        const pits = SC.pitBuilding(PIT.sections);
+        // (one long building: stairs up both ends, and the race-control tower on the roof of the section just past the start line)
+        const pits = SC.pitBuilding(PIT.sections, { roof: 0xCE2B37, stairs: [-1, 1], tower: Math.round((PIT.sections - 1) / 2 + wrapD(16 - PIT.d, L) / 10) });
         SC.placeBeside(ctx, pits, PIT.d, -PIT.front); pits.userData.far = 950; pits.userData.noProbe = true;
-        group.add(SC.mergeStatic([pits]));          // (about thirty pieces drawn as ten)
+        group.add(SC.mergeStatic([pits, ...SC.pitWallStands(ctx, -1)]));          // (the whole building and the pit wall's little stands: four things to draw)
         // the podium: Monza's stands out from the pit building, high over the pit lane
-        const pod = new THREE.Group(), white = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.7 }), dark = new THREE.MeshStandardMaterial({ color: 0x232831, roughness: 0.6, metalness: 0.3 });
-        const box = (w, h, dp, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dp), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; pod.add(m); return m; };
-        box(18, 0.5, 11, 0, 5.6, -5.5, white);                                             // the deck (local -z is towards the track)
-        box(18, 0.9, 0.12, 0, 6.3, -10.95, dark);                                          // the front rail
-        for (const x of [-8.6, 8.6]) { box(0.5, 5.4, 0.5, x, 2.7, -10.4, dark); box(0.12, 0.9, 11, x * 1.045, 6.3, -5.5, dark); }
-        const gold = new THREE.MeshStandardMaterial({ color: 0xFFB300, roughness: 0.5 }), silver = new THREE.MeshStandardMaterial({ color: 0xC9CED6, roughness: 0.5 }), bronze = new THREE.MeshStandardMaterial({ color: 0xC98A4B, roughness: 0.5 });
-        box(2.4, 1.3, 2.2, 0, 6.5, -5, gold); box(2.4, 0.95, 2.2, -2.5, 6.3, -5, silver); box(2.4, 0.65, 2.2, 2.5, 6.17, -5, bronze);
-        const back = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.6), new THREE.MeshStandardMaterial({ roughness: 0.7, map: SC.canvasTex(1024, 256, (x, w, h) => {
-            x.fillStyle = '#12151b'; x.fillRect(0, 0, w, h);
-            for (let i = 0; i < 32; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#f4f4f0' : '#12151b'; x.fillRect(i * 32, j * 16, 32, 16); x.fillRect(i * 32, h - 32 + j * 16, 32, 16); }
-            x.fillStyle = '#009246'; x.fillRect(0, 40, w / 3, 10); x.fillStyle = '#f4f4f0'; x.fillRect(w / 3, 40, w / 3, 10); x.fillStyle = '#CE2B37'; x.fillRect(w * 2 / 3, 40, w / 3, 10);
-            x.fillStyle = '#f4f4f0'; x.font = '900 104px Orbitron, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('MONZA', w / 2, h / 2 + 4);
-            x.font = '700 30px Orbitron, Arial Black, sans-serif'; x.fillStyle = '#FFB300'; x.fillText('FORMULA FOR VICTORY  ·  GRAND PRIX', w / 2, h - 58);
-        }, false) }));
-        back.rotation.y = Math.PI; back.position.set(0, 8.15, -1.2); pod.add(back);
-        box(18.2, 4.8, 0.2, 0, 8.15, -1.08, dark);
+        const pod = podiumStand('MONZA', ['#009246', '#f4f4f0', '#CE2B37']);
         SC.placeBeside(ctx, pod, -9, -PIT.front);
         group.add(SC.mergeStatic([pod]));
     }
@@ -89,7 +75,6 @@ export function monzaScenery(ctx) {
         const st = SC.grandstand(ctx, d, side * (wallAt(s, side) + gap), len, rows, rows >= 9 ? 0x1f6b45 : [0xCE2B37, 0xf1f1ec, 0x1f6b45][Math.round(d / 80) % 3]);
         st.userData.far = 950;   // (not drawn from further away than this: by then the trees hide it)
         st.userData.noProbe = true;
-        st.children.forEach((part, i) => { if (part.isInstancedMesh && i < 2) part.castShadow = false; });   // only the roof casts a shadow (the terraces and steelwork are a lot of triangles to draw twice)
         stands.push({ st, d });
     }
     while (stands.length) {
