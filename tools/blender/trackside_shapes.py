@@ -574,9 +574,9 @@ def perch(q):
     m.use(col=STEEL)
     for x in (-w / 2 + 0.06, w / 2 - 0.06):
         for z in (0.06, d - 0.06): m.beam((x, -0.4, z), (x, yf + 2.25 + (0.25 if z < 1 else 0), z), 0.09, 0.09)
-    # the roof, in the team's colour, tipped up towards the track
-    m.use(col=0xffffff, tint=1).prism_x([(-0.35, yf + 2.62), (d + 0.25, yf + 2.3), (d + 0.25, yf + 2.2), (-0.35, yf + 2.52)], -w / 2 - 0.2, w / 2 + 0.2, cell=0)
-    m.use(tint=0)
+    # the roof, in the team's colour, tipped up towards the track (snow settles on it, as on every other roof)
+    m.use(col=0xffffff, tint=1, snow=1).prism_x([(-0.35, yf + 2.62), (d + 0.25, yf + 2.3), (d + 0.25, yf + 2.2), (-0.35, yf + 2.52)], -w / 2 - 0.2, w / 2 + 0.2, cell=0)
+    m.use(tint=0, snow=0)
     # the desk along the front with a row of screens (they shine at night), and stools
     m.use(col=STEEL_D).box(-w / 2 + 0.1, w / 2 - 0.1, yf + 0.72, yf + 0.8, 0.1, 0.62, cell=0)
     m.use(col=0xffffff, tint=1).box(-w / 2 + 0.1, w / 2 - 0.1, yf, yf + 0.72, 0.1, 0.16, skip='tb', cell=0)
