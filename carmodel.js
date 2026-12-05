@@ -5,6 +5,7 @@ import { flakeTexture } from './reflections.js';
 import { curve, lerp } from './curves.js';
 export { setDrsFlap } from './formula.js';
 import { isFormula, createFormulaCar, formulaStats, formulaTwoTone, formulaTeam, formulaMarks, formulaPanelLines } from './formula.js';
+import { carPackOn, createPackCar } from './newcar.js';   // (Stage 15 trial: the Blender-built car, only used when it has been switched on)
 import { isOffroad, createOffroadCar, offroadStats, offroadPanelLines, isOffroadTexture, OFFROAD_LIMITS, V_SIDE, V_TOP } from './offroad.js';
 
 // =====================================================================
@@ -2527,7 +2528,7 @@ export function carFrame(design) { const pr = profiles(design); return { pr, X: 
 // lite: a lighter build with fewer points on the curves (the same shape and paint), for the rival cars in a race
 // draft: use the normal-size paint picture instead of the sharp one (the builder does this while a slider is being dragged)
 export function createCar(design, { merge = false, lite = false, draft = false } = {}) {
-    if (isFormula(design)) return createFormulaCar(design, { merge, lite, draft }, { makeWheel, buildMaterials, mergeByMaterial, interiorKit, helmetedDriver, bar, rod, disposer });   // (an open-wheel racer is put together its own way)
+    if (isFormula(design)) return (carPackOn(design) ? createPackCar : createFormulaCar)(design, { merge, lite, draft }, { makeWheel, buildMaterials, mergeByMaterial, interiorKit, helmetedDriver, bar, rod, disposer });   // (an open-wheel racer is put together its own way)
     if (isOffroad(design)) return createOffroadCar(design, { merge, lite, draft }, { makeWheel, buildMaterials, mergeByMaterial, interiorKit, helmetedDriver, bucketSeat, bar, rod, disposer });   // (and so is the square Off-roader)
     const mats = buildMaterials(design, lite || draft), wheels = [];
     const p = design, pr = profiles(p);

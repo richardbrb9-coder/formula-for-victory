@@ -132,9 +132,11 @@ function pixelsOf(tex) {
 }
 function farModel(model) {
     const pos = [], nor = [], col = [], idx = [], v = new THREE.Vector3(), c = new THREE.Color(), m = new THREE.Matrix4(), n3 = new THREE.Matrix3();
-    model.group.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(model.group.matrixWorld).invert();
-    model.group.traverse(o => {
+    // (the Blender-built car hands over a plainer set of parts made for this: see farGroup in newcar.js)
+    const root = model.farGroup || model.group;
+    root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    root.traverse(o => {
         const mat = o.material;
         if (!o.isMesh || !o.visible || !mat || Array.isArray(mat) || mat === model.mats.spinBlur || (mat.transparent && mat.opacity < 0.6) || !o.geometry.attributes.normal) return;
         const g = o.geometry, P = g.attributes.position, Nn = g.attributes.normal, base = pos.length / 3;
@@ -143,12 +145,15 @@ function farModel(model) {
         // a painted picture (the livery: stripes, number, sponsors) is copied onto the corners of the triangles, so the
         // simple car still shows its team's colours in the right places; other pictures just give their average colour
         const pic = mat.map && mat.map.image && g.attributes.uv ? pixelsOf(mat.map) : null, U = g.attributes.uv, tc = new THREE.Color();
+        const own = mat.vertexColors && g.attributes.color ? g.attributes.color : null;   // (a part's own colours and corner shadows, painted on its points)
         if (mat.map && mat.map.image && !pic) c.multiply(averageColour(mat.map));
         if (mat.metalness > 0.6) c.multiplyScalar(0.75);             // (bare metal reads a little darker without its reflections)
         for (let i = 0; i < P.count; i++) {
             v.fromBufferAttribute(P, i).applyMatrix4(m); pos.push(v.x, v.y, v.z);
             v.fromBufferAttribute(Nn, i).applyMatrix3(n3).normalize(); nor.push(v.x, v.y, v.z);
-            if (pic) { pic.at(U.getX(i), U.getY(i), tc); col.push(c.r * tc.r, c.g * tc.g, c.b * tc.b); } else col.push(c.r, c.g, c.b);
+            if (pic) pic.at(U.getX(i), U.getY(i), tc).multiply(c); else tc.copy(c);
+            if (own) { tc.r *= own.getX(i); tc.g *= own.getY(i); tc.b *= own.getZ(i); }
+            col.push(tc.r, tc.g, tc.b);
         }
         if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i)); else for (let i = 0; i < P.count; i++) idx.push(base + i);
     });
@@ -3056,6 +3061,7 @@ const netApi = {
 };
 // for testing: drive automatically along the racing line
 export function autopilot(on) { window.__autopilot = on; }
+export function drawCountForTest() { const i = renderer.info.render; return { calls: i.calls, triangles: i.triangles }; }   // testing only: what the last frame drew (shadows, reflections and the picture)
 export function suspDebug() { const s = player && player.susp; return s && { pitch: +s.pitch.toFixed(4), roll: +s.roll.toFixed(4), heave: +s.heave.toFixed(4), heat: +s.heat.toFixed(2), bumps: s.bumps.map(b => +b.toFixed(3)), parts: s.corners.length || (s.links ? s.links.length : 0) }; }
 export function qualiForTest() { return quali && { ...quali, order: qualiOrder(), grid: gridOrder }; }   // testing only
 export function simLapForTest(f) { return simLap(f); }   // testing only

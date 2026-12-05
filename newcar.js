@@ -1,0 +1,123 @@
+// Formula for Victory: the Blender-built racing car (Stage 15, a trial: the code-built car in formula.js is still the
+// one the game uses). The shapes come from models/racer.bin, which tools/blender/build_car.py makes; this file puts
+// them together into the same kind of model as createFormulaCar, so the race, the replays, the cockpit view, the
+// springs, the bumps and the Driver Cards all work with it unchanged:
+//   - the same size, wheel places, cockpit opening, helmet, mirrors, lamps and DRS flap as the code-built car;
+//   - the same paint picture (team colours, number, made-up sponsors, a family's own logo): each point's place on the
+//     picture is worked out here by the same rule formula.js uses, so nothing about liveries had to change;
+//   - the driver, helmet and little steering wheel are the game's own (handed in by carmodel.js as 'kit').
+// TO TRY IT: add ?car=blender to the game's address. Without that, nothing here is even loaded.
+import * as THREE from './lib/three.module.min.js';
+import { loadMeshPack, mergeParts } from './meshpack.js';
+import { formulaFrame, cornerLinks, FORMULA_TYRES, steeringWheel, slickTexture } from './formula.js';
+
+let pack = null, on = false, loading = null;
+export const wantsCarPack = () => /[?&]car=blender\b/.test(location.search);
+// fetch the car's file (once). The game calls this before a race is built when the trial is switched on.
+export function loadCarPack() { return loading || (loading = loadMeshPack(new URL('./models/racer.bin', import.meta.url)).then(p => { pack = p; on = wantsCarPack(); return p; })); }
+export function useCarPack(yes) { on = !!yes && !!pack; }           // (the car viewer switches between the two cars with this)
+// The file holds one size of car: the standard Formula racer. Any other (a design whose sliders have been moved) is built in code.
+export const carPackOn = d => on && !!pack && d.L === pack.head.meta.length && d.W === pack.head.meta.width && d.wheel === pack.head.meta.wheel && (d.ride || 0.06) === 0.06;
+
+// Where a point is on the paint picture: laid over the car from above like a sheet ('drape'), or from the side in a
+// strip along the picture's edge ('strip'), exactly as in formula.js (drape, UNDER and stripV there).
+const drape = z => 0.25 * (1 - Math.exp(-Math.abs(z) / 0.35)) / 0.912, UNDER = 0.36, UV = [0, 0];
+function paintUV(mode, x, y, z, ny, nz) {
+    UV[0] = Math.min(1, Math.max(0, (2.75 - x) / 5.5));
+    if (mode === 'strip') { UV[1] = Math.min(0.124, Math.max(0.001, 0.006 + 0.113 * (y - 0.3) / 0.7)); if (nz < -0.5) UV[0] = 0.9992; }   // (the inner face of a rear wing end plate is plain paint: a sticker there would read back to front)
+    else { let g = drape(z); if (ny < 0) g += (UNDER - g) * Math.min(1, -ny); UV[1] = 0.5 - g; }
+    return UV;
+}
+// The soft shadows in the corners (worked out in Blender) darken the paint only a little, and the dark parts more
+const shade = (a, e) => e.mat === 'trim' ? 0.25 + 0.75 * a : 0.5 + 0.5 * Math.min(1, a * 1.12);
+
+// A tyre: the outline from the file spun round the axle (z). Shared by every car.
+const TYRES = new Map(), WHEEL = new Map();
+function tyreGeometry(front, q) {
+    const key = (front ? 'f' : 'r') + q; if (TYRES.has(key)) return TYRES.get(key);
+    const prof = pack.head.tyres[front ? 'front' : 'rear'][q], seg = [40, 22, 10][q], n = prof.length, pos = [], nor = [], uv = [], idx = [];
+    for (let i = 0; i <= seg; i++) {
+        const a = i / seg * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        for (let j = 0; j < n; j++) {
+            const [r, z, v] = prof[j], p0 = prof[Math.max(0, j - 1)], p1 = prof[Math.min(n - 1, j + 1)], dr = p1[0] - p0[0], dz = p1[1] - p0[1], l = Math.hypot(dr, dz) || 1;
+            pos.push(r * c, r * s, z); nor.push(dz / l * c, dz / l * s, -dr / l); uv.push(i / seg, v);
+        }
+    }
+    for (let i = 0; i < seg; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + n; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    g.userData.shared = true; TYRES.set(key, g); return g;
+}
+// the parts of one level of detail (0 your own car, 1 a rival, 2 far away), sorted by what they move with and what they are made of
+function sorted(q) {
+    const by = new Map();
+    for (const i of pack.head.lods[q]) { const e = pack.head.parts[i], key = e.node + '|' + e.mat; if (!by.has(key)) by.set(key, []); by.get(key).push(e); }
+    return by;
+}
+// a wheel's rim and cover (they turn), or its brake drum (it doesn't): shared by every car
+function wheelGeometry(node, q) {
+    const key = node + q; if (WHEEL.has(key)) return WHEEL.get(key);
+    const list = sorted(q).get(node + '|trim'), g = list ? mergeParts(pack, list, { shade }).geometry : null;
+    if (g) g.userData.shared = true; WHEEL.set(key, g); return g;
+}
+
+// Build the car. Same options and the same kind of result as createFormulaCar in formula.js.
+export function createPackCar(design, { merge = false, lite = false, draft = false } = {}, kit) {
+    const { buildMaterials, mergeByMaterial, interiorKit, helmetedDriver, bar, disposer } = kit;
+    const p = design, F = formulaFrame(p), mats = buildMaterials(p, lite || draft), car = new THREE.Group(), wheels = [], links = [], q = lite ? 1 : 0, M = pack.head.meta;
+    // carbon, rubber, bare metal and the dark insides are ONE material: each part's own colour is painted on its points
+    mats.trim = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.46, side: THREE.DoubleSide });
+    mats.paint.vertexColors = mats.paintPlain.vertexColors = true;      // (the corner shadows)
+    mats.tyre.map = slickTexture(p.caliper);
+    const byMat = { paint: mats.paint, plain: mats.paintPlain, trim: mats.trim, tail: mats.tail, chrome: mats.chrome };
+
+    // ---- the driver, helmet and steering wheel: the game's own, joined into one piece per material ----
+    const { col, part } = interiorKit(car, p, mats, false);
+    helmetedDriver(part, F.at(F.helmet.m), F.helmet.y, 0);
+    steeringWheel(F, { col, part, car, mats, lite, bar });
+    if (merge) mergeByMaterial(car);
+
+    // ---- the body: one piece per material ----
+    const add = (list, mat, o) => { const { geometry, loose } = mergeParts(pack, list, { uv: paintUV, shade, ...o }), m = new THREE.Mesh(geometry, byMat[mat]); m.userData.keep = true; car.add(m);
+        for (const l of loose) (car.userData.loose = car.userData.loose || []).push({ ...l, mesh: m }); return m; };
+    const groups = sorted(q), body = new Map();
+    for (const [key, list] of groups) {
+        const [node, mat] = key.split('|');
+        if (node === 'body' || (lite && node.startsWith('link'))) { if (!body.has(mat)) body.set(mat, []); body.get(mat).push(...list); }
+    }
+    for (const [mat, list] of body) add(list, mat);
+    // (DRS: on your own car the rear wing's upper flap is a part of its own, so the race can swing it open. See setDrsFlap)
+    const flap = groups.get('flap|plain'); if (flap) car.userData.drsFlap = { mesh: add(flap, 'plain'), x: M.flap.x, y: M.flap.y };
+    car.userData.rainLight = new THREE.Vector3(...M.rainLight);
+
+    // ---- wheels: tyre and rim turn, the brake drum does not; and the suspension links out to each wheel ----
+    for (const front of [true, false]) for (const side of [1, -1]) {
+        const o = front ? FORMULA_TYRES.front : FORMULA_TYRES.rear, s = front ? 'F' : 'R', w = new THREE.Group(), spin = new THREE.Group();
+        w.add(spin); Object.assign(w.userData, { spin, cal: new THREE.Group(), front, side, wheelRoot: true });
+        w.position.set(F.at(front ? F.frontAxle : F.rearAxle), p.wheel, side * (p.W / 2 - o.tw / 2)); if (side < 0) w.rotation.y = Math.PI;
+        spin.add(new THREE.Mesh(tyreGeometry(front, q), mats.tyre));
+        const rim = wheelGeometry('rim' + s, q), hub = wheelGeometry('hub' + s, q);
+        if (rim) spin.add(new THREE.Mesh(rim, mats.trim));
+        if (hub) { const h = new THREE.Mesh(hub, mats.trim); h.scale.x = side; w.add(h); }   // (the cooling scoop faces forwards on both sides)
+        // at speed the wheel's face blurs into a soft disc (see suspension.js)
+        if (mats.spinBlur) { const b = new THREE.Mesh(BLUR, mats.spinBlur); b.scale.setScalar(M.rim * 0.95); b.position.z = o.tw * 0.43 + 0.036; w.add(b); }
+        car.add(w); wheels.push(w);
+        // (on your own car each corner's links are a piece of their own, so the race can make them follow the wheel)
+        const ls = !lite && groups.get('link' + s + '|trim');
+        if (ls) { const cl = cornerLinks(F, front, side); links.push({ mesh: add(ls, 'trim', { sides: [side] }), wheel: w, side, x: cl.x, zi: cl.zi, zo: cl.zo }); }
+    }
+
+    // ---- far away the whole car is one simple shape (see farModel in race.js), made from these plainer parts ----
+    const far = new THREE.Group(), fg = sorted(2);
+    for (const [key, list] of fg) far.add(new THREE.Mesh(mergeParts(pack, list, { uv: paintUV, shade }).geometry, byMat[key.split('|')[1]]));
+    for (const w of wheels) {
+        const t = new THREE.Mesh(tyreGeometry(w.userData.front, 2), mats.tyre), f = new THREE.Mesh(FACE, mats.dark);
+        t.position.copy(w.position); f.position.copy(w.position); f.position.z += w.userData.side * 0.1; f.scale.setScalar(M.rim); if (w.userData.side < 0) f.rotation.y = Math.PI; far.add(t, f);
+    }
+    const lid = new THREE.Mesh(HEAD, mats.paintPlain); lid.position.set(F.at(F.helmet.m), F.helmet.y, 0); far.add(lid);
+    const tidy = disposer(car, mats);
+    return { group: car, mats, wheels, links, farGroup: far, draft: draft && !lite,
+        dispose() { tidy(); far.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); mats.trim.dispose(); } };
+}
+const BLUR = new THREE.CircleGeometry(1, 32), FACE = new THREE.CircleGeometry(1, 10), HEAD = new THREE.SphereGeometry(0.125, 8, 6);
+for (const g of [BLUR, FACE, HEAD]) g.userData.shared = true;

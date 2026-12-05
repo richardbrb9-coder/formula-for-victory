@@ -353,7 +353,7 @@ export function createFormulaCar(design, { merge = false, lite = false, draft = 
     return { group: car, mats, wheels, links, dispose: disposer(car, mats), draft: draft && !lite };
 }
 // the steering wheel: a small squared-off racing wheel with two grips and a little screen, and the driver's arms reaching it
-function steeringWheel(F, { col, part, car, mats, lite, bar }) {
+export function steeringWheel(F, { col, part, car, mats, lite, bar }) {
     const g = new THREE.Group(); g.position.set(F.at(F.wheelM), F.wheelY, 0); g.rotation.z = -0.3; car.add(g);
     const inWheel = (geo, i) => { const m = new THREE.Mesh(col(geo, i), mats.interior); g.add(m); return m; };
     inWheel(new THREE.BoxGeometry(0.028, 0.105, 0.2), 0);
@@ -365,7 +365,7 @@ function steeringWheel(F, { col, part, car, mats, lite, bar }) {
 }
 // The slick tyre's picture: smooth black rubber with a coloured band round each sidewall (no maker's name anywhere).
 // across the picture = around the tyre; down = from one sidewall, over the tread, to the other sidewall
-function slickTexture(band) {
+export function slickTexture(band) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d');
     x.fillStyle = '#222326'; x.fillRect(0, 0, 512, 128);
     x.fillStyle = '#1a1b1d'; x.fillRect(0, 30, 512, 68);                               // the smooth tread

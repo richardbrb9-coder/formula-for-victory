@@ -252,9 +252,11 @@ export class Damage {
     copyPart(piece, part) {
         let n = 0; for (const r of part.ranges) n += r.count;
         const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), mats = [], g = new THREE.BufferGeometry(), cx = part.centre.x, cy = part.centre.y, cz = part.centre.z;
+        const tint = part.ranges.some(r => r.mesh.geometry.attributes.color) ? new Float32Array(n * 3).fill(1) : null;   // (the Blender-built car's parts carry their own colours on their points)
         let at = 0;
         for (const r of part.ranges) {
             const a = r.mesh.geometry.attributes, P = a.position.array, Nn = a.normal ? a.normal.array : null, U = a.uv ? a.uv.array : null;
+            if (tint && a.color) tint.set(a.color.array.subarray(r.start * 3, (r.start + r.count) * 3), at * 3);
             for (let i = 0; i < r.count; i++) {
                 const j = (r.start + i) * 3, k = (at + i) * 3;
                 let z = P[j + 2]; if (r.clip && z * r.clip < r.cut) z = r.cut * r.clip;   // (of a splitter, only the end that broke off)
@@ -266,6 +268,7 @@ export class Damage {
             g.addGroup(at, r.count, mi); at += r.count;
         }
         g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        if (tint) g.setAttribute('color', new THREE.BufferAttribute(tint, 3));
         g.computeBoundingBox(); g.boundingBox.getSize(piece.size);
         piece.own = g; piece.m.geometry = g; piece.m.material = mats; piece.m.scale.set(1, 1, 1);
     }
