@@ -21,12 +21,12 @@ def lerp(a, b, t): return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 class Part:
     def __init__(self, key):
         self.key = key; self.v = []; self.f = []
-        (self.mat, self.col, self.lit, self.snow, self.cast, self.floor, self.tint, self.sky) = key
+        (self.mat, self.col, self.lit, self.snow, self.cast, self.floor, self.tint, self.sky, self.smooth, self.fade, self.dim) = key
 
 
 class Model:
     """One building (or one repeatable section of one), at one level of detail."""
-    KEYS = ('mat', 'col', 'lit', 'snow', 'cast', 'floor', 'tint', 'sky')
+    KEYS = ('mat', 'col', 'lit', 'snow', 'cast', 'floor', 'tint', 'sky', 'smooth', 'fade', 'dim')
     LEVEL = 0        # the level of detail being made: 0 High, 1 Medium, 2 Low (set by trackside_shapes.models)
 
     def __init__(self, name, q=0, cell=None, **meta):
@@ -40,7 +40,10 @@ class Model:
         # tint: 1 if each copy of the section gives it a colour of its own (a team's colour)
         # sky: 1 for the underside of a roof: it is shaded as if it faced the track and the sky, not the ground, so it is
         #      lit by the sky's pale light instead of going dark and taking the colour of the grass below
-        self.s = dict(mat='matte', col=0xffffff, lit=0, snow=0, cast=0, floor=0.0, tint=0, sky=0)
+        # smooth: 1 for rounded things (a figure's arm, a helmet): shaded smoothly all the way round, with no hard edges
+        # fade: for a patch of light on the ground: its light dies away over this many metres from the building's front
+        self.s = dict(mat='matte', col=0xffffff, lit=0, snow=0, cast=0, floor=0.0, tint=0, sky=0, smooth=0, fade=0, dim=1.0)   # (dim: its colour is this much darker, for a named colour such as 'roof')
+        self.people = []        # figures standing in this section: [which figure, x, y, z, turned by (degrees), colour or 'team']
         self.off = (0.0, 0.0, 0.0); self.mx = 1; self.stack = []
 
     # ---- what the next faces are made of ----
@@ -166,6 +169,44 @@ class Model:
         if caps:
             self.poly(A, inside=mid, cell=0)
             if r2 > 1e-6: self.poly(B, inside=mid, cell=0)
+
+    def limb(self, a, b, r1, r2=None, n=6, cap_a=False, cap_b=False):
+        """A round limb from a to b (r1 thick at a, r2 at b), with a rounded end where asked."""
+        r2 = r1 if r2 is None else r2
+        ax = unit(sub(b, a)); side = cross(ax, (0, 0, 1))
+        if length(side) < 1e-6: side = cross(ax, (1, 0, 0))
+        side = unit(side); top = unit(cross(side, ax)); mid = lerp(a, b, 0.5)
+        ring = lambda p, rr: [add(p, add(mul(side, math.cos(2 * math.pi * i / n) * rr), mul(top, math.sin(2 * math.pi * i / n) * rr))) for i in range(n)]
+        rings = []
+        if cap_a: rings.append(ring(add(a, mul(ax, -r1 * 0.55)), r1 * 0.6))
+        rings += [ring(a, r1), ring(b, r2)]
+        if cap_b: rings.append(ring(add(b, mul(ax, r2 * 0.55)), r2 * 0.6))
+        for A, B in zip(rings, rings[1:]):
+            for i in range(n): j = (i + 1) % n; self.poly([A[i], A[j], B[j], B[i]], inside=mid, cell=0)
+        if cap_a: self.poly(rings[0], inside=mid, cell=0)
+        if cap_b: self.poly(rings[-1], inside=mid, cell=0)
+
+    def loft(self, rings, n=8, caps='bt'):
+        """A rounded body: oval rings one above another, each (centre, half-width in x, half-depth in z), joined up."""
+        R = [[(c[0] + math.cos(2 * math.pi * i / n) * rx, c[1], c[2] + math.sin(2 * math.pi * i / n) * rz) for i in range(n)] for c, rx, rz in rings]
+        mid = lerp(rings[0][0], rings[-1][0], 0.5)
+        for A, B in zip(R, R[1:]):
+            for i in range(n): j = (i + 1) % n; self.poly([A[i], A[j], B[j], B[i]], inside=lerp(lerp(A[0], A[n // 2], 0.5), lerp(B[0], B[n // 2], 0.5), 0.5), cell=0)
+        if 'b' in caps: self.poly(R[0], inside=mid, cell=0)
+        if 't' in caps: self.poly(R[-1], inside=mid, cell=0)
+
+    def ball(self, c, rx, ry, rz, n=8, stacks=5, lat=(-90, 90), az=(0, 360)):
+        """A ball (or an egg), or a patch of one: between two heights (lat, degrees) and round part of the way (az, degrees: 270 faces -z)."""
+        whole = az[1] - az[0] >= 359.9; cols = n if whole else max(1, int(round(n * (az[1] - az[0]) / 360.0)))
+        P = lambda la, a: (c[0] + rx * math.cos(math.radians(la)) * math.cos(math.radians(a)), c[1] + ry * math.sin(math.radians(la)), c[2] + rz * math.cos(math.radians(la)) * math.sin(math.radians(a)))
+        for j in range(stacks):
+            l0 = lat[0] + (lat[1] - lat[0]) * j / stacks; l1 = lat[0] + (lat[1] - lat[0]) * (j + 1) / stacks
+            for i in range(cols):
+                a0 = az[0] + (az[1] - az[0]) * i / cols; a1 = az[0] + (az[1] - az[0]) * (i + 1) / cols
+                pts = [P(l0, a0), P(l0, a1), P(l1, a1), P(l1, a0)]
+                if l0 <= -89.9: pts = [P(l0, a0), P(l1, a1), P(l1, a0)]
+                elif l1 >= 89.9: pts = [P(l0, a0), P(l0, a1), P(l1, a0)]
+                self.poly(pts, inside=c, cell=0)
 
     def count(self):
         """About how many triangles (before Blender welds and cuts them)."""

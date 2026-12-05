@@ -12,7 +12,7 @@ GLOW = {1: (1.0, 0.78, 0.5), 2: (0.8, 0.9, 1.0), 3: (0.5, 0.45, 0.38), 4: (0.45,
 def lin(h): return tuple(((c / 255) / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4) for c in ((h >> 16) & 255, (h >> 8) & 255, h & 255)) + (1,)
 
 
-def render(made, folder):
+def render(made, folder, ONLY=None):
     sc = bpy.context.scene
     mats = {}
 
@@ -31,14 +31,17 @@ def render(made, folder):
 
     night = [False]
 
-    def put(name, at=(0, 0, 0), flip=False, roof=0xB3202A, team=0xE10600, stretch=(1, 1, 1), turn=0.0):
+    def put(name, at=(0, 0, 0), flip=False, roof=0xB3202A, team=0xE10600, stretch=(1, 1, 1), turn=0.0, tilt=0.0, people=True):
         """One section, at a place given in the game's directions (x along, y up, z back from the track)."""
-        mx = Matrix.Translation((at[0], -at[2], at[1])) @ Matrix.Rotation(turn, 4, 'Z') @ Matrix.Diagonal((stretch[0] * (-1 if flip else 1), stretch[2], stretch[1], 1))
+        mx = Matrix.Translation((at[0], -at[2], at[1])) @ Matrix.Rotation(turn, 4, 'Z') @ Matrix.Rotation(tilt, 4, 'X') @ Matrix.Diagonal((stretch[0] * (-1 if flip else 1), stretch[2], stretch[1], 1))
         for p, me in made[name][1]:
             col = p.col
             if col == 'roof': col = roof
             if p.tint: col = team
             o = bpy.data.objects.new(me.name, me.copy()); sc.collection.objects.link(o); o.data.materials.clear(); o.data.materials.append(material(p.mat, col, p.lit, night[0])); o.matrix_world = mx
+        # the figures that stand in this section
+        if people:
+            for f, px, py, pz, t, c in made[name][0].people: put(f, (at[0] + (-px if flip else px), at[1] + py, at[2] + pz), flip, team=team if c == 'team' else c, turn=math.radians(-t if flip else t) * -1)
 
     def stand(n, rows, roof, x0=0.0):
         drop = (0, 0, 0) if rows == 10 else (0, -3 * S.RISE, -3 * S.TREAD)
@@ -103,6 +106,27 @@ def render(made, folder):
     def scene(is_night, build):
         clear(); night[0] = is_night; build(); ground(); lights(is_night)
 
+    def people():
+        # every figure in a row (the marshal with his two arms laid on, as flag.js lays them), then the pit stop's crew round a block the size of the car
+        for k, (f, t) in enumerate((('figCrew', 0xE10600), ('figGuestA', 0x2f6fb5), ('figGuestB', 0xe0a020), ('figCheer', 0xf2f2ee), ('figSit', 0x00A86B), ('figKneel', 0x1E3A8A), ('figLollipop', 0x1E3A8A), ('figJack', 0x1E3A8A), ('marshal', 0))):
+            put(f, (k * 1.5 - 6, 0.45 if f == 'figSit' else 0, 0), team=t)
+        x = 6.0
+        for s in (-1, 1):
+            put('armUpper', (x + s * 0.2, 1.45, 0), stretch=(1, -1, 1)); put('armFore', (x + s * 0.2, 1.15, 0), stretch=(1, -1, 1), tilt=0.7)
+    def crew():
+        for x in (1.7, -1.7):
+            for s in (-1, 1): put('figKneel', (x, 0, s * 2.15), team=0x00A86B, turn=0 if s > 0 else math.pi)
+        put('figLollipop', (4.85, 0, 0.12), team=0x00A86B, turn=-math.pi / 2); put('figJack', (-3.85, 0, 0), team=0x00A86B, turn=math.pi / 2)
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.45)); c = bpy.context.object; c.scale = (5.4, 1.5, 0.6); c.data.materials.append(material('matte', 0x30343c, 0, False))
+        for x in (1.7, -1.7):
+            for s in (-1, 1): bpy.ops.mesh.primitive_cylinder_add(radius=0.36, depth=0.36, location=(x, s * 0.82, 0.36), rotation=(math.pi / 2, 0, 0)); bpy.context.object.data.materials.append(material('matte', 0x15161a, 0, False))
+    if ONLY in (None, 'figures'):
+        scene(False, people)
+        shoot('the figures', (0, 1.5, -8.5), (0, 0.95, 0), 50); shoot('the figures, from the side', (-9, 1.7, -4.5), (-1, 0.9, 0), 60); shoot('a mechanic, close', (-7.4, 1.5, -2.6), (-6, 1.0, 0), 60)
+        shoot('the wheel-gun mechanic, close', (0.2, 1.1, -2.6), (1.5, 0.65, -0.2), 60); shoot('the marshal, close', (4.6, 1.6, -2.8), (6, 1.05, 0), 60)
+        scene(False, crew)
+        shoot('the pit crew round a car-sized block', (7.5, 2.6, -6.5), (0, 0.6, 0), 45); shoot('the pit crew, from above', (0.5, 9, -4), (0, 0.4, 0), 40)
+    if ONLY == 'figures': return
     scene(False, lambda: stand(5, 10, 0x1E3A8A))
     shoot('grandstand, ten rows', (-22, 6, -30), (2, 5.5, 4)); shoot('grandstand from the track', (-16, 1.8, -13), (6, 6, 6), 28); shoot('grandstand, the back', (-24, 7, 34), (0, 5, 8))
     shoot('grandstand, the steps and seats', (-3.5, 6.5, -4.5), (1.5, 4.2, 4), 30)

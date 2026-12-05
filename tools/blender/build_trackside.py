@@ -20,8 +20,10 @@ OUT = os.path.join(HERE, '..', '..', 'models', 'trackside.bin')
 RENDER = ARGS[ARGS.index('--render') + 1] if '--render' in ARGS else None
 SCALE = 1000               # points are saved as whole millimetres (a building is at most 32 m from its own middle)
 RAYS, REACH = 48, 7.0      # the soft shadows: how many directions are tried from each point, and how far (metres)
-DARKEST = 0.3              # how dark the deepest corner is (1 = no shadow at all)
-SKYWARD = (0.0, 0.447, -0.894)   # the way a roof's underside is said to face (towards the track and up): see 'sky' in kit.py
+DARKEST = 0.14             # how dark the deepest corner is (1 = no shadow at all)
+DEPTH = 1.3                # the soft shadows are deepened by this power (1 = as measured)
+MOTTLE = 0.05              # how much a plain wall's shade wanders from place to place (concrete and paint are never perfectly even)
+SKYWARD = (0.0, 0.2, -0.98)   # the way a roof's underside is said to face (towards the track and up): see 'sky' in kit.py
 
 
 def to_b(v): return (v[0], -v[2], v[1])       # the game's directions -> Blender's (z up)
@@ -36,11 +38,42 @@ def make(part, name):
         try: bm.faces.new([vs[i] for i in f])
         except ValueError: pass
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0004)
+    pane = bm.faces.layers.int.new('pane')                 # (each face remembers which it was before it is cut in two: see 'tilt' below)
+    for i, f in enumerate(bm.faces): f[pane] = i
     bmesh.ops.triangulate(bm, faces=bm.faces)
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
-    me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(38))
+    me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(150 if part.smooth else 38))
     me.calc_loop_triangles()
     return me
+
+
+def grow_skin(m):
+    """A figure's body: Blender grows one smooth skin round its skeleton (the Skin modifier), rounds it (one level of
+    subdivision) and thins it out to the triangles asked for. Each triangle then wears what its nearest bone wears."""
+    sk = m.skin; V = [Vector(to_b(p)) for p, r in sk['verts']]
+    me = bpy.data.meshes.new('skeleton'); me.from_pydata(V, [(a, b) for a, b, w in sk['bones']], []); me.update()
+    ob = bpy.data.objects.new('skeleton', me); bpy.context.scene.collection.objects.link(ob)
+    ob.modifiers.new('skin', 'SKIN').use_smooth_shade = True
+    for i, sv in enumerate(me.skin_vertices[0].data): sv.radius = (sk['verts'][i][1], sk['verts'][i][1]); sv.use_root = i == 0
+    ob.modifiers.new('round', 'SUBSURF').levels = 1
+    ob.modifiers.new('tris', 'TRIANGULATE')
+    def result():
+        dg = bpy.context.evaluated_depsgraph_get(); dg.update(); return bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    full = result(); thin = ob.modifiers.new('thin', 'DECIMATE'); thin.ratio = min(1.0, sk['tris'] / max(1, len(full.polygons)))
+    out = result()
+    def nearest(p):
+        best = None
+        for a, b, w in sk['bones']:
+            A, B = V[a], V[b]; t = max(0.0, min(1.0, (p - A).dot(B - A) / max(1e-9, (B - A).length_squared))); dd = (p - (A + (B - A) * t)).length - (sk['verts'][a][1] + (sk['verts'][b][1] - sk['verts'][a][1]) * t)
+            if best is None or dd < best[0]: best = (dd, w)
+        return best[1]
+    for poly in out.polygons:
+        w = sk['wear'][nearest(poly.center)]
+        if w == 'tint': m.use(col=0xffffff, tint=1, smooth=1)
+        else: m.use(col=w, tint=0, smooth=1)
+        P = m.part(); base = len(P.v); P.v.extend(from_b(out.vertices[i].co) for i in poly.vertices); P.f.append(tuple(range(base, base + len(poly.vertices))))
+    m.use(tint=0, smooth=0)
+    bpy.data.objects.remove(ob); bpy.data.meshes.remove(full); bpy.data.meshes.remove(out); bpy.data.meshes.remove(me)
 
 
 def hemisphere():
@@ -79,6 +112,21 @@ NEAR = dict(
     bridgeBay=[('bridgeBay', (-3, 0, 0), False), ('bridgeBay', (3, 0, 0), False)], bridgeTower=[('bridgeBay', (0, 0, 0), False)])
 
 
+def mottle(p):
+    """A gentle unevenness, the same every time for the same place: between -1 and 1, changing over a metre or two."""
+    def h(i, j, k): n = (i * 73856093) ^ (j * 19349663) ^ (k * 83492791); n = (n ^ (n >> 13)) * 1274126177 & 0xffffffff; return ((n ^ (n >> 16)) & 0xffff) / 32767.5 - 1
+    x, y, z = p[0] / 1.6, p[1] / 1.6, p[2] / 1.6; i, j, k = math.floor(x), math.floor(y), math.floor(z); u, v, w = x - i, y - j, z - k
+    L = lambda a, b, t: a + (b - a) * t * t * (3 - 2 * t)
+    return L(L(L(h(i, j, k), h(i + 1, j, k), u), L(h(i, j + 1, k), h(i + 1, j + 1, k), u), v), L(L(h(i, j, k + 1), h(i + 1, j, k + 1), u), L(h(i, j + 1, k + 1), h(i + 1, j + 1, k + 1), u), v), w)
+
+
+def tilt(n, i):
+    """A pane of glass is never quite flat to its neighbours: each is tipped a degree or two its own way, so each
+    mirrors a different piece of sky."""
+    a = ((i * 2654435761) & 0xffff) / 65535.0 - 0.5; b = ((i * 40503 + 977) * 2246822519 & 0xffff) / 65535.0 - 0.5
+    v = Vector(n); t = v.orthogonal().normalized(); return tuple((v + t * a * 0.11 + v.cross(t) * b * 0.11).normalized())
+
+
 def collect(meshes, shift=(0, 0, 0)):
     V, T = [], []
     for me in meshes:
@@ -91,9 +139,10 @@ def main():
     for q in (0, 1, 2):
         made = {}
         for m in S.models(q):
+            if getattr(m, 'skin', None): grow_skin(m)
             made[m.name] = (m, [(p, make(p, '%s.%d.%d' % (m.name, q, i))) for i, p in enumerate(m.parts.values()) if p.f])
         lods.append(made)
-    blob = bytearray(); table = []; models = {}; report = []
+    blob = bytearray(); table = []; models = {}; report = []; same = {}
     for q, made in enumerate(lods):
         for name, (m, parts) in made.items():
             # ---- what casts the soft shadows: this section, its neighbours, and the ground ----
@@ -104,31 +153,42 @@ def main():
             bvh = BVHTree.FromPolygons(V, T)
             ids = []; nt = 0
             for p, me in parts:
-                cn = me.corner_normals; seen = {}; pos = []; nrm = []; idx = []
+                cn = me.corner_normals; seen = {}; pos = []; nrm = []; idx = []; panes = me.attributes['pane'].data
                 for t in me.loop_triangles:
                     for li, vi in zip(t.loops, t.vertices):
-                        n = SKYWARD if p.sky else from_b(cn[li].vector); nq = tuple(int(round(c * 127)) for c in n); key = (vi, nq)
+                        n = SKYWARD if p.sky else from_b(cn[li].vector)
+                        if p.mat == 'gloss': n = tilt(n, panes[t.polygon_index].value + len(table) * 131)
+                        nq = tuple(int(round(c * 127)) for c in n); key = (vi, nq)
                         if key not in seen: seen[key] = len(pos); pos.append(from_b(me.vertices[vi].co)); nrm.append((nq, n))
                         idx.append(seen[key])
                 if not idx: continue
                 assert len(pos) < 65536, name
-                off = len(blob)
+                start = len(blob); off = start
                 for pt in pos:
                     q3 = [int(round(c * SCALE)) for c in pt]; assert max(abs(c) for c in q3) < 32768, (name, pt)
                     blob += struct.pack('<3h', *q3)
                 if len(blob) % 4: blob += b'\0\0'
                 for (nq, n), pt in zip(nrm, pos):
-                    a = DARKEST + (1 - DARKEST) * shade(bvh, pt, (0, -1, 0) if p.sky else n) if p.mat != 'lamp' else 1.0
+                    a = DARKEST + (1 - DARKEST) * shade(bvh, pt, (0, -1, 0) if p.sky else n) ** DEPTH if p.mat != 'lamp' else 1.0
+                    if p.mat == 'gloss': a = 0.72 + 0.28 * a                # (glass keeps its shine in the shade)
+                    elif p.mat == 'matte' and not p.smooth and not p.sky: a *= 1 + MOTTLE * mottle(pt)
                     a = p.floor + (1 - p.floor) * a
                     blob += struct.pack('<4B', nq[0] + 128, nq[1] + 128, nq[2] + 128, max(0, min(255, int(round(a * 255)))))
                 blob += struct.pack('<%dH' % len(idx), *idx)
                 if len(blob) % 4: blob += b'\0' * (4 - len(blob) % 4)
                 e = dict(mat=p.mat, col=p.col, nv=len(pos), ni=len(idx), o=off)
-                for k in ('lit', 'snow', 'cast', 'tint'):   # ('sky' needs nothing in the game: it is in the points' shading)
+                if p.dim != 1.0: e['dim'] = p.dim
+                if p.fade: e['fade'] = p.fade
+                for k in ('lit', 'snow', 'cast', 'tint'):   # ('sky' and 'smooth' need nothing in the game: they are in the points' shading)
                     if getattr(p, k): e[k] = getattr(p, k)
-                ids.append(len(table)); table.append(e); nt += len(idx) // 3
-            entry = models.setdefault(name, dict(lods=[], **m.meta)); entry['lods'].append(ids)
+                # (a part that is exactly the same at two levels of detail is saved once)
+                key = (bytes(blob[start:]), json.dumps({k: v for k, v in e.items() if k != 'o'}, sort_keys=True)); nt += len(idx) // 3
+                if key in same: del blob[start:]; ids.append(same[key])
+                else: same[key] = len(table); ids.append(len(table)); table.append(e)
+            entry = models.setdefault(name, dict(lods=[], people=[], **m.meta)); entry['lods'].append(ids); entry['people'].append([[f, round(x, 3), round(y, 3), round(z, 3), t, c] for f, x, y, z, t, c in m.people])
             report.append((name, q, len(ids), nt))
+    for name, entry in models.items():           # (a figure is not made again for Low: it has Medium's)
+        while len(entry['lods']) < 3: entry['lods'].append(entry['lods'][-1]); entry['people'].append(entry['people'][-1]); report.append((name, len(entry['lods']) - 1, 0, 0))
     head = dict(version=2, kind='trackside', scale=SCALE, meta=S.META, models=models, parts=table)
     js = json.dumps(head, separators=(',', ':')).encode('utf8'); js += b' ' * (-len(js) % 4)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
@@ -140,7 +200,7 @@ def main():
         print('%-14s' % n + ''.join('%8d tris %2d pcs' % (r[3], r[2]) for r in row))
     print('saved %s: %d bytes (list %d, shapes %d)' % (os.path.normpath(OUT), 4 + len(js) + len(blob), len(js), len(blob)))
     if RENDER:
-        import render_trackside; render_trackside.render(lods[0], RENDER)
+        import render_trackside; render_trackside.render(lods[0], RENDER, ARGS[ARGS.index('--only') + 1] if '--only' in ARGS else None)
 
 
 main()
