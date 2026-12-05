@@ -15,6 +15,8 @@ let pack = null, on = false, loading = null;
 export const wantsCarPack = () => /[?&]car=blender\b/.test(location.search);
 // fetch the car's file (once). The game calls this before a race is built when the trial is switched on.
 export function loadCarPack() { return loading || (loading = loadMeshPack(new URL('./models/racer.bin', import.meta.url)).then(p => { pack = p; on = wantsCarPack(); return p; })); }
+// (the car viewer only: show another file's car, such as an earlier version kept for comparing)
+export async function swapCarPack(url) { const p = url ? await loadMeshPack(url) : await loadCarPack(), was = pack; pack = p; TYRES.clear(); WHEEL.clear(); return was; }
 export function useCarPack(yes) { on = !!yes && !!pack; }           // (the car viewer switches between the two cars with this)
 // The file holds one size of car: the standard Formula racer. Any other (a design whose sliders have been moved) is built in code.
 export const carPackOn = d => on && !!pack && d.L === pack.head.meta.length && d.W === pack.head.meta.width && d.wheel === pack.head.meta.wheel && (d.ride || 0.06) === 0.06;
@@ -68,6 +70,11 @@ export function createPackCar(design, { merge = false, lite = false, draft = fal
     // carbon, rubber, bare metal and the dark insides are ONE material: each part's own colour is painted on its points
     mats.trim = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.46, side: THREE.DoubleSide });
     mats.paint.vertexColors = mats.paintPlain.vertexColors = true;      // (the corner shadows)
+    // Plain painted panels (wing flaps, end plates, halo, mirrors) are ONE material too: each is given one of the team's
+    // three colours by name in the car's file ('paint' the main colour, 'paint2' the second, 'accent' the stripe colour)
+    mats.paintPlain.color.set(0xffffff);
+    const team = { paint: p.paint, paint2: p.paint2 || p.paint, accent: p.stripeColour || p.caliper || p.paint };
+    const colour = e => e.mat === 'plain' ? team[e.col] || team.paint : 0xffffff;
     mats.tyre.map = slickTexture(p.caliper);
     const byMat = { paint: mats.paint, plain: mats.paintPlain, trim: mats.trim, tail: mats.tail, chrome: mats.chrome };
 
@@ -78,7 +85,7 @@ export function createPackCar(design, { merge = false, lite = false, draft = fal
     if (merge) mergeByMaterial(car);
 
     // ---- the body: one piece per material ----
-    const add = (list, mat, o) => { const { geometry, loose } = mergeParts(pack, list, { uv: paintUV, shade, ...o }), m = new THREE.Mesh(geometry, byMat[mat]); m.userData.keep = true; car.add(m);
+    const add = (list, mat, o) => { const { geometry, loose } = mergeParts(pack, list, { uv: paintUV, shade, colour, ...o }), m = new THREE.Mesh(geometry, byMat[mat]); m.userData.keep = true; car.add(m);
         for (const l of loose) (car.userData.loose = car.userData.loose || []).push({ ...l, mesh: m }); return m; };
     const groups = sorted(q), body = new Map();
     for (const [key, list] of groups) {
@@ -109,12 +116,12 @@ export function createPackCar(design, { merge = false, lite = false, draft = fal
 
     // ---- far away the whole car is one simple shape (see farModel in race.js), made from these plainer parts ----
     const far = new THREE.Group(), fg = sorted(2);
-    for (const [key, list] of fg) far.add(new THREE.Mesh(mergeParts(pack, list, { uv: paintUV, shade }).geometry, byMat[key.split('|')[1]]));
+    for (const [key, list] of fg) far.add(new THREE.Mesh(mergeParts(pack, list, { uv: paintUV, shade, colour }).geometry, byMat[key.split('|')[1]]));
     for (const w of wheels) {
         const t = new THREE.Mesh(tyreGeometry(w.userData.front, 2), mats.tyre), f = new THREE.Mesh(FACE, mats.dark);
         t.position.copy(w.position); f.position.copy(w.position); f.position.z += w.userData.side * 0.1; f.scale.setScalar(M.rim); if (w.userData.side < 0) f.rotation.y = Math.PI; far.add(t, f);
     }
-    const lid = new THREE.Mesh(HEAD, mats.paintPlain); lid.position.set(F.at(F.helmet.m), F.helmet.y, 0); far.add(lid);
+    const lid = new THREE.Mesh(HEAD, mats.caliper); lid.position.set(F.at(F.helmet.m), F.helmet.y, 0); far.add(lid);
     const tidy = disposer(car, mats);
     return { group: car, mats, wheels, links, farGroup: far, draft: draft && !lite,
         dispose() { tidy(); far.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); mats.trim.dispose(); } };

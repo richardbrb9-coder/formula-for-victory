@@ -13,6 +13,7 @@ export async function loadMeshPack(url) {
 const tint = new THREE.Color();
 // Join parts of a pack into ONE shape (one thing to draw).
 // o.sides: [1, -1] both halves of mirrored parts (the usual), [1] or [-1] one half only.
+// o.colour(e): the colour of a part that has none of its own in the file (a team colour, by name: e.col).
 // o.uv(mode, x, y, z, ny, nz): where a point is on the paint picture [u, v] for the right-hand half (the left is flipped).
 // Returns { geometry, loose }: loose lists the points of each part a bump can knock off (see damage.js): those parts
 // are stored as separate triangles, so a copy of one can be made on its own.
@@ -26,7 +27,7 @@ export function mergeParts(pack, entries, o = {}) {
     for (const e of entries) {
         let at = e.o; const P = new Int16Array(pack.data, at, e.nv * 3); at += e.nv * 6; at += at % 4;
         const N = new Uint8Array(pack.data, at, e.nv * 4), I = new Uint16Array(pack.data, at + e.nv * 4, e.ni);
-        if (e.col != null) tint.setHex(e.col); else tint.setRGB(1, 1, 1);
+        if (typeof e.col === 'number') tint.setHex(e.col); else if (o.colour) tint.set(o.colour(e)); else tint.setRGB(1, 1, 1);   // (a part's own colour, or one of the team's: see o.colour)
         for (const s of e.mirror ? sides : [1]) {
             const start = v, put = j => {
                 const x = P[j * 3] * k, y = P[j * 3 + 1] * k, z = P[j * 3 + 2] * k, a = N[j * 4 + 3] / 255, ny = (N[j * 4 + 1] - 128) / 127;
