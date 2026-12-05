@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- Formula for Victory: the car viewer (a workshop page, not part of the game and not saved for offline use).
+     It shows the code-built car and the Blender-built car side by side from the same camera.
+     Open it from the app's own folder over a local web server:  tools/carview.html?view=front&team=0
+     view: front, side, rear, top, wheel, low    team: 0 to 10    lod: 0 (your own car), 1 (a rival) or 2 (the new car's far-away parts)
+     only: old or new (one car, full width)      drs=1: flap open    spin=1: the cars turn slowly -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Car viewer</title>
+<style>@font-face{font-family:'Orbitron';src:url('../fonts/orbitron-latin-900-normal.woff2') format('woff2');font-weight:900}@font-face{font-family:'Exo 2';src:url('../fonts/exo-2-latin-800-normal.woff2') format('woff2');font-weight:800}
+html,body{margin:0;height:100%;background:#20242b;overflow:hidden;font:600 15px system-ui,sans-serif;color:#fff}canvas{display:block;width:100%;height:100%}
+.tag{position:absolute;top:10px;padding:6px 12px;background:rgba(0,0,0,.55);border-radius:8px;white-space:pre}#a{left:10px}#b{left:calc(50% + 10px)}</style></head>
+<body><canvas id="c"></canvas><div class="tag" id="a"></div><div class="tag" id="b"></div>
+<script src="../teams.js"></script><script src="../myteams.js"></script>
+<script type="module">
+import * as THREE from '../lib/three.module.min.js';
+import { createCar, setDrsFlap } from '../carmodel.js';
+import { designFor } from '../teamdesign.js';
+const q = new URLSearchParams(location.search), FFV = window.FFV;
+const VIEWS = { front: [[6.6, 2.5, 5.6], [0.0, 0.42, 0]], side: [[0, 1.1, 11.5], [0, 0.45, 0]], rear: [[-7.0, 2.6, 5.0], [-0.1, 0.42, 0]], top: [[0.01, 12.5, 0], [0, 0, 0]],
+    wheel: [[3.4, 0.75, 2.6], [1.5, 0.36, 0.7]], low: [[7.4, 0.6, 3.2], [0, 0.4, 0]], back: [[-9, 1.5, 0.01], [0, 0.5, 0]], nose: [[9, 1.5, 0.01], [0, 0.5, 0]], cockpit: [[1.6, 2.1, 2.3], [0.3, 0.7, 0]],
+    rearwing: [[-5.0, 1.6, 2.2], [-2.3, 0.7, 0]], rearwheel: [[-3.6, 0.8, 2.7], [-1.9, 0.4, 0.7]], under: [[4.5, 0.25, 4.2], [0.3, 0.3, 0]] };
+const view = VIEWS[q.get('view')] || VIEWS.front, lod = +(q.get('lod') || 0), only = q.get('only');
+const canvas = document.getElementById('c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.setScissorTest(true);
+function studio() {
+    const c = document.createElement('canvas'); c.width = 8; c.height = 128; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, '#f6f9ff'); g.addColorStop(0.45, '#aebbd0'); g.addColorStop(0.52, '#5a616e'); g.addColorStop(1, '#23262c'); x.fillStyle = g; x.fillRect(0, 0, 8, 128);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const room = new THREE.Scene(); room.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide })));
+    return new THREE.PMREMGenerator(renderer).fromScene(room, 0.03).texture;
+}
+const env = studio();
+function stage(model) {
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x6b7482); scene.environment = env; scene.environmentIntensity = 0.95;
+    const key = new THREE.DirectionalLight(0xfff4e2, 2.7), fill = new THREE.DirectionalLight(0xbcd2ff, 0.7); key.position.set(4, 7, 5); fill.position.set(-5, 3, -4);
+    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.01;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x4a4f58, roughness: 0.9 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+    scene.add(new THREE.HemisphereLight(0xe8f0ff, 0x3a3d44, 1.0), key, fill, ground);
+    if (model) { model.group.traverse(o => { if (o.isMesh) { o.castShadow = o.material !== model.mats.spinBlur; o.receiveShadow = true; } if (o.material === model.mats.spinBlur) o.visible = false; });
+        for (const w of model.wheels) w.rotation.y = (w.userData.side < 0 ? Math.PI : 0) + (w.userData.front ? -(+q.get('steer') || 0) : 0);
+        if (q.get('drs')) setDrsFlap(model.group, 1);
+        scene.add(model.group); }
+    return scene;
+}
+function count(model, scene, cam) {
+    let tris = 0, meshes = 0; model.group.traverse(o => { if (o.isMesh && o.visible) { meshes++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+    return { tris: Math.round(tris), meshes };
+}
+const design = designFor(FFV.TEAMS[+(q.get('team') || 0) % FFV.TEAMS.length], +(q.get('team') || 0)), opts = { merge: true, lite: lod > 0 };
+const sides = [];
+async function build() {
+    if (only !== 'new') { const m = createCar(design, opts); sides.push({ el: 'a', name: 'Now (built in code)', model: m }); }
+    if (only !== 'old') { let m = null; try { const np = await import('../newcar.js'); await np.loadCarPack(); np.useCarPack(true); m = createCar(design, opts); np.useCarPack(false); } catch (e) { console.warn('no new car yet: ' + e.message); }
+        if (m) sides.push({ el: only ? 'a' : 'b', name: 'New (built in Blender)', model: m }); }
+    if (lod === 2) for (const s of sides) if (s.model.farGroup) { s.model.farGroup.rotation.copy(s.model.group.rotation); s.model = { ...s.model, group: s.model.farGroup, wheels: [] }; }   // (the plainer parts a far-away car is made from)
+    for (const s of sides) { s.scene = stage(s.model); s.n = count(s.model); }
+    const cam = new THREE.PerspectiveCamera(+(q.get('fov') || 24), 1, 0.1, 200);
+    const draw = t => {
+        const W = innerWidth, H = innerHeight, w = sides.length > 1 ? W / 2 : W; renderer.setSize(W, H, false);
+        cam.aspect = w / H; cam.position.set(...view[0]); cam.lookAt(...view[1]); cam.updateProjectionMatrix();
+        sides.forEach((s, i) => {
+            if (q.get('spin')) s.model.group.rotation.y = t / 3000;
+            renderer.setViewport(i * w, 0, w, H); renderer.setScissor(i * w, 0, w, H); renderer.info.reset(); renderer.render(s.scene, cam);
+            document.getElementById(s.el).textContent = `${s.name}${lod ? ' · rival build' : ''}\n${s.n.tris.toLocaleString()} triangles · ${s.n.meshes} pieces`;
+        });
+        if (q.get('spin')) requestAnimationFrame(draw);
+    };
+    if (!sides[1]) document.getElementById('b').hidden = true;
+    renderer.info.autoReset = false; draw(0); addEventListener('resize', () => draw(0));
+    window.__view = { sides, stats: () => sides.map(s => ({ name: s.name, ...s.n })), ready: true };
+}
+Promise.all([document.fonts.load('900 20px Orbitron'), document.fonts.load('800 20px "Exo 2"')]).then(build, build);
+</script></body></html>
