@@ -22,7 +22,12 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Stage 17 (this version):** the cars feel more physical, and drive exactly as they did. The body dips its nose and
+**Stage 18 (this version):** the view from the driver's seat is new, made in Blender to match the car: a modern racing
+steering wheel with buttons, dials and gear paddles, smooth gloves and arms in your team's colour that follow the wheel
+as it turns, and the cockpit's raised surround and headrest in the car's paint. The little screen has a DRS lamp. It
+draws in half as many pieces as the old cockpit, and the cars drive exactly as they did. See "The view from the
+driver's seat" below.
+**Stage 17:** the cars feel more physical, and drive exactly as they did. The body dips its nose and
 lifts its tail under braking and squats when it pulls away; a kerb gives it a kick, a thump and a light shake of the
 picture; a hard bump throws a few bits of carbon and paint and a puff of smoke; a front tyre now and then smokes under
 very hard braking; and a wheel that takes a hard knock wobbles until the pit crew change it. Settings has **Camera
@@ -108,11 +113,12 @@ championship is still six races; the Extreme championship has all ten.
 | `backdrop.js` | The far distance: each circuit's photographed sky, painted horizon, haze, light and colour grade |
 | `tools/bake_sky.py` | Turns a Poly Haven sky photo (.hdr) into the two small pictures the game uses |
 | `formula.js` | The car's measurements as the game drives it, the paint picture's layout and designs, the DRS flaps' swing, the little steering wheel (the body itself is no longer built here) |
-| `carmodel.js`, `cockpit.js`, `suspension.js`, `damage.js`, `effects.js`, `post.js`, `reflections.js`, `weather.js`, `scenery.js`, `trackdetail.js` | Carried over from Supercar Legends (some trimmed; `scenery.js` now sets the buildings out from the Blender-made sections) |
+| `carmodel.js`, `suspension.js`, `damage.js`, `effects.js`, `post.js`, `reflections.js`, `weather.js`, `scenery.js`, `trackdetail.js` | Carried over from Supercar Legends (some trimmed; `scenery.js` now sets the buildings out from the Blender-made sections) |
 | `physfx.js` | The small things that fly about (new in Stage 17): bits of carbon and paint from a bump, and tyre smoke. Two fixed pools, each one thing to draw (see "The cars feel physical") |
+| `cockpit.js`, `models/cockpit.bin` | The view from the driver's seat: its shapes (a file made in Blender: the steering wheel, gloves, arms, the cockpit's surround) and the code that puts them together, turns the wheel and bends the arms. The plain code-made cockpit is kept there as the fallback |
 | `newcar.js`, `meshpack.js`, `models/racer.bin` | The racing car: its shapes (a file made in Blender), the little reader for that file, and the code that puts the car together for the race and the Driver Cards |
 | `trackside.js`, `models/trackside.bin` | The trackside buildings: their shapes (a file made in Blender: grandstands, the pit building and race-control tower, the pit wall's stands, the podium, the start gantry, the footbridge) and the code that hands out their sections, their three shared materials and their lights at night |
-| `tools/blender/` | The Blender scripts that ARE the buildings: `kit.py` (boxes, bars and tubes from numbers), `trackside_shapes.py` (every building's sections, at three levels of detail), `build_trackside.py` (welds them, works out shading and soft shadows, writes `models/trackside.bin`), `render_trackside.py` (pictures of each building). And the scripts that ARE the car: `carshape.py` (its shape, in numbers), `build_car.py` (mirrors it, rounds edges, works out shading and corner shadows, writes `models/racer.bin`), `render_car.py` (pictures of the clean model) |
+| `tools/blender/` | The Blender scripts that ARE the buildings: `kit.py` (boxes, bars and tubes from numbers), `trackside_shapes.py` (every building's sections, at three levels of detail), `build_trackside.py` (welds them, works out shading and soft shadows, writes `models/trackside.bin`), `render_trackside.py` (pictures of each building). And the scripts that ARE the car: `carshape.py` (its shape, in numbers), `build_car.py` (mirrors it, rounds edges, works out shading and corner shadows, writes `models/racer.bin`), `render_car.py` (pictures of the clean model). And the scripts that ARE the driver's-seat view: `cockpit_shapes.py` (the wheel, gloves, arms and surround, in numbers), `build_cockpit.py` (fills and rounds the wheel, grows the smooth gloves and arms, works out the soft shadows, writes `models/cockpit.bin`), `render_cockpit.py` (pictures) |
 | `tools/carview.html` | A workshop page: the car from set cameras, with its triangles and pieces (and an earlier version's file beside it, if you have one) |
 | `netlobby.js`, `netsignal.js`, `netlink.js`, `netrace.js` | Racing a friend over Wi-Fi: the lobby and its room codes, the online meeting point, the direct link between the two devices, and the race itself (see "Racing a friend over Wi-Fi") |
 | `sw.js`, `manifest.json`, `icon-*.png` | Installing and working offline |
@@ -1364,27 +1370,65 @@ TV or a phone, only in the test browser (the code they run is the same).
 - **Names:** nearly every corner is really named after a racing driver, so the corners go by their numbers (as they
   also do in real life); only Aughtie Drive, Lakeside Drive and Marina, which belong to the park, are named.
 
-## The view from the driver's seat (`formulaCockpit` in `cockpit.js`)
+## The view from the driver's seat (`cockpit.js`, `models/cockpit.bin`, `tools/blender/`)
 
-- The car itself (nose, wheels, halo, mirrors' shells) is the ordinary car model; the cockpit adds what is right in
-  front of you, drawn in a second pass: the steering wheel, the gloves and sleeves, the padding round the cockpit's
-  edge, its carbon walls and the mirrors' glass. About a dozen things to draw.
-- **The wheel** is one carbon plate with finger holes (its face is one painted picture: weave, the screen's surround,
-  the printing round each control), rubber grips, and buttons, dials, paddles and the hub joined into one piece. Its
-  screen is the only picture redrawn while racing (about 12 times a second, and only when something on it changes):
-  fifteen rev lights, gear, speed, your place and the lap. Every label is made up; there is no maker's name.
-- **Hands and arms:** each glove is a fist built round its grip and turns with the wheel: rounded fingers that curl
-  right round the grip, a thumb, one moulded pad across the knuckles and a panel in the team's colour, all smoothly
-  shaded (`joinColoured(parts, true)` keeps each shape's own soft shading). Each forearm is stretched from its elbow
-  to its wrist every frame. The sleeve's picture is the team's colour with a ribbed cuff, then the glove's cuff with
-  a strap round the wrist and its fuzzy fastening tab.
-- **The elbows move.** As a hand climbs towards the top of the wheel its elbow lifts and swings out a little
-  (`ELBOW_OUT`), as a driver's does. On full lock at a crawl (the wheel turns about 80 degrees) the forearm then comes
-  in from the side instead of lying across the wheel's face, so the screen and the dials stay in view.
-- **Mirrors** show the view behind on Medium and High (a small picture refreshed every third frame, in `race.js`);
-  on Low they keep a dark, glassy stand-in.
-- All its pictures are made in code and stay sharp at a slant close to your eyes (`NEAR_SHARP`). Nothing was
-  downloaded for it.
+- **Made in Blender, by scripts only** (Stage 18), the same way as the car and the buildings. The shapes are in
+  `models/cockpit.bin` (136 KB), read by `meshpack.js`; `packCockpit` in `cockpit.js` puts them together.
+- **What is the car's own and what is added.** The cockpit is open, so the nose, the wheels, the halo with its pillar
+  straight ahead and the mirrors on their stalks are the ordinary car model, seen close up. Drawn over it in a second
+  pass is what sits in front of you and round you: the steering wheel with your gloves on it, your arms, the cockpit's
+  raised surround and the two sides of the headrest in the car's paint, a roll of dark padding along the inside of the
+  edge, the tub's dark walls, and the mirrors' glass.
+- **The wheel** is an invented modern racing wheel: a squared-off plate with a finger hole and a moulded grip each
+  side, a face panel, a raised surround and hood for the little screen, eight buttons in dark seats, three ridged dials
+  with marks round them, gear paddles and the hub behind. Every label is made up; there is no maker's name. It turns
+  with the steering (about 80 degrees at a crawl, 30 in a quick corner).
+- **Its screen** is the only picture redrawn while racing (about 12 times a second, and only when something on it
+  changes): fifteen rev lights, gear, speed, your place and the lap, and a **DRS lamp** that goes green while the flap is
+  open. It shines by itself, so the dash glows at night. The printing beside the buttons is one small picture made once.
+- **Gloves and arms are smooth:** Blender grows one skin round each hand's and arm's skeleton (the Skin modifier, as
+  for the trackside figures). A glove is in the team's colour over the back of the hand and the first joint of each
+  finger, dark along the fingers, with a moulded pad across the knuckles. The sleeves are the team's colour with twin
+  pale stripes, a ribbed cuff and the glove's long cuff.
+- **The arms follow the wheel.** Each arm is two bones (shoulder to elbow, elbow to wrist). When the wheel turns, each
+  elbow is worked out from where its shoulder and its glove are (`reach`, the same sum as the marshal's arms in
+  `flag.js`): it bends down and a little out, and lifts and swings out as the hand climbs towards the top of the wheel.
+  The arm's points are then laid along the two bones (`lay`), its top kept uppermost so the stripes never roll over.
+  Nothing is worked out while the wheel is still, and only the arms' part of the shape is sent to the graphics chip.
+  Every steering angle has been tried in steps of a tenth of a degree: no "not a number", and no point jumps.
+- **Cheap, because it is on screen all the time.** SIX things to draw (the code-made cockpit before it was twelve):
+  the wheel with both gloves (one shape), its screen, the printing, both arms with the tub's walls (one shape), the
+  painted surround, the mirrors' glass. Every colour is painted on the points, with the soft shadows Blender worked
+  out where things touch, so the weave, rubber, stitching and sleeve pictures of the old cockpit are gone: 109,000
+  picture points instead of 708,000. About 10,500 triangles in all (the old one was 11,800).
+- **Measured from the driver's seat** (the same 3,600 frames of the same race before and after, the processor slowed
+  four times, Monza and Spa, three runs each turn and turn about): six fewer things drawn in every frame (seven on
+  Low), about 1,300 fewer triangles, and the work each frame the same or a little less (Monza Medium 4.28 ms before,
+  4.13 after; Spa Medium 4.60 and 4.60; Monza High 6.53 and 6.32; Spa High 7.05 and 6.93; Monza Low 1.95 and 1.88).
+- **The cars drive exactly as before.** Seven whole seeded races not drawn, and eight drawn races stepped a sixtieth of
+  a second at a time (six from the driver's seat, one from the chase camera, one from the bonnet), give every car the
+  same lap times, places, pit stops and bumps before and after. (Building a model draws random numbers; the tests give
+  those dice of their own, so that a different cockpit cannot move the race's dice.)
+- **Low graphics** uses the file's lighter level: plainer shapes, no upper arms, no printing: five things to draw and
+  about 3,900 triangles. If the quality changes in the middle of a race the level changes with it (`setDetail`).
+- **Mirrors** show the view behind on Medium and High (a small picture refreshed every third frame, in `race.js`,
+  unchanged); on Low, with two players and in a replay they keep a dark, glassy stand-in. The glass now sits exactly in
+  the car's own mirror shells, and a mirror that is knocked off takes its glass with it (`setMirrors`).
+- **Two players:** each view shows only its own driver's wheel and hands, in that team's colours.
+- **If the file is missing or damaged** the race still starts. `meshpack.js` turns away a file that is cut short or
+  whose shapes do not fit inside it, `checkCockpit` one whose list does not hold what the code needs, and
+  `buildCockpit` then uses the plain cockpit made in code (`formulaCockpit`, kept in `cockpit.js` for this). The file is
+  in the service worker's core list, so an installed game has it with no internet.
+- **To rebuild it** (Blender 5.2, never in a window):
+  `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_cockpit.py`
+  (add `-- --render "/some/folder"` for Blender's own pictures; `--no-save` makes pictures without touching the file).
+  It takes a few seconds and rewrites `models/cockpit.bin`. Bump `CACHE_NAME` in `sw.js` afterwards.
+- **Stage 18 also put the bonnet and cockpit cameras right.** The change before it had put a note in the middle of two
+  lines of `race.js`, which switched off the end of each line: the point those two cameras look at was no longer moved
+  with the car, so both views looked off to one side. (Looks only. See "Rules for this game" for the rule this made.)
+- **Measurements** the shapes and the code share are in the file (`meta`): where the screen and every button is, the
+  wrist, the shoulder, the two bones' lengths, the mirrors' glass. The wheel's place and the driver's eye are still
+  `formulaFrame`'s (`formula.js`).
 
 ## The racing car (`newcar.js`, `models/racer.bin`, `tools/blender/`)
 
@@ -1583,6 +1627,8 @@ TV or a phone, only in the test browser (the code they run is the same).
   the app is opened it fetches any saved picture or sound that is missing (a patchy connection while installing could
   leave one out), and a road picture that fails to load is asked for again (`photoTex` in `scenery.js`).
 - Touch targets are at least 44 px each way, the buttons along the top of the racing screen included.
+- A note goes at the END of a line of code, never in the middle: everything after `//` on a line is the note, so code
+  written after it is switched off without any warning. (This once pointed the bonnet and cockpit cameras the wrong way.)
 - Racing a friend over Wi-Fi: no chat and no free text between devices, ever (a player is a team's number in the list,
   a room code is picked from buttons); nothing stored online; the meeting point is used for Realtime broadcast only (no
   tables, functions or sign-in) and left as soon as the two devices are connected; no library and nothing loaded from
