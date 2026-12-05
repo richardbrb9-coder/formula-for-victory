@@ -1132,7 +1132,8 @@ driver's own camera shakes by it: two centimetres at most from the chase cameras
 already rides on the body). Two players: each view shakes only for its own car.
 
 **Camera shake: On / Off** (Settings, kept as `ffv_camShake`; On unless you choose otherwise). Off stills every shake
-of the picture: kerbs, bumps, barriers and the buzz at top speed. Nothing else changes.
+of the picture: kerbs, bumps, barriers and the buzz at top speed. In the bonnet and cockpit views it also fixes the
+camera to the car itself rather than its springs, so kerbs, bumps and braking never tip the view. Nothing else changes.
 
 **Bits and smoke** (`physfx.js`, thrown by `damage.js` and `race.js`).
 
