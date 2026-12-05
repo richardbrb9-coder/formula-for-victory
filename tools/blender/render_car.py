@@ -4,6 +4,7 @@ import bpy, math
 from mathutils import Vector, Matrix
 
 PAINT, PLAIN = (0.02, 0.16, 0.5, 1), (1.0, 0.33, 0.02, 1)
+TEAM = dict(paint=PAINT, paint2=(0.85, 0.87, 0.9, 1), accent=PLAIN)      # (a made-up team's three colours, for these pictures only)
 
 
 def material(name, colour, rough=0.4, metal=0.0, coat=0.0, glow=None):
@@ -30,8 +31,12 @@ def render(parts, tyres, wheels, folder, from_b):
     def trim_mat(col):
         if col not in trim: trim[col] = material('trim%06x' % col, lin(col), 0.45, 0.35)
         return trim[col]
+    team = {}
+    def team_mat(k):
+        if k not in team: team[k] = material('team-' + k, TEAM[k], 0.28, 0.2, 1.0)
+        return team[k]
     for p, me in parts:
-        mat = trim_mat(p.col or 0x16181c) if p.mat == 'trim' else mats[p.mat]
+        mat = trim_mat(p.col or 0x16181c) if p.mat == 'trim' else team_mat(p.col or 'paint') if p.mat == 'plain' else mats[p.mat]
         if p.node in ('body', 'flap', 'linkF', 'linkR'): put(me, mat)
         elif p.node[:3] in ('rim', 'hub'):
             for front, side, c in wheels:
@@ -47,7 +52,7 @@ def render(parts, tyres, wheels, folder, from_b):
     # light: a soft grey sky and one sun
     w = bpy.data.worlds.new('sky'); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (0.55, 0.62, 0.75, 1); bg.inputs[1].default_value = 0.9
     sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 3.2; sun.data.angle = 0.12; sun.rotation_euler = (math.radians(52), 0, math.radians(35)); sc.collection.objects.link(sun)
-    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.lens = 70
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.lens = 56
     try: sc.render.engine = 'CYCLES'; sc.cycles.samples = 96; sc.cycles.use_denoising = True
     except Exception: pass
     sc.render.resolution_x, sc.render.resolution_y = 1600, 900; sc.render.image_settings.file_format = 'PNG'

@@ -4,8 +4,9 @@
 # Everything here is in the GAME's own directions, in metres: x forwards (the nose tip is at +2.75), y up from the
 # road, z to the car's right. Only the right-hand half of the car is described; build_car.py mirrors it.
 # Distances along the car are often given as 'm': metres back from the nose tip (so x = 2.75 - m).
-# The hard points (wheels, cockpit opening, helmet, wings, lights) are the same as the code-built car in formula.js,
-# so the game's driving, cameras, cockpit view and bumps need no changes.
+# The hard points the game depends on are the code-built car's own (formula.js): the length and width, the wheels, the
+# cockpit opening and everything from the front of the cockpit to the back of it, the helmet, the halo and the mirrors.
+# The rest of the shape is free: a long low nose, big sculpted sidepods, a slim engine cover under a tall fin, and wide wings.
 #
 # parts(q) hands back the list of parts for one level of detail: q = 0 your own car, 1 a rival close by, 2 far away.
 import math
@@ -45,14 +46,14 @@ def curve(points):
     return f
 
 
-# ---- the middle body from nose to tail: its top, its underside and its half-width (from 1.1 m back they are the
-# ---- code-built car's own lines, so the cockpit view still fits; the nose is new: lower, wider and rounder) ----
-top = curve([[0.02, 0.205], [0.12, 0.232], [0.3, 0.285], [0.55, 0.385], [0.8, 0.485], [1.1, 0.58], [1.65, 0.625], [2.0, 0.64], [2.6, 0.665], [2.9, 0.66], [3.3, 0.62], [3.95, 0.52], [4.5, 0.43], [4.95, 0.37], [5.25, 0.34]])
-under = curve([[0.02, 0.14], [0.12, 0.128], [0.3, 0.14], [0.55, 0.185], [0.8, 0.235], [1.1, 0.27], [1.5, 0.2], [1.72, 0.09], [1.98, FL], [4.4, FL], [4.62, 0.12], [4.95, 0.22], [5.25, 0.27]])
-half = curve([[0.02, 0.085], [0.12, 0.1], [0.3, 0.118], [0.55, 0.142], [1.1, 0.19], [1.65, 0.27], [2.0, 0.31], [2.6, 0.33], [3.0, 0.33], [3.6, 0.3], [4.1, 0.2], [4.5, 0.13], [4.95, 0.07], [5.25, 0.05]])
+# ---- the middle body from nose to tail: its top, its underside and its half-width (round the cockpit, 1.65 m to 2.9 m
+# ---- back, they are the code-built car's own lines, so the view from the driver's seat still fits) ----
+top = curve([[0.0, 0.168], [0.15, 0.19], [0.4, 0.242], [0.7, 0.325], [0.9, 0.4], [1.1, 0.485], [1.35, 0.57], [1.65, 0.625], [2.0, 0.64], [2.6, 0.665], [2.9, 0.66], [3.3, 0.61], [3.95, 0.5], [4.5, 0.42], [4.95, 0.37], [5.25, 0.34]])
+under = curve([[0.0, 0.118], [0.15, 0.106], [0.4, 0.114], [0.7, 0.15], [0.9, 0.195], [1.1, 0.245], [1.5, 0.2], [1.72, 0.09], [1.98, FL], [4.4, FL], [4.62, 0.12], [4.95, 0.22], [5.25, 0.27]])
+half = curve([[0.0, 0.058], [0.15, 0.074], [0.4, 0.094], [0.7, 0.118], [0.9, 0.148], [1.1, 0.185], [1.65, 0.27], [2.0, 0.31], [2.6, 0.33], [3.0, 0.325], [3.5, 0.27], [4.0, 0.17], [4.5, 0.105], [4.95, 0.065], [5.25, 0.05]])
 def opening(m): return 0 if m <= C0 or m >= C1 else 0.235 * math.sin(pi * (m - C0) / (C1 - C0)) ** 0.45
-spine_top = curve([[2.74, 0.925], [2.86, 0.955], [3.1, 0.94], [3.5, 0.85], [4.1, 0.66], [4.75, 0.44]])
-spine_half = curve([[2.74, 0.1], [3.1, 0.095], [3.9, 0.06], [4.75, 0.03]])
+spine_top = curve([[2.74, 0.925], [2.86, 0.958], [3.1, 0.945], [3.5, 0.86], [4.1, 0.68], [4.75, 0.46]])
+spine_half = curve([[2.74, 0.1], [3.1, 0.085], [3.9, 0.045], [4.75, 0.022]])
 HELMET = (2.5, 0.755); MIRROR = (2.02, 0.7, 0.47)
 
 
@@ -154,7 +155,7 @@ def body_row(m, n):
     return row
 
 
-def stations(N, a=0.02, b=5.25, cockpit=True):
+def stations(N, a=0.085, b=5.25, cockpit=True):
     span = C1 - C0; ms = [lerp(a, b, i / N) for i in range(N + 1)]
     if cockpit:
         for t in (0, 0.015, 0.05, 0.11, 0.2): ms += [C0 + span * t, C1 - span * t]
@@ -165,7 +166,7 @@ def stations(N, a=0.02, b=5.25, cockpit=True):
 
 
 def body(q):
-    N = (66, 30, 13)[q]; n = (16, 9, 5)[q]; ms = stations(N, cockpit=q < 2)
+    N = (58, 28, 13)[q]; n = (15, 9, 5)[q]; ms = stations(N, cockpit=q < 2)
     p = Part('body', 'paint', 'drape', sharp=50)
     rings = [body_row(m, n) for m in ms]
     # the nose tip: a few shrinking rows, so it ends in a rounded point
@@ -180,7 +181,7 @@ def body(q):
 def pit(q):
     """The inside of the cockpit: dark walls dropping from the opening's edge to a floor."""
     p = Part('pit', 'trim', col=0x0b0c0f, face=(0, 1, 0)); yF = 0.24; rings = []
-    for m in [m for m in stations((66, 30, 13)[q]) if C0 - 0.03 < m < C1 + 0.03]:
+    for m in [m for m in stations((58, 28, 13)[q]) if C0 - 0.03 < m < C1 + 0.03]:
         a = body_row(m, 3)[0]; o = opening(m)
         rings.append([(a[0], a[1], a[2]), (a[0], yF, o * 0.92), (a[0], yF, 0.0)])
     return loft(p, rings)
@@ -196,9 +197,9 @@ def rim_points(steps):
 
 
 # ---- the sidepods: a wide, shallow air intake set high, cut away deeply underneath, the top sloping down to the floor
-POD_ZO = curve([[2.2, 0.745], [2.5, 0.8], [3.0, 0.81], [3.5, 0.72], [3.9, 0.53], [4.3, 0.33]])
-POD_Y1 = curve([[2.2, 0.615], [2.45, 0.645], [2.9, 0.625], [3.4, 0.5], [3.85, 0.32], [4.3, 0.15]])
-POD_Y0 = curve([[2.2, 0.415], [2.5, 0.375], [2.9, 0.26], [3.25, 0.12], [3.5, 0.055], [4.3, 0.055]])
+POD_ZO = curve([[2.2, 0.8], [2.45, 0.86], [2.9, 0.875], [3.4, 0.77], [3.8, 0.55], [4.15, 0.36], [4.4, 0.25]])
+POD_Y1 = curve([[2.2, 0.66], [2.45, 0.695], [2.9, 0.67], [3.3, 0.565], [3.7, 0.4], [4.05, 0.24], [4.4, 0.12]])
+POD_Y0 = curve([[2.2, 0.48], [2.5, 0.435], [2.9, 0.3], [3.25, 0.14], [3.5, 0.058], [4.4, 0.055]])
 
 
 def pod_ring(m, K, k=1.0, shift=0.0):
@@ -208,17 +209,17 @@ def pod_ring(m, K, k=1.0, shift=0.0):
     for j in range(K):
         a = (j / K) * 2 * pi - pi / 2; c = math.cos(a); sn = math.sin(a)
         ez = 0.5 if sn >= 0 or c < 0 else lerp(0.5, 0.95, front)      # (the lower outer corner is cut away at the front)
-        z = cz + rz * k * spow(c, ez); y = cy + ry * k * spow(sn, 0.55)
-        x = at(m) + shift + front * 0.07 * (y - cy) / ry * k           # (the top lip reaches further forward than the bottom)
+        z = cz + rz * k * spow(c, ez); y = cy + ry * k * spow(sn, 0.45 if sn > 0 else 0.6)      # (a flat top with a crisp shoulder)
+        x = at(m) + shift + front * 0.09 * (y - cy) / ry * k           # (the top lip reaches further forward than the bottom)
         row.append((x, y, z))
     return row
 
 
 def pods(q):
-    N = (26, 11, 5)[q]; K = (24, 14, 8)[q]
+    N = (22, 11, 5)[q]; K = (22, 14, 8)[q]
     p = Part('pod', 'paint', 'drape', sharp=50)
     rings = [pod_ring(2.2, K, 0.8, 0.0), pod_ring(2.2, K, 0.93, 0.022), pod_ring(2.215, K, 1.0, 0.012)] if q < 2 else [pod_ring(2.2, K, 0.8)]
-    rings += [pod_ring(lerp(2.25, 4.3, i / N), K) for i in range(N + 1)]
+    rings += [pod_ring(lerp(2.25, 4.4, i / N), K) for i in range(N + 1)]
     loft(p, rings, True, q == 2, True)
     out = [p]
     if q < 2:   # the dark mouth of the intake, going back into the pod
@@ -230,7 +231,7 @@ def pods(q):
 
 # ---- the airbox over the driver's head and the engine cover's spine behind it, flaring out into the body's shoulders
 def spine_ring(m, n, k=1.0):
-    yt = spine_top(m); yb = top(m) - 0.1; wt = spine_half(m); flare = clamp(half(m) - wt - 0.05, 0.0, 0.17); row = []
+    yt = spine_top(m); yb = top(m) - 0.1; wt = spine_half(m); flare = clamp(half(m) - wt - 0.05, 0.0, 0.11); row = []
     for j in range(n):
         a = (j / (n - 1)) * pi / 2; h = math.sin(a)
         row.append((at(m), lerp(yb, yt, h), 0.0 if j == n - 1 else (wt + flare * (1 - h) ** 2.6) * math.cos(a) ** 0.6))
@@ -257,44 +258,54 @@ def spine(q):
 
 
 def fin(q):
-    """The shark fin along the top of the engine cover."""
-    o = [(at(m), y) for m, y in [[3.2, 0.9], [3.45, 0.928], [3.9, 0.935], [4.45, 0.915], [4.7, 0.83], [4.79, 0.62], [4.78, 0.44]]]
+    """The tall shark fin along the top of the engine cover, and the little T-wing on its back edge."""
+    o = [(at(m), y) for m, y in [[3.3, 0.9], [3.5, 0.915], [3.75, 0.945], [4.0, 0.975], [4.25, 0.995], [4.5, 1.0], [4.66, 0.99], [4.78, 0.96], [4.87, 0.9], [4.93, 0.8], [4.97, 0.6], [4.9, 0.44]]]
     m = 4.75
-    while m >= 3.2: o.append((at(m), spine_top(m) - 0.03)); m -= 0.25
-    return plate(Part('fin', 'paint', 'strip', sharp=30, bevel=0.003), o, 0.0, 0.007, False, True)
+    while m >= 3.3: o.append((at(m), spine_top(m) - 0.03)); m -= 0.25
+    out = [plate(Part('fin', 'paint', 'strip', sharp=30, bevel=0.003), o, 0.0, 0.007, False, True)]
+    if q < 2:
+        tw = Part('twing', 'plain', col='accent', sharp=45); zs = [0.0, 0.12, 0.23]; n = (4, 2)[q]
+        wing(tw, zs, lambda z: ((at(4.8), 0.77), 0.085, 0.3, 0.008, 0.012), n)
+        if q == 0: wing(tw, zs, lambda z: ((at(4.84), 0.705), 0.07, 0.22, 0.008, 0.01), n)
+        plate(tw, [(at(4.79), 0.69), (at(4.9), 0.7), (at(4.9), 0.81), (at(4.79), 0.79)], 0.228, 0.236); out.append(tw)
+    return out
 
 
 # =====================================================================
 #  THE FLOOR AND THE DIFFUSER
 # =====================================================================
-FLOOR = [[1.6, 0.0], [1.6, 0.17], [1.95, 0.3], [2.08, 0.62], [2.22, 0.8], [2.6, 0.845], [3.3, 0.85], [3.85, 0.83], [4.12, 0.7], [4.28, 0.57], [4.42, 0.5], [4.42, 0.0]]
-def ramp(m): return FL - 0.01 + 0.317 * max(0.0, m - 4.36) ** 1.6
+FLOOR = [[1.6, 0.0], [1.6, 0.17], [1.9, 0.3], [2.02, 0.66], [2.14, 0.86], [2.5, 0.9], [3.0, 0.9], [3.28, 0.875], [3.36, 0.83], [3.8, 0.865], [3.95, 0.8], [4.15, 0.68], [4.3, 0.57], [4.42, 0.52], [4.42, 0.0]]
+DIFF_W = 0.58
+def ramp(m): return FL - 0.01 + 0.35 * max(0.0, m - 4.3) ** 1.5
 
 
 def floor(q):
     out = []
     p = slab(Part('floor', 'trim', col=0x16181c, sharp=30, bevel=0.004 if q == 0 else 0), [(at(m), z) for m, z in FLOOR], FL - 0.02, FL); out.append(p)
-    # the diffuser: the floor sweeping up at the back, between two side walls, with fences under it
-    d = Part('diffuser', 'trim', col=0x0c0d10, sharp=30, face=(0, -1, 0)); n = (7, 4, 2)[q]
-    loft(d, [[(at(m), ramp(m), 0.0), (at(m), ramp(m), 0.5)] for m in [lerp(4.36, 5.2, i / n) for i in range(n + 1)]]); out.append(d)
-    for z in ((0.0, 0.17, 0.335, 0.5), (0.0, 0.5), (0.5,))[q]:
-        outer = z == 0.5; o = [(at(m), ramp(m)) for m in [lerp(4.36, 5.2, i / n) for i in range(n + 1)]]
-        o += [(at(m), FL - 0.02 if outer else max(FL - 0.02, ramp(m) - 0.06)) for m in [lerp(5.2, 4.36, i / n) for i in range(n + 1)]]
+    # the diffuser: the floor sweeping up steeply at the back, between two side walls, with fences under it
+    d = Part('diffuser', 'trim', col=0x0c0d10, sharp=30, face=(0, -1, 0)); n = (7, 4, 2)[q]; ms = [lerp(4.3, 5.24, i / n) for i in range(n + 1)]
+    loft(d, [[(at(m), ramp(m), 0.0), (at(m), ramp(m), DIFF_W)] for m in ms]); out.append(d)
+    for z in ((0.0, 0.15, 0.3, 0.44, DIFF_W), (0.0, 0.3, DIFF_W), (DIFF_W,))[q]:
+        outer = z == DIFF_W; o = [(at(m), ramp(m)) for m in ms] + [(at(m), FL - 0.02 if outer else max(FL - 0.02, ramp(m) - 0.09)) for m in reversed(ms)]
         f = Part('fence', 'trim', col=0x16181c, sharp=30)
         plate(f, o, 0.0 if z == 0 else z - 0.005, 0.005 if z == 0 else z + 0.005, z != 0, True); out.append(f)
     if q == 0:
         out.append(box(Part('plank', 'trim', col=0x2a2118), ((at(1.65) + at(4.4)) / 2, FL - 0.026, 0.075), at(1.65) - at(4.4), 0.012, 0.15))
-        # a slim raised wing along the floor's edge, on little stays
-        ew = Part('edgewing', 'trim', col=0x16181c, loose='winglet', bevel=0.002)
-        slab(ew, [(at(m), z) for m, z in [[2.95, 0.80], [3.0, 0.875], [3.8, 0.87], [3.9, 0.80]]], FL + 0.036, FL + 0.044)
-        for m in (3.08, 3.45, 3.8): box(ew, (at(m), FL + 0.018, 0.835), 0.03, 0.04, 0.006)
+    if q < 2:
+        # a long raised wing along the floor's edge, on little stays (a bump can knock it off)
+        ew = Part('edgewing', 'trim', col=0x16181c, loose='winglet', bevel=0.002 if q == 0 else 0)
+        slab(ew, [(at(m), z) for m, z in [[2.75, 0.84], [2.85, 0.925], [3.2, 0.93], [3.75, 0.905], [3.95, 0.83]]], FL + 0.05, FL + 0.058)
+        for m in ((2.9, 3.3, 3.8) if q == 0 else ()): box(ew, (at(m), FL + 0.025, 0.87), 0.03, 0.05, 0.006)
         out.append(ew)
-    if q < 2:   # curved fences standing at the front of the floor, steering the air outwards
-        for i, (z0, z1, h) in enumerate(((0.36, 0.5, 0.15), (0.5, 0.64, 0.125), (0.64, 0.76, 0.1))[:3 if q == 0 else 2]):
-            f = Part('vane', 'trim', col=0x16181c, sharp=30); n = (8, 4)[q]; rows = []
+        # boards standing at the front corner of the floor: curved fences that steer the air outwards, the outer one tall and painted
+        for i, (z0, z1, h) in enumerate(((0.36, 0.52, 0.2), (0.5, 0.68, 0.17), (0.64, 0.8, 0.14), (0.8, 0.9, 0.26))):
+            if q == 1 and i in (0, 2): continue
+            tall = i == 3
+            f = Part('board' if tall else 'vane', 'plain' if tall else 'trim', col='paint2' if tall else 0x16181c, sharp=30); n = (8, 4)[q]; rows = []
             for k in range(n + 1):
-                t = k / n; m = lerp(2.0 + i * 0.05, 2.62 + i * 0.05, t); z = lerp(z0, z1, smooth(t) ** 1.3); y = FL + h * math.sin(pi * t ** 0.7) ** 0.7
-                rows.append([(at(m), FL - 0.005, z - 0.004), (at(m), y, z - 0.004), (at(m), y, z + 0.004), (at(m), FL - 0.005, z + 0.004)])
+                t = k / n; m = lerp(2.0 + i * 0.05, (2.66 if tall else 2.62) + i * 0.05, t); z = lerp(z0, z1, smooth(t) ** 1.3)
+                y = FL + h * (math.sin(pi * t ** 0.7) ** 0.7 if not tall else min(1.0, 3.2 * t) * (1 - 0.55 * smooth((t - 0.45) / 0.55)))
+                rows.append([(at(m), FL - 0.005, z - 0.004), (at(m), max(FL, y), z - 0.004), (at(m), max(FL, y), z + 0.004), (at(m), FL - 0.005, z + 0.004)])
             loft(f, rows, False, True, True); out.append(f)
     return out
 
@@ -315,59 +326,72 @@ def wing(p, zs, where, n):
     return loft(p, [aerofoil(*where(z), z, n) for z in zs], True, zs[0] > 0.001, True)
 
 
-FW_TIP = 0.955
+FW_TIP = 0.95
 FW = [   # each element: front edge at the middle (m), sweep back by the tips, height, length at the middle and tips, tilt, rise part-way out
-    [0.0, 0.3, 0.076, 0.3, 0.2, 0.05, 0.0],
-    [0.25, 0.27, 0.104, 0.19, 0.17, 0.2, 0.014],
-    [0.385, 0.235, 0.148, 0.165, 0.15, 0.34, 0.03],
-    [0.49, 0.2, 0.2, 0.145, 0.125, 0.5, 0.046]]
+    [0.0, 0.42, 0.07, 0.3, 0.2, 0.05, 0.012],
+    [0.25, 0.36, 0.1, 0.2, 0.19, 0.2, 0.04],
+    [0.4, 0.31, 0.146, 0.18, 0.17, 0.36, 0.075],
+    [0.52, 0.26, 0.2, 0.16, 0.14, 0.54, 0.105]]
+def fw_bow(m): return 0.034 * smooth((m - 0.42) / 0.5)        # (the end plate curls outwards towards its back edge)
 
 
 def front_wing(q):
-    out = []; ns = (10, 4, 2)[q]; n = (6, 3, 2)[q]
+    out = []; ns = (10, 4, 2)[q]; n = (5, 3, 2)[q]
     zs = [FW_TIP * (1 - (1 - i / ns) ** 1.25) for i in range(ns + 1)]
     for j, (m0, sweep, y, c0, c1, tilt, rise) in enumerate(FW):
         if q == 2 and j in (1, 3): continue
-        def where(z, m0=m0, sweep=sweep, y=y, c0=c0, c1=c1, tilt=tilt, rise=rise):
-            t = z / FW_TIP; droop = 0.03 * smooth((t - 0.8) / 0.2) * (j / 3)       # (the flaps curl down into the end plate)
-            return ((at(m0 + sweep * t * t), y + rise * math.sin(pi * min(1, t * 1.1)) - droop), lerp(c0, c1, t), tilt * (1 - 0.35 * smooth((t - 0.75) / 0.25)), 0.014, 0.022)
-        p = Part('fwing%d' % j, 'trim' if j == 0 else 'paint', None if j == 0 else 'drape', col=0x16181c if j == 0 else None, sharp=45)
-        out.append(wing(p, zs, where, n))
-    # the end plate, with a little foot along its bottom edge (a bump can knock it off: see damage.js)
-    ep = Part('plate', 'paint', 'drape', loose='plate', sharp=30, bevel=0.003 if q == 0 else 0)
-    o = [(at(m), y) for m, y in [[0.27, 0.062], [0.74, 0.062], [0.765, 0.29], [0.72, 0.338], [0.6, 0.335], [0.45, 0.25], [0.33, 0.15]]]
-    plate(ep, rounded(o, (3, 1, 1)[q]), FW_TIP - 0.004, FW_TIP + 0.012)
-    if q == 0: slab(ep, [(at(0.3), FW_TIP + 0.01), (at(0.72), FW_TIP + 0.01), (at(0.7), 0.998), (at(0.42), 0.998)], 0.062, 0.07)
+        def where(z, m0=m0, sweep=sweep, y=y, c0=c0, c1=c1, tilt=tilt, rise=rise, j=j):
+            t = z / FW_TIP; droop = (rise + 0.035 * j / 3) * smooth((t - 0.72) / 0.28)       # (the flaps arch up, then curl down into the end plate)
+            return ((at(m0 + sweep * t ** 1.7), y + rise * math.sin(pi * min(1, t * 0.9)) ** 1.5 - droop), lerp(c0, c1, t), tilt * (1 - 0.5 * smooth((t - 0.7) / 0.3)), 0.014, 0.022)
+        mat = ('trim', None, 0x16181c) if j == 0 else ('plain', None, 'paint2') if j == 3 else ('paint', 'drape', None)
+        out.append(wing(Part('fwing%d' % j, mat[0], mat[1], col=mat[2], sharp=45), zs, where, n))
+    # the end plate: curled outwards, with a notch cut out of its top back corner, a foot along the bottom and a small
+    # dive plane on its outer face (a bump can knock it off: see damage.js)
+    ep = Part('plate', 'plain', col='accent', loose='plate', sharp=30, bevel=0.003 if q == 0 else 0)
+    o = [[0.36, 0.058], [0.9, 0.058], [0.93, 0.17], [0.8, 0.185], [0.76, 0.31], [0.7, 0.365], [0.6, 0.35], [0.5, 0.26], [0.41, 0.14]]
+    plate(ep, rounded([(at(m), y) for m, y in o], (3, 1, 1)[q]), FW_TIP - 0.004, FW_TIP + 0.01)
+    if q == 0:
+        slab(ep, [(at(0.4), FW_TIP + 0.008), (at(0.88), FW_TIP + 0.008), (at(0.86), FW_TIP + 0.044), (at(0.52), FW_TIP + 0.044)], 0.058, 0.066)
+        loft(ep, [[(at(0.56), 0.2, z), (at(0.74), 0.245, z), (at(0.74), 0.251, z), (at(0.56), 0.206, z)] for z in (FW_TIP + 0.008, FW_TIP + 0.046)], True, False, True)
+    ep.v = [(x, y, min(0.999, z + fw_bow(L / 2 - x))) for x, y, z in ep.v]
     out.append(ep)
     return out
 
 
-RW_TIP = 0.53
-def spoon(z): return 0.03 * (z / RW_TIP) ** 2
-FLAP = dict(m=5.36, y=0.865, chord=0.14, tilt=0.55)
+RW_TIP = 0.565
+def spoon(z): return 0.055 * (z / RW_TIP) ** 2.2          # (the wing dips in the middle and rises towards the end plates)
+FLAP = dict(m=5.335, y=0.9, chord=0.17, tilt=0.6)
 
 
 def rear_wing(q):
     out = []; ns = (6, 2, 1)[q]; n = (6, 3, 2)[q]; zs = [RW_TIP * i / ns for i in range(ns + 1)]
-    out.append(wing(Part('rwing', 'trim', col=0x16181c, sharp=45), zs, lambda z: ((at(5.1), 0.765 + spoon(z)), 0.3, 0.24, 0.022, 0.045), n))
+    out.append(wing(Part('rwing', 'plain', col='paint2', sharp=45), zs, lambda z: ((at(5.03), 0.775 + spoon(z)), 0.34, 0.27, 0.024, 0.05), n))
     # the upper flap. On your own car it is a part of its own, so DRS can swing it open about its back edge
-    f = Part('flap', 'plain', node='flap' if q == 0 else 'body', sharp=45)
-    out.append(wing(f, zs, lambda z: ((at(FLAP['m']), FLAP['y'] + spoon(z) * 0.6), FLAP['chord'], FLAP['tilt'], 0.012, 0.02), n))
-    if q < 2:
-        out.append(wing(Part('beam', 'trim', col=0x16181c, sharp=45), zs, lambda z: ((at(5.06), 0.4), 0.17, 0.28, 0.014, 0.025), n))
+    f = Part('flap', 'plain', col='accent', node='flap' if q == 0 else 'body', sharp=45)
+    out.append(wing(f, zs, lambda z: ((at(FLAP['m']), FLAP['y'] + spoon(z) * 0.75), FLAP['chord'], FLAP['tilt'], 0.012, 0.02), n))
+    if q < 2:   # the beam wing low down, in two elements
+        out.append(wing(Part('beam', 'plain', col='accent', sharp=45), zs, lambda z: ((at(5.04), 0.395 + 0.02 * (z / RW_TIP) ** 2), 0.2, 0.3, 0.014, 0.028), n))
     if q == 0:
-        out.append(wing(Part('beam2', 'trim', col=0x16181c, sharp=45), zs, lambda z: ((at(5.2), 0.455), 0.11, 0.52, 0.01, 0.015), n))
-    # the end plates: tall at the back, cut away low at the front
+        out.append(wing(Part('beam2', 'trim', col=0x16181c, sharp=45), zs, lambda z: ((at(5.21), 0.465 + 0.02 * (z / RW_TIP) ** 2), 0.13, 0.55, 0.01, 0.016), n))
+    # the end plates: big, swept back as they rise, with a step cut out of the back edge low down
     ep = Part('rplate', 'paint', 'strip', sharp=30, bevel=0.003 if q == 0 else 0)
-    o = [[5.03, 0.33], [4.99, 0.48], [5.0, 0.68], [5.035, 0.83], [5.085, 0.915], [5.16, 0.948], [5.44, 0.95], [5.492, 0.925], [5.5, 0.86], [5.5, 0.5], [5.45, 0.4], [5.35, 0.33]]
-    plate(ep, rounded([(at(m), y) for m, y in o], (3, 1, 1)[q]), RW_TIP - 0.002, RW_TIP + 0.012); out.append(ep)
-    # the swan-neck pylon that holds the wing up from the tail
+    o = [[4.99, 0.3], [4.93, 0.45], [4.925, 0.62], [4.96, 0.8], [5.02, 0.94], [5.1, 1.015], [5.2, 1.035], [5.455, 1.035], [5.495, 1.0], [5.5, 0.9], [5.5, 0.66], [5.44, 0.6], [5.43, 0.42], [5.36, 0.3]]
+    plate(ep, rounded([(at(m), y) for m, y in o], (2, 1, 1)[q]), RW_TIP - 0.002, RW_TIP + 0.012); out.append(ep)
+    # a bright strip down the front edge of each end plate, in the team's accent colour
+    if q < 2:
+        st = Part('rplateedge', 'plain', col='accent', sharp=30)
+        pts = [[4.955, 0.38], [4.915, 0.62], [4.95, 0.8], [5.01, 0.94], [5.09, 1.02]]; rows = []
+        for m, y in pts: rows.append([(at(m) + 0.006, y, RW_TIP - 0.008), (at(m) + 0.006, y, RW_TIP + 0.018), (at(m + 0.07), y + 0.012, RW_TIP + 0.018), (at(m + 0.07), y + 0.012, RW_TIP - 0.008)])
+        loft(st, rows, True, True, True); out.append(st)
+    # two swan-neck pylons hold the wing up from the tail
     py = Part('pylon', 'trim', col=0x16181c, sharp=30, bevel=0.003 if q == 0 else 0)
-    o = [[4.84, 0.37], [4.93, 0.37], [5.05, 0.6], [5.13, 0.8], [5.18, 0.855], [5.27, 0.86], [5.27, 0.835], [5.19, 0.83], [5.1, 0.82], [5.0, 0.62], [4.88, 0.42]]
-    plate(py, [(at(m), y) for m, y in o], 0.0, 0.014, False, True); out.append(py)
+    o = [[4.8, 0.37], [4.9, 0.37], [5.0, 0.6], [5.07, 0.84], [5.13, 0.9], [5.25, 0.905], [5.25, 0.875], [5.16, 0.865], [5.1, 0.82], [5.0, 0.62], [4.86, 0.42]]
+    plate(py, [(at(m), y) for m, y in o], 0.085, 0.099); out.append(py)
+    if q == 0:   # the little pod in the middle that opens the flap
+        box(py, (at(5.3), 0.84, 0.0125), 0.16, 0.035, 0.025)
     # lamps: the rain light on the very back of the car, and a red strip on the back edge of each end plate
-    lamp = Part('rainlight', 'tail', sharp=30); box(lamp, (at(5.262), 0.305, 0.0125), 0.03, 0.1, 0.025)
-    if q == 0: box(lamp, (at(5.5) - 0.004, 0.66, RW_TIP + 0.005), 0.012, 0.16, 0.014)
+    lamp = Part('rainlight', 'tail', sharp=30); box(lamp, (at(5.262), 0.305, 0.015), 0.03, 0.11, 0.03)
+    if q < 2: box(lamp, (at(5.5) - 0.004, 0.79, RW_TIP + 0.005), 0.012, 0.2, 0.016)
     out.append(lamp)
     if q < 2:   # the exhaust: one fat tailpipe poking out under the wing
         ex = Part('exhaust', 'trim', col=0x2c2d31, sharp=60); k = (8, 5)[q]
@@ -394,14 +418,14 @@ def tube(p, path, radius, sides, first_dir=None, ry=None, cap1=True, last_dir=No
 
 
 def halo(q):
-    out = []; col = 0x5b6068
+    out = []; col = 'paint2'
     hp = [[2.08, 0.87, 0.0], [2.12, 0.868, 0.12], [2.24, 0.855, 0.24], [2.42, 0.835, 0.295], [2.65, 0.8, 0.305], [2.85, 0.74, 0.3], [3.0, 0.655, 0.292], [3.08, 0.6, 0.285]]
     path = spline([(at(m), y, z) for m, y, z in hp], (26, 10, 5)[q], (at(hp[1][0]), hp[1][1], -hp[1][2]))   # (it comes from the other side, so it crosses the middle squarely)
-    h = Part('halo', 'trim', col=col, sharp=60)
+    h = Part('halo', 'plain', col=col, sharp=60)
     tube(h, path, lambda t: 0.036 if t > 0.82 else 0.031, (8, 5, 3)[q], (0, 0, 1), 0.026); out.append(h)
     # the single pillar in front of the driver: a thin blade, so the driver can see round it
-    pl = Part('pillar', 'trim', col=col, sharp=60); k = (8, 4, 2)[q]; rows = []
-    for (m, y, a, b) in ((1.9, top(1.9) - 0.03, 0.1, 0.022), (1.98, 0.7, 0.06, 0.014), (2.04, 0.79, 0.05, 0.014), (2.085, 0.868, 0.06, 0.034)):
+    pl = Part('pillar', 'plain', col=col, sharp=60); k = (8, 4, 2)[q]; rows = []
+    for (m, y, a, b) in ((1.9, top(1.9) - 0.03, 0.1, 0.022), (1.98, 0.72, 0.06, 0.014), (2.04, 0.79, 0.05, 0.014), (2.085, 0.868, 0.06, 0.034)):
         rows.append([(at(m) + a * math.cos(pi * j / k), y, 0.0 if j in (0, k) else b * math.sin(pi * j / k)) for j in range(k + 1)])
     loft(pl, rows); out.append(pl)
     return out
@@ -421,7 +445,7 @@ def cockpit_trim(q):
 def mirrors(q):
     """A mirror on a stalk, out beyond the cockpit's side (a bump can knock it off)."""
     mx, my, mz = at(MIRROR[0]), MIRROR[1], MIRROR[2]; K = (14, 8)[q]; out = []
-    sh = Part('mirror', 'plain', loose='mirror', sharp=50)
+    sh = Part('mirror', 'plain', col='accent', loose='mirror', sharp=50)
     ring = lambda x, s, k=1: [(x, my + 0.042 * s * spow(math.sin(a), 0.6), mz + 0.082 * s * spow(math.cos(a), 0.6) * k) for a in [2 * pi * j / K for j in range(K)]]
     loft(sh, [ring(mx - 0.006, 0.86), ring(mx - 0.008, 1.0), ring(mx + 0.02, 1.0), ring(mx + 0.045, 0.82), ring(mx + 0.062, 0.45)], True, False, True); out.append(sh)
     gl = Part('mirrorglass', 'chrome', loose='mirror', sharp=30, face=(-1, 0, 0)); loft(gl, [ring(mx - 0.004, 0.86), ring(mx - 0.004, 0.02)], True, False, True); out.append(gl)
@@ -451,8 +475,8 @@ def small_parts(q):
 def corner_links(front):
     tw = TW_F if front else TW_R; x = at(1.1 if front else 4.7); z = W / 2 - tw / 2; zj = z - (tw * 0.28 + 0.03)
     if front:
-        zb = 0.17
-        return [[0.022, x, [0.1, -0.55], 0.31, zb, R - 0.15, zj], [0.022, x, [0.04, -0.48], 0.54, zb, R + 0.15, zj], [0.018, x, [-0.03], 0.57, 0.15, R - 0.13, zj - 0.02], [0.014, x + 0.09, [0.03], 0.53, zb, R + 0.12, zj]]
+        zb = 0.15
+        return [[0.022, x, [0.1, -0.55], 0.3, zb, R - 0.15, zj], [0.022, x, [0.04, -0.48], [0.44, 0.56], zb, R + 0.15, zj], [0.018, x, [-0.03], 0.47, 0.14, R - 0.13, zj - 0.02], [0.014, x + 0.09, [0.03], 0.43, zb, R + 0.12, zj]]
     zb = 0.09
     return [[0.022, x, [0.55, -0.08], 0.19, zb, R - 0.16, zj], [0.022, x, [0.42, -0.04], 0.37, zb, R + 0.14, zj], [0.018, x, [0.2], 0.16, 0.12, R + 0.12, zj], [0.036, x, [0], R - 0.03, 0.08, R, zj + 0.02], [0.014, x - 0.1, [-0.04], 0.2, zb, R - 0.14, zj]]
 
@@ -461,9 +485,10 @@ def links(q, front):
     p = Part('link' + ('F' if front else 'R'), 'trim', col=0x16181c, node=('linkF' if front else 'linkR') if q < 2 else 'body', sharp=50)
     ls = corner_links(front); sides = (8, 4, 3)[q]
     if q == 2: ls = ls[:2]
-    for i, (t, x0, legs, yi, zi, yo, zo) in enumerate(ls):
-        shaft = not front and i == 3
-        for dx in legs:
+    for i, (t, x0, legs, yi0, zi, yo, zo) in enumerate(ls):
+        yi = yi0; shaft = not front and i == 3
+        for li, dx in enumerate(legs):
+            if isinstance(yi0, list): yi = yi0[li]      # (a wishbone whose two legs meet the body at different heights)
             if shaft: blade(p, (x0 + dx, yi, zi), (x0, yo, zo), 0.04, 0.04, sides)
             else: blade(p, (x0 + dx, yi, zi), (x0, yo, zo), t * (2.6 if i < 2 else 1.8), t * 0.8, sides)
     return p
@@ -489,42 +514,36 @@ def lathe(p, prof, seg):
 
 def wheel(q, front):
     tw = TW_F if front else TW_R; s = 'F' if front else 'R'; zf = tw * 0.43; seg = (32, 16)[q]; out = []
-    # the rim: its barrel and bright outer lip
-    rim = Part('rim' + s, 'trim', col=0x2b2e33, node='rim' + s, sharp=35, mirror=False)
-    lathe(rim, [(RIM, -tw * 0.45), (RIM, zf - 0.012), (RIM + 0.006, zf + 0.004), (RIM * 0.965, zf + 0.008), (RIM * 0.94, zf - 0.004)], seg); out.append(rim)
-    # the wheel cover: a shallow dish with a raised centre
-    cv = Part('cover' + s, 'trim', col=0x101114, node='rim' + s, sharp=35, mirror=False)
-    lathe(cv, [(RIM * 0.94, zf - 0.004), (RIM * 0.86, zf - 0.016), (RIM * 0.5, zf - 0.03), (RIM * 0.33, zf - 0.02), (RIM * 0.3, zf - 0.002), (0.0005, zf + 0.002)], seg); out.append(cv)
-    # raised vanes on the cover (so you can see the wheel turning), and the centre nut
-    vn = Part('vanes' + s, 'trim', col=0x8d9199, node='rim' + s, sharp=35, mirror=False)
-    nv = 7
+    # the rim: its barrel and a broad bright lip
+    rim = Part('rim' + s, 'trim', col=0xb9bec6, node='rim' + s, sharp=35, mirror=False)
+    lathe(rim, [(RIM, -tw * 0.45), (RIM, zf - 0.012), (RIM + 0.008, zf + 0.006), (RIM * 0.95, zf + 0.012), (RIM * 0.88, zf + 0.002)], seg); out.append(rim)
+    # the wheel cover: a deep dish with a raised hub
+    cv = Part('cover' + s, 'trim', col=0x0d0e11, node='rim' + s, sharp=35, mirror=False)
+    lathe(cv, [(RIM * 0.88, zf + 0.002), (RIM * 0.8, zf - 0.022), (RIM * 0.5, zf - 0.04), (RIM * 0.36, zf - 0.03), (RIM * 0.33, zf + 0.004), (0.0005, zf + 0.012)], seg); out.append(cv)
+    # five broad, swept blades on the cover (so you can see the wheel turning), and the big centre nut
+    vn = Part('vanes' + s, 'trim', col=0x9a9fa8, node='rim' + s, sharp=35, mirror=False)
+    nv = 5
     for i in range(nv):
-        a = 2 * pi * i / nv; c, sn = math.cos(a), math.sin(a); o = len(vn.v)
-        for (r, w, z) in ((RIM * 0.36, 0.014, zf - 0.019), (RIM * 0.36, 0.014, zf - 0.008), (RIM * 0.86, 0.03, zf - 0.016), (RIM * 0.86, 0.03, zf - 0.004)):
+        o = len(vn.v)
+        for (r, w, z, tw_) in ((RIM * 0.36, 0.02, zf - 0.034, 0.0), (RIM * 0.36, 0.02, zf - 0.006, 0.0), (RIM * 0.86, 0.058, zf - 0.03, 0.42), (RIM * 0.86, 0.058, zf - 0.002, 0.42)):
+            a = 2 * pi * i / nv + tw_; c, sn = math.cos(a), math.sin(a)
             for sg in (-1, 1): vn.v.append((r * c - sg * w * sn, r * sn + sg * w * c, z))
         for f in ((0, 2, 6, 4), (1, 5, 7, 3), (2, 3, 7, 6), (0, 4, 5, 1), (0, 1, 3, 2), (4, 6, 7, 5)): vn.f.append(tuple(o + k for k in f))
-    k6 = [(RIM * 0.13 * math.cos(pi / 3 * j), RIM * 0.13 * math.sin(pi / 3 * j)) for j in range(6)]
-    loft(vn, [[(x, y, zf - 0.004) for x, y in k6], [(x, y, zf + 0.03) for x, y in k6]], True, False, True); out.append(vn)
+    k6 = [(RIM * 0.17 * math.cos(pi / 3 * j), RIM * 0.17 * math.sin(pi / 3 * j)) for j in range(6)]
+    loft(vn, [[(x, y, zf) for x, y in k6], [(x * 0.8, y * 0.8, zf + 0.04) for x, y in k6]], True, False, True); out.append(vn)
     # what does not turn: the brake drum closing the inside of the wheel, with a scoop at the front to catch cooling air
     hub = Part('hub' + s, 'trim', col=0x16181c, node='hub' + s, sharp=35, mirror=False); zi = -tw * 0.28; k = (20, 10)[q]
     loft(hub, [[(r * math.cos(2 * pi * i / k), r * math.sin(2 * pi * i / k), z) for r, z in ((0.0005, zi - 0.03), (RIM * 0.6, zi - 0.03), (RIM * 0.93, zi - 0.015), (RIM * 0.93, zi + 0.03))] for i in range(k + 1)])
     if q == 0:
         sc = [[(RIM * 0.5 + dx, 0.02 + dy * (1 - 0.3 * t), zi - 0.02 - 0.07 * t) for dx, dy in ((-0.09, -0.07), (0.1, -0.07), (0.12, 0.07), (-0.07, 0.07))] for t in (0, 1)]
         loft(hub, sc, True, False, False)
-    if front:   # a curved deflector arching over the inside top of the front tyre, on a little bracket (it steers with the wheel)
-        n = (10, 5)[q]; rows = []
-        for i in range(n + 1):
-            a = pi * (0.2 + 0.6 * i / n); r = R + 0.03; w = 0.05 + 0.035 * math.sin(pi * i / n)
-            rows.append([(r * math.cos(a), r * math.sin(a), -tw / 2 + 0.005), ((r + 0.012) * math.cos(a), (r + 0.012) * math.sin(a), -tw / 2 + 0.005 + w)])
-        loft(hub, rows)
-        blade(hub, (0.0, RIM * 0.8, zi - 0.02), (0.0, R + 0.03, -tw / 2 + 0.012), 0.05, 0.008, 4)
     out.append(hub)
     return out
 
 
 def parts(q):
     """Every part of the car at one level of detail."""
-    out = [body(q)] + pods(q) + spine(q) + [fin(q)] + floor(q) + front_wing(q) + rear_wing(q) + halo(q) + cockpit_trim(q) + small_parts(q)
+    out = [body(q)] + pods(q) + spine(q) + fin(q) + floor(q) + front_wing(q) + rear_wing(q) + halo(q) + cockpit_trim(q) + small_parts(q)
     if q < 2: out += [pit(q)] + mirrors(q) + wheel(q, True) + wheel(q, False)
     out += [links(q, True), links(q, False)]
     return out

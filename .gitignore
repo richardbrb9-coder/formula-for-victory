@@ -4,3 +4,6 @@
 
 # The test harness (a local copy of the app plus headless Chrome)
 tools/test/
+
+# Python leftovers from the Blender scripts
+__pycache__/
