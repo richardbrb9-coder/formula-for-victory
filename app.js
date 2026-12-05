@@ -254,8 +254,8 @@ function startRace(mode, o = {}) {
     requestAnimationFrame(() => requestAnimationFrame(() => {
         // (a family's own logos are painted onto the cars as the race is built, so they must have been read first)
         Promise.race([FFV.logosReady, new Promise(r => setTimeout(r, 1500))])
-            // (Stage 15 trial: "?car=blender" in the address races the Blender-built car; its file is fetched first. If it cannot be, the usual car is used)
-            .then(() => /[?&]car=blender\b/.test(location.search) ? import('./newcar.js').then(m => m.loadCarPack()).catch(() => null) : null)
+            // (the racing car's shapes are in a file of their own, made in Blender: it is fetched before the race is built)
+            .then(() => import('./newcar.js').then(m => m.loadCarPack()))
             .then(() => raceModule ? raceModule : import('./race.js').then(m => (raceModule = window.__race = m)))
             .then(m => {
                 const ok = m.start({ circuit: o.circuit || chosen.data, mode, laps: o.laps || opts.laps, difficulty: o.difficulty || opts.difficulty, weather: o.weather || opts.weather,

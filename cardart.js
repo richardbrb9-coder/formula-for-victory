@@ -7,6 +7,7 @@
 // as soon as the pictures are made.
 import * as THREE from './lib/three.module.min.js';
 import { createCar, helmetModel } from './carmodel.js';
+import { loadCarPack } from './newcar.js';
 import { designFor } from './teamdesign.js';
 
 const CAR = [600, 300], HELMET = [240, 240];   // the pictures' sizes, in pixels
@@ -36,6 +37,7 @@ const breathe = () => new Promise(r => setTimeout(r, 0));   // (lets the page dr
 // is called as every card's pictures are ready (each a picture as a data: address). Resolves to how many were made
 // (0 if this device cannot draw 3D: the cards then simply keep their plain coloured panels).
 export async function drawCards(list, each, stillWanted = () => true) {
+    try { await loadCarPack(); } catch (e) { return 0; }   // (the car's shapes are in a file of their own; without it the cards keep their plain coloured panels, and the next visit tries again)
     const canvas = document.createElement('canvas'); let renderer;
     try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'low-power' }); } catch (e) { return 0; }
     let made = 0, env = null;

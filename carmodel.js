@@ -4,8 +4,8 @@ import * as THREE from './lib/three.module.min.js';
 import { flakeTexture } from './reflections.js';
 import { curve, lerp } from './curves.js';
 export { setDrsFlap } from './formula.js';
-import { isFormula, createFormulaCar, formulaStats, formulaTwoTone, formulaTeam, formulaMarks, formulaPanelLines } from './formula.js';
-import { carPackOn, createPackCar } from './newcar.js';   // (Stage 15 trial: the Blender-built car, only used when it has been switched on)
+import { isFormula, formulaStats, formulaTwoTone, formulaTeam, formulaMarks, formulaPanelLines } from './formula.js';
+import { createPackCar } from './newcar.js';   // (the Formula racer: made in Blender, put together in newcar.js)
 import { isOffroad, createOffroadCar, offroadStats, offroadPanelLines, isOffroadTexture, OFFROAD_LIMITS, V_SIDE, V_TOP } from './offroad.js';
 
 // =====================================================================
@@ -623,7 +623,7 @@ function spinBlurMaterial(design) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     return new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity: 0, depthWrite: false, metalness: 0.15, roughness: 0.4, visible: false });
 }
-// (o: the Formula racer's wheels, see FORMULA_TYRES: its own tyre width tw, a smaller rim for a taller tyre, square-shouldered slicks, one centre nut)
+// (o: a single-seater's wheels: its own tyre width tw, a smaller rim for a taller tyre, square-shouldered slicks, one centre nut)
 function makeWheel(p, mats, front, lite = false, covered = false, o = {}) {   // (covered: a smooth cover hides the spokes, so they are left out)
     const g = new THREE.Group(), spin = new THREE.Group(); g.add(spin); g.userData.spin = spin;
     const R = p.wheel, tw = o.tw || (front ? 0.27 : 0.32), rimR = R * (o.rimK || 0.72);
@@ -2528,7 +2528,7 @@ export function carFrame(design) { const pr = profiles(design); return { pr, X: 
 // lite: a lighter build with fewer points on the curves (the same shape and paint), for the rival cars in a race
 // draft: use the normal-size paint picture instead of the sharp one (the builder does this while a slider is being dragged)
 export function createCar(design, { merge = false, lite = false, draft = false } = {}) {
-    if (isFormula(design)) return (carPackOn(design) ? createPackCar : createFormulaCar)(design, { merge, lite, draft }, { makeWheel, buildMaterials, mergeByMaterial, interiorKit, helmetedDriver, bar, rod, disposer });   // (an open-wheel racer is put together its own way)
+    if (isFormula(design)) return createPackCar(design, { merge, lite, draft }, { buildMaterials, mergeByMaterial, interiorKit, helmetedDriver, bar, disposer });   // (the open-wheel racer is made in Blender: its file must have been loaded, see loadCarPack in newcar.js)
     if (isOffroad(design)) return createOffroadCar(design, { merge, lite, draft }, { makeWheel, buildMaterials, mergeByMaterial, interiorKit, helmetedDriver, bucketSeat, bar, rod, disposer });   // (and so is the square Off-roader)
     const mats = buildMaterials(design, lite || draft), wheels = [];
     const p = design, pr = profiles(p);

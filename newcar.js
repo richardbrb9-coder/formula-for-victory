@@ -1,28 +1,27 @@
-// Formula for Victory: the Blender-built racing car (Stage 15, a trial: the code-built car in formula.js is still the
-// one the game uses). The shapes come from models/racer.bin, which tools/blender/build_car.py makes; this file puts
-// them together into the same kind of model as createFormulaCar, so the race, the replays, the cockpit view, the
-// springs, the bumps and the Driver Cards all work with it unchanged:
-//   - the same cockpit opening, helmet and mirrors as the code-built car; its own wheel places, sizes, hinges and lamps
-//     are written in its file, and the game goes on driving and bumping with the design's own numbers;
-//   - the same paint picture (team colours, number, made-up sponsors, a family's own logo): each point's place on the
-//     picture is worked out here by the same rule formula.js uses, so nothing about liveries had to change;
-//   - the driver, helmet and little steering wheel are the game's own (handed in by carmodel.js as 'kit').
-// TO TRY IT: add ?car=blender to the game's address. Without that, nothing here is even loaded.
+// Formula for Victory: the racing car. Its shapes are made in Blender (tools/blender/build_car.py writes
+// models/racer.bin) and put together here into the model the rest of the game works with: the race, the replays, the
+// view from the driver's seat, the springs, the bumps and the Driver Cards.
+//   - The cockpit opening, the helmet's place and the mirrors are where formula.js says (formulaFrame). The wheels'
+//     places and sizes, the hinges and the lamps are written in the car's own file. The game's driving, grip, bumps and
+//     cameras use the design's own numbers (5.5 m by 2.0 m, 0.36 m wheels), not the slightly smaller car you see.
+//   - The paint picture (team colours, number, made-up sponsors, a family's own logo) is the one carmodel.js paints:
+//     each point's place on the picture is worked out here by the same rule formula.js lays it out with.
+//   - The driver, helmet and little steering wheel are made in code (handed in by carmodel.js as 'kit').
+// THE FILE MUST BE LOADED FIRST: loadCarPack() before any car is asked for (app.js does it before a race is built,
+// cardart.js before the Driver Cards' pictures are drawn). It is one of the files saved for playing with no internet.
 import * as THREE from './lib/three.module.min.js';
 import { loadMeshPack, mergeParts } from './meshpack.js';
-import { formulaFrame, cornerLinks, steeringWheel, slickTexture } from './formula.js';
-// (the wheels' places and sizes, the hinges and the links' ends come from the car's own file: this car's axles are not
-// where the code-built car's are. The game's driving, bumps and cameras go on using the design's own numbers.)
+import { formulaFrame, steeringWheel, slickTexture } from './formula.js';
 
-let pack = null, on = false, loading = null;
-export const wantsCarPack = () => /[?&]car=blender\b/.test(location.search);
-// fetch the car's file (once). The game calls this before a race is built when the trial is switched on.
-export function loadCarPack() { return loading || (loading = loadMeshPack(new URL('./models/racer.bin', import.meta.url)).then(p => { pack = p; on = wantsCarPack(); return p; })); }
+let pack = null, loading = null;
+// Fetch the car's file (once; three tries, in case the connection is patchy). If it cannot be fetched the promise
+// fails, and the next call tries again: the race or the cards then say so instead of starting.
+export function loadCarPack() {
+    const url = new URL('./models/racer.bin', import.meta.url), go = n => loadMeshPack(url).catch(e => { if (n <= 1) throw e; return new Promise(r => setTimeout(r, 400)).then(() => go(n - 1)); });
+    return loading || (loading = go(3).then(p => (pack = p), e => { loading = null; throw e; }));
+}
 // (the car viewer only: show another file's car, such as an earlier version kept for comparing)
 export async function swapCarPack(url) { const p = url ? await loadMeshPack(url) : await loadCarPack(), was = pack; pack = p; TYRES.clear(); WHEEL.clear(); return was; }
-export function useCarPack(yes) { on = !!yes && !!pack; }           // (the car viewer switches between the two cars with this)
-// The file holds one size of car: the standard Formula racer. Any other (a design whose sliders have been moved) is built in code.
-export const carPackOn = d => on && !!pack && d.L === pack.head.meta.length && d.W === pack.head.meta.width && d.wheel === pack.head.meta.wheel && (d.ride || 0.06) === 0.06;
 
 // Where a point is on the paint picture: laid over the car from above like a sheet ('drape'), or from the side in a
 // strip along the picture's edge ('strip'), exactly as in formula.js (drape, UNDER and stripV there).
@@ -70,17 +69,21 @@ function wheelGeometry(node, q) {
     if (g) g.userData.shared = true; WHEEL.set(key, g); return g;
 }
 
-// Build the car. Same options and the same kind of result as createFormulaCar in formula.js.
+// Build the car: { group, mats, wheels, links, farGroup, wheelR, dispose }. merge: join the driver's parts for speed;
+// lite: the lighter build for rivals. Every Formula design gets this one car: the file holds one size, the game's standard.
 export function createPackCar(design, { merge = false, lite = false, draft = false } = {}, kit) {
     const { buildMaterials, mergeByMaterial, interiorKit, helmetedDriver, bar, disposer } = kit;
+    if (!pack) throw new Error("the car's file has not been loaded (loadCarPack)");
     const p = design, F = formulaFrame(p), mats = buildMaterials(p, lite || draft), car = new THREE.Group(), wheels = [], links = [], q = lite ? 1 : 0, M = pack.head.meta;
     // carbon, rubber, bare metal and the dark insides are ONE material: each part's own colour is painted on its points
     mats.trim = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.46, side: THREE.DoubleSide });
     mats.paint.vertexColors = mats.paintPlain.vertexColors = true;      // (the corner shadows)
     // Plain painted panels (wing flaps, end plates, halo, mirrors) are ONE material too: each is given one of the team's
-    // three colours by name in the car's file ('paint' the main colour, 'paint2' the second, 'accent' the stripe colour)
+    // three colours by name in the car's file ('paint' the main colour, 'paint2' the second, 'accent' the stripe colour, 'bright' the lightest of them)
     mats.paintPlain.color.set(0xffffff);
     const team = { paint: p.paint, paint2: p.paint2 || p.paint, accent: p.stripeColour || p.caliper || p.paint };
+    // ('bright': whichever of the three is lightest, for a part that must show against the dark carbon on every team: the front wing's moving flap)
+    const light = c => { const k = new THREE.Color(c); return 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b; }; team.bright = [team.accent, team.paint2, team.paint].reduce((a, b) => light(b) > light(a) + 0.02 ? b : a);
     const colour = e => e.mat === 'plain' ? team[e.col] || team.paint : 0xffffff;
     mats.tyre.map = slickTexture(p.caliper);
     const byMat = { paint: mats.paint, plain: mats.paintPlain, trim: mats.trim, tail: mats.tail, chrome: mats.chrome };
@@ -121,7 +124,7 @@ export function createPackCar(design, { merge = false, lite = false, draft = fal
         car.add(w); wheels.push(w);
         // (on your own car each corner's links are a piece of their own, so the race can make them follow the wheel)
         const ls = !lite && groups.get('link' + s + '|trim');
-        if (ls) { const cl = M.links ? M.links[k] : cornerLinks(F, front, side); links.push({ mesh: add(ls, 'trim', { sides: [side] }), wheel: w, side, x: cl.x, zi: side * Math.abs(cl.zi), zo: side * Math.abs(cl.zo) }); }
+        if (ls) { const cl = M.links ? M.links[k] : { x: w.position.x, zi: 0.12, zo: Math.abs(w.position.z) - 0.12 }; links.push({ mesh: add(ls, 'trim', { sides: [side] }), wheel: w, side, x: cl.x, zi: side * Math.abs(cl.zi), zo: side * Math.abs(cl.zo) }); }
     }
 
     // ---- far away the whole car is one simple shape (see farModel in race.js), made from these plainer parts ----
