@@ -372,8 +372,7 @@ def front_wing(q):
             # swings flat with the rear wing's flap (it only looks the part: the boost is the same). See setDrsFlap.
             a, b = FW_TIP * 0.1, FW_TIP * 0.72; mid = [z for z in zs if a < z < b]
             for k, span in enumerate(([z for z in zs if z < a] + [a], [a] + mid + [b], [b] + [z for z in zs if z > b])):
-                if q == 2 and k != 1: continue
-                out.append(wing(Part('fflap%d' % k, 'plain', col='paint2', node='flapF' if k == 1 and q == 0 else 'body', sharp=45, lit=True), span if q < 2 else zs, where, n))
+                out.append(wing(Part('fflap%d' % k, 'plain', col='bright' if k == 1 else 'paint2', node='flapF' if k == 1 and q == 0 else 'body', sharp=45, lit=True), span, where, n))      # (the moving length in the team's lightest colour, so it shows on every team)
             le, chord, tl, _, _ = where(FW_TIP * 0.41); FRONT_FLAP.update(x=round(le[0] - math.cos(tl) * chord, 4), y=round(le[1] + math.sin(tl) * chord, 4))
     # the end plate: curled outwards, with a notch cut out of its top back corner, a foot along the bottom and a small
     # dive plane on its outer face (a bump can knock it off: see damage.js)

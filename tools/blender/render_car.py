@@ -4,7 +4,7 @@ import bpy, math
 from mathutils import Vector, Matrix
 
 PAINT, PLAIN = (0.02, 0.16, 0.5, 1), (1.0, 0.33, 0.02, 1)
-TEAM = dict(paint=PAINT, paint2=(0.85, 0.87, 0.9, 1), accent=PLAIN)      # (a made-up team's three colours, for these pictures only)
+TEAM = dict(paint=PAINT, paint2=(0.85, 0.87, 0.9, 1), accent=PLAIN, bright=(0.85, 0.87, 0.9, 1))      # (a made-up team's three colours, for these pictures only)
 
 
 def material(name, colour, rough=0.4, metal=0.0, coat=0.0, glow=None):
