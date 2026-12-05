@@ -84,7 +84,7 @@ export class Damage {
                 }
                 continue;
             }
-            const p = byName[e.name] = byName[e.name] || { ranges: [], box: new THREE.Box3(), lost: false };
+            const p = byName[e.name] = byName[e.name] || { name: e.name, ranges: [], box: new THREE.Box3(), lost: false };   // (name: the driver's-seat view asks whether a mirror is still there)
             p.ranges.push({ mesh: e.mesh, start: e.start, count: e.count, clip: 0, cut: 0 }); p.box.union(bb);
         }
         for (const p of Object.values(byName)) { p.centre = p.box.getCenter(new THREE.Vector3()); p.size = p.box.getSize(new THREE.Vector3()); d.parts.push(p); }

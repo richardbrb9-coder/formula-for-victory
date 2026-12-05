@@ -255,7 +255,8 @@ function startRace(mode, o = {}) {
         // (a family's own logos are painted onto the cars as the race is built, so they must have been read first)
         Promise.race([FFV.logosReady, new Promise(r => setTimeout(r, 1500))])
             // (the racing car's shapes are in a file of their own, made in Blender, and so are the trackside buildings': both are fetched before the race is built)
-            .then(() => Promise.all([import('./newcar.js').then(m => m.loadCarPack()), import('./trackside.js').then(m => m.loadTrackside())]))
+            .then(() => Promise.all([import('./newcar.js').then(m => m.loadCarPack()), import('./trackside.js').then(m => m.loadTrackside()),
+                import('./cockpit.js').then(m => m.loadCockpitPack()).catch(() => null)]))   // (the view from the driver's seat has a file too; without it the race still starts, with the plain cockpit made in code)
             .then(() => raceModule ? raceModule : import('./race.js').then(m => (raceModule = window.__race = m)))
             .then(m => {
                 const ok = m.start({ circuit: o.circuit || chosen.data, mode, laps: o.laps || opts.laps, difficulty: o.difficulty || opts.difficulty, weather: o.weather || opts.weather,

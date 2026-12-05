@@ -5,7 +5,9 @@
 import * as THREE from './lib/three.module.min.js';
 import { carFrame, lerp, centreSeat } from './carmodel.js';
 import { isFormula, formulaFrame, rimPoints } from './formula.js';
+import { loadMeshPack, mergeParts } from './meshpack.js';
 
+const NEAR_SHARP = 8;   // (how sharp a picture stays when seen at a slant, close to your eyes: 'anisotropy'. The device's own limit caps it.)
 export const COCKPIT_STYLE = { gt60: 'classic', wedge70: 'classic', super90: 'nineties' };   // everything else is 'modern'
 
 function canvasTex(w, h, draw) {
@@ -47,8 +49,12 @@ function woodTex() {
     });
 }
 
-export function buildCockpit(design, units = 'mph') {
-    if (isFormula(design)) return formulaCockpit(design, units);
+export function buildCockpit(design, units = 'mph', o = {}) {
+    if (isFormula(design)) {
+        // (the Blender-made cockpit, if its file arrived whole; if not, or if anything in it is not as expected, the plain one made in code)
+        if (pack) { try { return packCockpit(design, units, o); } catch (e) { console.warn('cockpit: using the plain one (' + (e && e.message) + ')'); } }
+        return formulaCockpit(design, units);
+    }
     const { pr, X } = carFrame(design), q = pr.q, style = COCKPIT_STYLE[design.preset] || 'modern', L = design.L;
     const g = new THREE.Group();
     // where the driver sits: behind the top of the windscreen, under the roof; the 90s supercar and the Longtail have a centre seat
@@ -191,15 +197,219 @@ export function buildCockpit(design, units = 'mph') {
     return { group: g, eye, bonnet, style, glass, update, dispose, setMirror };
 }
 
-// The Formula racer's cockpit. It is open, so you look out over the car's own nose, wheels and halo; this adds what sits
-// right in front of you: a proper racing steering wheel (squared-off grips, a screen, rev lights, buttons and dials,
-// gear paddles behind), your gloves and sleeves, the padding round the cockpit's edge, its carbon walls, and the
-// mirrors' glass. Nothing on it is copied from a real car, and it carries no maker's name.
-// Kept cheap, because it is on screen the whole time you are in this view: about a dozen things to draw, small
-// pictures made here in code (no files to load), and only the little screen is ever redrawn.
+// =====================================================================
+//  THE FORMULA RACER'S COCKPIT, MADE IN BLENDER (models/cockpit.bin: tools/blender/build_cockpit.py writes it)
+// =====================================================================
+// The cockpit is open, so you look out over the car's own nose, wheels, halo and mirrors; this adds what sits right in
+// front of you and round you: a modern racing steering wheel (a squared-off plate with a grip each side, a little
+// screen with a row of rev lights, buttons, dials you can turn, gear paddles behind), your gloves on the grips, your
+// arms in the team's colour, the raised surround of the cockpit's edge and the two sides of the headrest in the car's
+// paint, the tub's dark walls, and the mirrors' glass. Nothing on it is copied from a real car; no maker's name.
+// Kept cheap, because it is on screen the whole time you are in this view:
+//   - SIX things to draw (the code-made one before it was twelve): the wheel with both gloves (one shape, it turns),
+//     its screen, the printing beside the buttons, both arms with the tub's walls (one shape), the painted surround,
+//     and the two mirrors' glass. Every colour is painted on the points, with the soft shadows Blender worked out
+//     where things touch, so there are no pictures to load: only the little screen is ever redrawn.
+//   - The arms are two bones each (shoulder to elbow, elbow to wrist). When the wheel turns, each elbow is worked out
+//     from where its shoulder and its glove are (reach), and the arm's points are laid along the two bones (lay), as
+//     the marshal's are in flag.js. Nothing is worked out while the wheel is still.
+//   - Low graphics uses the file's lighter level: plainer shapes, no upper arms, no printing (five things to draw).
+// THE FILE IS FETCHED BEFORE A RACE IS BUILT (app.js, with the car's file). If it cannot be fetched, or it is damaged,
+// the race still starts: buildCockpit falls back to the plain cockpit made in code (further down).
+let pack = null, loading = null;
+export function loadCockpitPack() {
+    const url = new URL('./models/cockpit.bin', import.meta.url), go = n => loadMeshPack(url, 'cockpit').then(p => { checkCockpit(p); return p; }).catch(e => { if (n <= 1) throw e; return new Promise(r => setTimeout(r, 400)).then(() => go(n - 1)); });
+    return loading || (loading = go(2).then(p => (pack = p), e => { loading = null; throw e; }));
+}
+export const cockpitPackReady = () => !!pack;
+export function dropCockpitPack() { pack = null; loading = null; }   // testing only: as if the file had never arrived
+// (meshpack.js has already made sure every shape lies inside the file; this makes sure the list says what this code needs)
+function checkCockpit(p) {
+    const M = p.head.meta, md = p.head.models, num = v => typeof v === 'number' && isFinite(v), nums = (a, n) => Array.isArray(a) && a.length >= n && a.slice(0, n).every(num), bad = why => { throw new Error('cockpit file: ' + why); };
+    for (const k of ['wheel', 'hands', 'armFore', 'armUpper', 'tub', 'paint']) if (!md[k] || !Array.isArray(md[k].lods) || md[k].lods.length < 2) bad('no ' + k);
+    for (const k of ['wheel', 'hands', 'armFore', 'tub', 'paint']) if (!md[k].lods[0].length || !md[k].lods[1].length) bad('empty ' + k);
+    if (!nums(M.wheelAt, 2) || !num(M.tilt) || !num(M.face) || !nums(M.wrist, 3) || !nums(M.shoulder, 3) || !nums(M.bend, 3) || !(M.upper > 0.1) || !(M.lower > 0.1)) bad('measurements');
+    if (!M.screen || !['w', 'h', 'x', 'y'].every(k => num(M.screen[k])) || !M.mirror || !['x', 'y', 'z', 'ry', 'rz', 'power'].every(k => num(M.mirror[k]))) bad('measurements');
+    if (!Array.isArray(M.controls) || M.controls.some(c => !nums(c, 3) || typeof c[4] !== 'string')) bad('controls');
+}
+// The little screen on the wheel: a row of rev lights, then gear, speed, your place and the lap, and a lamp when DRS is
+// open. Redrawn about 12 times a second, and only when something on it has changed. (Both cockpits use it.)
+const LEDS = 15, LED_COLOURS = ['#3df07f', '#3df07f', '#3df07f', '#3df07f', '#3df07f', '#ff3b24', '#ff3b24', '#ff3b24', '#ff3b24', '#ff3b24', '#4aa8ff', '#4aa8ff', '#4aa8ff', '#4aa8ff', '#4aa8ff'];
+function dashScreen() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 160;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = NEAR_SHARP;
+    const x = c.getContext('2d'); let last = '', t = 1;
+    function draw(info, units) {
+        const w = c.width, hh = c.height, v = Math.round(info.speed), lit = Math.round(Math.max(0, Math.min(1, (info.rpm - 0.2) / 0.74)) * LEDS);
+        const flash = lit >= LEDS && (performance.now() % 180) < 90;   // (right at the top of the revs the whole row blinks: time to change up)
+        const key = v + '|' + info.gear + '|' + lit + '|' + flash + '|' + (info.pos || 0) + '|' + (info.lap || 0) + '|' + units + '|' + (info.drs ? 1 : 0); if (key === last) return; last = key;
+        x.fillStyle = '#050608'; x.fillRect(0, 0, w, hh);
+        for (let i = 0; i < LEDS; i++) { const on = i < lit && !flash; x.fillStyle = on ? LED_COLOURS[i] : '#1a1c21'; if (on) { x.shadowColor = LED_COLOURS[i]; x.shadowBlur = 7; } x.beginPath(); x.arc(16.5 + i * 15.9, 14, 5.6, 0, Math.PI * 2); x.fill(); x.shadowBlur = 0; }
+        x.fillStyle = '#0d1016'; x.beginPath(); x.roundRect(4, 28, w - 8, hh - 32, 8); x.fill();
+        x.strokeStyle = '#27303c'; x.lineWidth = 2; x.beginPath(); x.moveTo(88, 36); x.lineTo(88, hh - 12); x.moveTo(168, 36); x.lineTo(168, hh - 12); x.stroke();
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.fillStyle = '#00e5ff'; x.font = '900 100px Orbitron, Arial, sans-serif'; x.fillText(String(info.gear), w * 0.5, hh * 0.63);
+        x.fillStyle = '#f4f6f8'; x.font = '900 36px Orbitron, "Exo 2", Arial, sans-serif'; x.fillText(String(v), 46, hh * 0.47);
+        x.fillStyle = '#93a0b0'; x.font = '700 15px "Exo 2", Arial, sans-serif'; x.fillText(units === 'mph' ? 'MPH' : 'KM/H', 46, hh * 0.68);
+        // the DRS lamp: bright green while the flap is open
+        x.fillStyle = info.drs ? '#25e06c' : '#141a22'; x.beginPath(); x.roundRect(17, hh * 0.79, 58, 22, 5); x.fill();
+        x.fillStyle = info.drs ? '#04130a' : '#3a4656'; x.font = '900 15px "Exo 2", Arial, sans-serif'; x.fillText('DRS', 46, hh * 0.79 + 12);
+        if (info.pos) { x.fillStyle = '#ffb300'; x.font = '900 34px Orbitron, Arial, sans-serif'; x.fillText('P' + info.pos, 211, hh * 0.44); }
+        if (info.lap) { x.fillStyle = '#f4f6f8'; x.font = '700 19px "Exo 2", Arial, sans-serif'; x.fillText('LAP ' + info.lap + (info.laps ? '/' + info.laps : ''), 211, hh * 0.78); }
+        else if (!info.pos) { x.fillStyle = '#ffb300'; x.font = '700 20px "Exo 2", Arial, sans-serif'; x.fillText('GEAR', 211, hh * 0.6); }
+        tex.needsUpdate = true;
+    }
+    return { tex, tick(info, dt, units) { t += dt; if (t < 0.08) return; t = 0; draw(info, units); } };
+}
+// the mirrors' stand-in picture, until the race gives them the view behind (and on Low graphics, which never does):
+// dark and glassy, sky above, road below
+function mirrorStandIn() {
+    return canvasTex(64, 32, (x, w, h) => { const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#5d6c80'); gr.addColorStop(0.46, '#93a0ae'); gr.addColorStop(0.5, '#2c3138'); gr.addColorStop(1, '#16181c'); x.fillStyle = gr; x.fillRect(0, 0, w, h); const sh = x.createLinearGradient(0, 0, w, h); sh.addColorStop(0.3, 'rgba(255,255,255,0)'); sh.addColorStop(0.45, 'rgba(255,255,255,0.16)'); sh.addColorStop(0.6, 'rgba(255,255,255,0)'); x.fillStyle = sh; x.fillRect(0, 0, w, h); }, true);
+}
+// the soft shadows from Blender: deepest where a glove grips, a button sits in its seat, an arm lies along the tub
+const ckShade = a => 0.34 + 0.66 * Math.min(1, a * 1.08);
+const A3 = new THREE.Vector3(), B3 = new THREE.Vector3(), E3 = new THREE.Vector3(), S3 = new THREE.Vector3(), W3 = new THREE.Vector3(), D3 = new THREE.Vector3(), BX = new THREE.Vector3(), BZ = new THREE.Vector3();
+
+function packCockpit(design, units, { low = false } = {}) {
+    const F = formulaFrame(design), M = pack.head.meta, P = pack.head.parts, MD = pack.head.models, g = new THREE.Group(), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+    const eye = V3(F.at(F.helmet.m) - 0.02, F.helmet.y - 0.03, 0);   // (a little back in the helmet, so the halo's top bar doesn't fill the view)
+    // the team's colours, by the names the file uses: the sleeves ('suit') and the surround ('paint') in the car's paint
+    const paint = new THREE.Color(design.paint), named = { suit: design.paint, paint: design.paint, accent: design.caliper || '#FFB300', stripe: '#eef0f3', cuff: '#' + paint.clone().multiplyScalar(0.32).getHexString() };
+    const colour = e => named[e.col] || '#ffffff', list = (name, q) => MD[name].lods[q].map(i => P[i]);
+    const screen = dashScreen(), standIn = mirrorStandIn();
+    const mats = {
+        hard: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.12 }),            // the wheel, its buttons and paddles, the gloves
+        soft: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }),                           // sleeves, and the tub's dark walls
+        paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.35 }),         // the surround and the headrest's sides, in the car's paint
+        screen: new THREE.MeshBasicMaterial({ map: screen.tex }),                                                // (it shines by itself: the dash glows at night)
+        print: null,
+        mirror: new THREE.MeshBasicMaterial({ color: 0xffffff, map: standIn, side: THREE.DoubleSide })
+    };
+    // ---------- the steering wheel, on its column tilted towards the driver; 'spin' turns with the steering ----------
+    const dy = F.dy, col = new THREE.Group(); col.position.set(F.at(F.wheelM), F.wheelY, 0); col.rotation.z = M.tilt; g.add(col);
+    const spin = new THREE.Group(); col.add(spin);
+    const sc = new THREE.Mesh(new THREE.PlaneGeometry(M.screen.w, M.screen.h), mats.screen); sc.rotation.y = -Math.PI / 2; sc.position.set(M.screen.x, M.screen.y, 0); spin.add(sc);
+    // ---------- the mirrors' glass, set in the car's own mirror shells (one shape: the right-hand one first) ----------
+    const glass = (() => {
+        const m = M.mirror, N = 20, pos = [], uv = [], idx = [], sp = v => Math.sign(v) * Math.pow(Math.abs(v), m.power);
+        for (const sd of [1, -1]) {
+            const o = pos.length / 3; pos.push(m.x, m.y + dy, sd * m.z); uv.push(0.5, 0.5);
+            for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, y = sp(Math.sin(a)), z = sp(Math.cos(a)); pos.push(m.x, m.y + dy + y * m.ry, sd * m.z + z * m.rz); uv.push(0.5 + z * 0.5, 0.5 + y * 0.5); }
+            for (let i = 0; i < N; i++) idx.push(o, o + 1 + i, o + 1 + (i + 1) % N);
+        }
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+        const mesh = new THREE.Mesh(geo, mats.mirror); mesh.userData.each = N * 3; g.add(mesh); return mesh;
+    })();
+
+    // ---------- the two levels of detail: each is made the first time it is wanted ----------
+    const made = [null, null]; let now = null;
+    // where a point of the wheel is in the car, with the wheel turned (the same sums as the two groups above)
+    const cT = Math.cos(M.tilt), sT = Math.sin(M.tilt), wx = F.at(F.wheelM), wy = F.wheelY;
+    const onWheel = (out, x, y, z, turn) => { const c = Math.cos(turn), s = Math.sin(turn), y2 = y * c - z * s; return out.set(wx + x * cT - y2 * sT, wy + x * sT + y2 * cT, y * s + z * c); };
+    function level(q) {
+        if (made[q]) return made[q];
+        const L = { q, meshes: [] }, keep = m => { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; L.meshes.push(m); return m; };
+        // the wheel and both gloves: one shape
+        L.wheel = keep(new THREE.Mesh(mergeParts(pack, [...list('wheel', q), ...list('hands', q)], { colour, shade: ckShade }).geometry, mats.hard)); spin.add(L.wheel);
+        // the printing beside the buttons and dials (made-up labels): one small picture, made once
+        if (!q) {
+            if (!mats.print) {
+                const cw = 128, ch = 40, tex = canvasTex(512, 128, (x) => { x.clearRect(0, 0, 512, 128); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#dfe3ea'; M.controls.forEach((c, i) => { const t = c[4] === '-' ? '−' : c[4]; x.font = `800 ${t.length > 4 ? 23 : 27}px "Exo 2", Arial, sans-serif`; x.fillText(t, (i % 4 + 0.5) * cw, (Math.floor(i / 4) + 0.5) * ch + 1); }); });
+                tex.anisotropy = NEAR_SHARP;
+                mats.print = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.6, emissive: 0x30343a, emissiveMap: tex });   // (a faint glow of its own, so the labels can be read at night)
+            }
+            const pos = [], uv = [], idx = [], cw = 128 / 512, ch = 40 / 128, x0 = M.face - 0.0013;   // (just proud of the face panel)
+            M.controls.forEach(([z, y, r, , , dial], i) => {
+                const w = 0.0075, h = w * 40 / 128 * 2, cy = y + r * (dial ? 1.66 : 1.34) + h * 0.5 + 0.0012, u0 = (i % 4) * cw, v1 = 1 - Math.floor(i / 4) * ch, o = pos.length / 3;
+                pos.push(x0, cy - h, z - w, x0, cy - h, z + w, x0, cy + h, z + w, x0, cy + h, z - w); uv.push(u0, v1 - ch, u0 + cw, v1 - ch, u0 + cw, v1, u0, v1); idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+            });
+            const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+            L.print = keep(new THREE.Mesh(geo, mats.print)); L.print.renderOrder = 2; spin.add(L.print);
+        }
+        // the painted surround
+        L.paint = keep(new THREE.Mesh(mergeParts(pack, list('paint', q), { colour, shade: ckShade }).geometry, mats.paint)); L.paint.position.y = dy; g.add(L.paint);
+        // the tub's walls and both arms: ONE shape. The walls never move; the arms' points are laid along their bones.
+        const tub = mergeParts(pack, list('tub', q), { colour, shade: ckShade }).geometry, limbs = [];
+        const fore = mergeParts(pack, list('armFore', q), { colour, shade: ckShade }).geometry, upper = MD.armUpper.lods[q].length ? mergeParts(pack, list('armUpper', q), { colour, shade: ckShade }).geometry : null;
+        const shapes = [tub, fore, fore, ...(upper ? [upper, upper] : [])], count = s => s.attributes.position.count, nv = shapes.reduce((t, s) => t + count(s), 0);
+        const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), colr = new Float32Array(nv * 3), idx = [];
+        { let v = 0; for (const s of shapes) { pos.set(s.attributes.position.array, v * 3); nor.set(s.attributes.normal.array, v * 3); colr.set(s.attributes.color.array, v * 3); const I = s.index.array; for (let i = 0; i < I.length; i++) idx.push(v + I[i]); limbs.push(v); v += count(s); } }
+        if (dy) for (let i = 1; i < count(tub) * 3; i += 3) pos[i] += dy;
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(colr, 3)); geo.setIndex(idx);
+        geo.attributes.position.setUsage(THREE.DynamicDrawUsage); geo.attributes.normal.setUsage(THREE.DynamicDrawUsage);
+        L.body = keep(new THREE.Mesh(geo, mats.soft)); g.add(L.body);
+        // (templates: a limb's own points, lying along +y from its joint. Only the arms' part of the shape is sent to the graphics chip again)
+        const tF = { P: fore.attributes.position.array.slice(), N: fore.attributes.normal.array.slice() }, tU = upper && { P: upper.attributes.position.array.slice(), N: upper.attributes.normal.array.slice() };
+        const first = limbs[1] * 3, span = (nv - limbs[1]) * 3;
+        tub.dispose(); fore.dispose(); if (upper) upper.dispose();
+        // lay one limb from a to b (stretched a little if it must reach further than its own length)
+        const lay = (start, t, a, b, len) => {
+            D3.subVectors(b, a); const k = D3.length() / len; D3.normalize();
+            BX.set(0, 1, 0).addScaledVector(D3, -D3.y); if (BX.lengthSq() < 1e-6) BX.set(1, 0, 0); BX.normalize(); BZ.crossVectors(BX, D3);   // (its top stays uppermost, so the stripes never roll over)
+            const TP = t.P, TN = t.N;
+            for (let i = 0, o = start * 3; i < TP.length; i += 3, o += 3) {
+                const x = TP[i], y = TP[i + 1] * k, z = TP[i + 2], nx = TN[i], ny = TN[i + 1], nz = TN[i + 2];
+                pos[o] = a.x + BX.x * x + D3.x * y + BZ.x * z; pos[o + 1] = a.y + BX.y * x + D3.y * y + BZ.y * z; pos[o + 2] = a.z + BX.z * x + D3.z * y + BZ.z * z;
+                nor[o] = BX.x * nx + D3.x * ny + BZ.x * nz; nor[o + 1] = BX.y * nx + D3.y * ny + BZ.y * nz; nor[o + 2] = BX.z * nx + D3.z * ny + BZ.z * nz;
+            }
+        };
+        // Each arm: its hand is on the wheel wherever the wheel has taken it, its shoulder stays by your side (coming
+        // forward a little if the hand is far away), and the elbow bends to suit: down and a little out, lifting and
+        // swinging out as the hand climbs towards the top of the wheel, as a driver's does.
+        const U = M.upper, Lo = M.lower, REACH = U + Lo - 0.006, rest = onWheel(W3, M.wrist[0], M.wrist[1], M.wrist[2], 0).y;
+        L.reach = turn => {
+            [1, -1].forEach((sd, n) => {
+                onWheel(W3, M.wrist[0], M.wrist[1], sd * M.wrist[2], turn);
+                S3.set(M.shoulder[0], M.shoulder[1] + dy, sd * M.shoulder[2]); D3.subVectors(W3, S3);
+                let d = D3.length(); if (!(d > 1e-4)) return;
+                if (d > REACH) { S3.addScaledVector(D3, Math.min(0.07, d - REACH) / d); D3.subVectors(W3, S3); d = D3.length(); }
+                const r = Math.min(d, REACH), along = (U * U - Lo * Lo + r * r) / (2 * r), off = Math.sqrt(Math.max(0, U * U - along * along));
+                A3.copy(D3).divideScalar(d);
+                const t = Math.max(0, Math.min(1, (W3.y - rest) / 0.13)), lift = t * t * (3 - 2 * t);
+                B3.set(M.bend[0], M.bend[1] + 0.75 * lift, sd * (M.bend[2] + 0.55 * lift)); B3.addScaledVector(A3, -B3.dot(A3));
+                if (B3.lengthSq() < 1e-8) { B3.set(0, 0, sd); B3.addScaledVector(A3, -B3.dot(A3)); }
+                B3.normalize(); E3.copy(S3).addScaledVector(A3, along).addScaledVector(B3, off);
+                lay(limbs[1 + n], tF, E3, W3, Lo); if (tU) lay(limbs[3 + n], tU, S3, E3, U);
+            });
+            for (const k of ['position', 'normal']) { const at = geo.attributes[k]; at.clearUpdateRanges(); at.addUpdateRange(first, span); at.needsUpdate = true; }
+        };
+        L.reach(0);
+        return (made[q] = L);
+    }
+    let turnNow = null;
+    function setDetail(lowNow) {
+        const L = level(lowNow ? 1 : 0); if (L === now) return;
+        for (const m of made) if (m) for (const o of m.meshes) o.visible = m === L;
+        now = L; turnNow = null;
+    }
+    setDetail(low);
+
+    function update(info, dt) {
+        const turn = -info.steer * 2.2;   // (the car steers less the faster it goes: about 80 degrees of wheel at a crawl, 30 in a quick corner, so your arms never cross the screen)
+        if (turn !== turnNow && isFinite(turn)) { turnNow = turn; spin.rotation.x = turn; now.reach(turn); }
+        screen.tick(info, dt, units);
+    }
+    function dispose() { for (const m of made) if (m) for (const o of m.meshes) o.geometry.dispose(); sc.geometry.dispose(); glass.geometry.dispose(); screen.tex.dispose(); standIn.dispose(); for (const m of Object.values(mats)) if (m) { if (m === mats.print) m.map.dispose(); m.dispose(); } }
+    function setMirror(t) { const m = mats.mirror; if (m.map === t) return; m.map = t; m.needsUpdate = true; }
+    // (a bump can knock a mirror off the car: its glass goes with it. right, left: is each still there?)
+    function setMirrors(right, left) { const n = glass.userData.each; glass.visible = right || left; glass.geometry.setDrawRange(right ? 0 : n, right && left ? n * 2 : n); }
+    function setUnits(u) { units = u; }
+    // the 'bonnet' camera is the TV camera on top of the airbox, looking down the car over the driver's helmet and the halo
+    const bonnet = V3(F.at(2.95) + 0.1, F.spineTop(2.95) + 0.26, 0);   // (high enough that the helmet sits below the speed readout)
+    // openTop: the race keeps drawing the car itself, close up; drop: how far down each of the two views looks at 10 m; mirrorFrom: where the mirrors' view is taken from
+    return { group: g, eye, bonnet, style: 'formula', made: 'blender', glass: null, update, dispose, setMirror, setMirrors, setDetail, setUnits, openTop: true, drop: [1.7, 0.75], mirrorFrom: V3(-0.36, 0.34, 0),
+        debug: () => ({ level: now.q, meshes: now.meshes.length + 2, turn: turnNow, arms: Array.from(now.body.geometry.attributes.position.array.slice(-12)) }) };
+}
+
+// =====================================================================
+//  THE PLAIN COCKPIT, MADE IN CODE (the one before the Blender-made one)
+// =====================================================================
+// Kept as the fallback: it is used only if models/cockpit.bin could not be fetched or is damaged, so that the view from
+// the driver's seat always works. A steering wheel (squared-off grips, a screen, rev lights, buttons and dials, gear
+// paddles behind), gloves and sleeves, the padding round the cockpit's edge, its carbon walls, and the mirrors' glass.
+// Nothing on it is copied from a real car, and it carries no maker's name. About a dozen things to draw.
 const armUp = new THREE.Vector3(0, 1, 0), armDir = new THREE.Vector3(), handAt = new THREE.Vector3(), elbowAt = new THREE.Vector3();
 const ELBOW_OUT = [0.02, 0.1, 0.07];   // (how far an elbow moves, in metres, when its hand is at the top of the wheel: forwards, up, outwards)
-const NEAR_SHARP = 8;   // (how sharp a picture stays when seen at a slant, close to your eyes: 'anisotropy'. The device's own limit caps it.)
 // a picture that repeats (weaves, rubber, stitching)
 function tileTex(w, h, draw, rx = 1, ry = 1) { const t = canvasTex(w, h, draw); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = NEAR_SHARP; return t; }
 // carbon fibre: a twill weave (each strand passes over two and under two), with a soft shine along each strand
@@ -343,10 +553,8 @@ function formulaCockpit(design, units) {
         put(joinColoured(parts), mats.bits);
     }
     // its screen: a row of rev lights, then gear, speed, your place and the lap
-    const c = document.createElement('canvas'); c.width = 256; c.height = 160;
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = NEAR_SHARP;
-    const sc = put(new THREE.PlaneGeometry(DISPLAY.w, DISPLAY.h), new THREE.MeshBasicMaterial({ map: tex }), faceX - 0.0009, DISPLAY.y, 0); sc.rotation.y = -Math.PI / 2;
-    const screen = { c, x: c.getContext('2d'), tex, last: '', t: 1 };
+    const screen = dashScreen();
+    const sc = put(new THREE.PlaneGeometry(DISPLAY.w, DISPLAY.h), new THREE.MeshBasicMaterial({ map: screen.tex }), faceX - 0.0009, DISPLAY.y, 0); sc.rotation.y = -Math.PI / 2;
 
     // ---------- gloves on the grips (they turn with the wheel) ----------
     // Each hand is a fist round its grip, every part of it rounded: the back of the hand on the outside with a panel in
@@ -394,7 +602,7 @@ function formulaCockpit(design, units) {
             // the strap round the wrist: a dark band with a line of stitching along each edge, and its fastening tab on the
             // back of the wrist (fuzzy grey, with a pull-end in the team's colour)
             band(0.898, 0.953, '#121317'); x.strokeStyle = 'rgba(214,217,223,0.55)'; x.lineWidth = 1.2; x.setLineDash([4, 3]); for (const v of [0.905, 0.946]) { x.beginPath(); x.moveTo(0, Yv(v)); x.lineTo(w, Yv(v)); x.stroke(); } x.setLineDash([]);
-            for (const mirror of [false, true]) { const tw = w * 0.36, tx = mirror ? w * 0.52 : w * 0.12, ty = Yv(0.962), th = Yv(0.889) - ty;   // (one on each side of the picture: each arm shows a different side of it) x.fillStyle = '#545a66'; x.beginPath(); x.roundRect(tx, ty, tw, th, 5); x.fill();
+            for (const mirror of [false, true]) { const tw = w * 0.36, tx = mirror ? w * 0.52 : w * 0.12, ty = Yv(0.962), th = Yv(0.889) - ty; x.fillStyle = '#545a66'; x.beginPath(); x.roundRect(tx, ty, tw, th, 5); x.fill();   // (one on each side of the picture: each arm shows a different side of it)
               x.fillStyle = 'rgba(0,0,0,0.28)'; for (let i = 0; i < 90; i++) x.fillRect(tx + 2 + Math.random() * (tw - 4), ty + 2 + Math.random() * (th - 4), 1.3, 1.3); x.fillStyle = 'rgba(255,255,255,0.16)'; for (let i = 0; i < 60; i++) x.fillRect(tx + 2 + Math.random() * (tw - 4), ty + 2 + Math.random() * (th - 4), 1.2, 1.2);
               x.fillStyle = team; x.beginPath(); if (mirror) x.roundRect(tx, ty, 11, th, [5, 0, 0, 5]); else x.roundRect(tx + tw - 11, ty, 11, th, [0, 5, 5, 0]); x.fill(); x.strokeStyle = 'rgba(0,0,0,0.45)'; x.lineWidth = 1.5; x.beginPath(); x.roundRect(tx + 0.75, ty + 0.75, tw - 1.5, th - 1.5, 5); x.stroke(); }
             x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(0, Yv(0.752) - 2, w, 3); x.fillRect(0, Yv(0.81) - 2, w, 3);
@@ -425,7 +633,7 @@ function formulaCockpit(design, units) {
     }
     // ---------- the mirrors: they show the view behind once the race gives them a picture; until then (and on Low
     // graphics, which never does) a dark, glassy stand-in: sky above, road below ----------
-    const standIn = canvasTex(64, 32, (x, w, h) => { const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#5d6c80'); gr.addColorStop(0.46, '#93a0ae'); gr.addColorStop(0.5, '#2c3138'); gr.addColorStop(1, '#16181c'); x.fillStyle = gr; x.fillRect(0, 0, w, h); const sh = x.createLinearGradient(0, 0, w, h); sh.addColorStop(0.3, 'rgba(255,255,255,0)'); sh.addColorStop(0.45, 'rgba(255,255,255,0.16)'); sh.addColorStop(0.6, 'rgba(255,255,255,0)'); x.fillStyle = sh; x.fillRect(0, 0, w, h); }, true);
+    const standIn = mirrorStandIn();
     mats.mirror.map = standIn;
     {
         const glass = [], rims = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -439,24 +647,6 @@ function formulaCockpit(design, units) {
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     g.updateMatrixWorld(true); for (const h of hands) h.restY = g.worldToLocal(h.wrist.getWorldPosition(handAt)).y;   // (how high each wrist is with the wheel straight)
 
-    const LEDS = 15, LED_COLOURS = ['#3df07f', '#3df07f', '#3df07f', '#3df07f', '#3df07f', '#ff3b24', '#ff3b24', '#ff3b24', '#ff3b24', '#ff3b24', '#4aa8ff', '#4aa8ff', '#4aa8ff', '#4aa8ff', '#4aa8ff'];
-    function drawScreen(info) {
-        const x = screen.x, w = c.width, hh = c.height, v = Math.round(info.speed), lit = Math.round(Math.max(0, Math.min(1, (info.rpm - 0.2) / 0.74)) * LEDS);
-        const flash = lit >= LEDS && (performance.now() % 180) < 90;   // (right at the top of the revs the whole row blinks: time to change up)
-        const key = v + '|' + info.gear + '|' + lit + '|' + flash + '|' + (info.pos || 0) + '|' + (info.lap || 0) + '|' + units; if (key === screen.last) return; screen.last = key;
-        x.fillStyle = '#050608'; x.fillRect(0, 0, w, hh);
-        for (let i = 0; i < LEDS; i++) { const on = i < lit && !flash; x.fillStyle = on ? LED_COLOURS[i] : '#1a1c21'; if (on) { x.shadowColor = LED_COLOURS[i]; x.shadowBlur = 7; } x.beginPath(); x.arc(16.5 + i * 15.9, 14, 5.6, 0, Math.PI * 2); x.fill(); x.shadowBlur = 0; }
-        x.fillStyle = '#0d1016'; x.beginPath(); x.roundRect(4, 28, w - 8, hh - 32, 8); x.fill();
-        x.strokeStyle = '#27303c'; x.lineWidth = 2; x.beginPath(); x.moveTo(88, 36); x.lineTo(88, hh - 12); x.moveTo(168, 36); x.lineTo(168, hh - 12); x.stroke();
-        x.textAlign = 'center'; x.textBaseline = 'middle';
-        x.fillStyle = '#00e5ff'; x.font = '900 100px Orbitron, Arial, sans-serif'; x.fillText(String(info.gear), w * 0.5, hh * 0.63);
-        x.fillStyle = '#f4f6f8'; x.font = '900 36px Orbitron, "Exo 2", Arial, sans-serif'; x.fillText(String(v), 46, hh * 0.52);
-        x.fillStyle = '#93a0b0'; x.font = '700 15px "Exo 2", Arial, sans-serif'; x.fillText(units === 'mph' ? 'MPH' : 'KM/H', 46, hh * 0.78);
-        if (info.pos) { x.fillStyle = '#ffb300'; x.font = '900 34px Orbitron, Arial, sans-serif'; x.fillText('P' + info.pos, 211, hh * 0.44); }
-        if (info.lap) { x.fillStyle = '#f4f6f8'; x.font = '700 19px "Exo 2", Arial, sans-serif'; x.fillText('LAP ' + info.lap + (info.laps ? '/' + info.laps : ''), 211, hh * 0.78); }
-        else if (!info.pos) { x.fillStyle = '#ffb300'; x.font = '700 20px "Exo 2", Arial, sans-serif'; x.fillText('GEAR', 211, hh * 0.6); }
-        tex.needsUpdate = true;
-    }
     function update(info, dt) {
         spin.rotation.x = -info.steer * 2.2;   // (the car steers less the faster it goes: about 80 degrees of wheel at a crawl, 30 in a quick corner, so your arms never cross the screen)
         // Each forearm stretches from its elbow to its wrist, wherever the wheel has taken it. As a hand climbs towards
@@ -470,8 +660,7 @@ function formulaCockpit(design, units) {
             armDir.subVectors(handAt, elbowAt);
             const len = armDir.length(); h.arm.position.copy(elbowAt); h.arm.scale.y = len; h.arm.quaternion.setFromUnitVectors(armUp, armDir.divideScalar(len));
         }
-        screen.t += dt; if (screen.t < 0.08) return; screen.t = 0;
-        drawScreen(info);
+        screen.tick(info, dt, units);
     }
     function dispose() { g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map && o.material !== mats.mirror) o.material.map.dispose(); o.material.dispose(); } }); standIn.dispose(); }
     function setMirror(t) { const m = mats.mirror; if (m.map === t) return; m.map = t; m.needsUpdate = true; }

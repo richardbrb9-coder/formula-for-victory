@@ -503,7 +503,7 @@ function setupRace() {
     each(s => {
         player = makeRacer(teamDesign(s.team), 1, true); player.seat = s; humans.push(player);
         scene.add(player.holder);
-        player.cockpit = buildCockpit(player.design, window.getUnits ? window.getUnits() : 'mph');   // drawn by drawFrame, in its own pass
+        player.cockpit = buildCockpit(player.design, window.getUnits ? window.getUnits() : 'mph', { low: quality === 'low' });   // drawn by drawFrame, in its own pass (Low graphics: its lighter level of detail)
         applyCameraView();
     });
     // grid: two staggered columns behind the start line, like a real Grand Prix; you start at the back in a race
@@ -2115,7 +2115,8 @@ function placeCamera(snap = false, dt = 0.016) {
         if (efx) { const [sx, sy] = efx.shakeOffset(r.v / r.perf.vmax, elapsed); camera.position.y += sy * 0.25 + kerbRattle(r) * 0.35; ahead.x += sx * 0.5; }
         camera.lookAt(ahead);
         camera.fov = viewFov((camMode === 3 ? 66 : 62) + Math.min(10, Math.max(0, r.v - 30) * 0.18)); camera.updateProjectionMatrix();
-        if (camMode === 3) { const gs = gearState(r), u = window.getUnits ? window.getUnits() : 'mph'; ck.update({ steer: window.__ckSteer ?? r.steer, pos: mode === 'race' && race && !race.grid ? positionOf(r) : 0, lap: mode === 'race' ? Math.min(raceLaps(), Math.max(1, r.lap + 1)) : mode === 'trial' ? Math.max(1, r.lap + 1) : 0, laps: mode === 'race' ? raceLaps() : 0, speed: Math.abs(r.v) * (u === 'mph' ? 2.23694 : 3.6), mps: Math.abs(r.v), rpm: 0.18 + gs.inGear * 0.78, gear: gs.gear, weather: weatherKind }, dt); }
+        if (camMode === 3) { const gs = gearState(r), u = window.getUnits ? window.getUnits() : 'mph'; ck.update({ steer: window.__ckSteer ?? r.steer, pos: mode === 'race' && race && !race.grid ? positionOf(r) : 0, lap: mode === 'race' ? Math.min(raceLaps(), Math.max(1, r.lap + 1)) : mode === 'trial' ? Math.max(1, r.lap + 1) : 0, laps: mode === 'race' ? raceLaps() : 0, speed: Math.abs(r.v) * (u === 'mph' ? 2.23694 : 3.6), mps: Math.abs(r.v), rpm: 0.18 + gs.inGear * 0.78, gear: gs.gear, weather: weatherKind, drs: !!r.boostOn }, dt);
+            if (ck.setMirrors && r.damage && r.damage.lost !== ck.lostSeen) { ck.lostSeen = r.damage.lost; const there = n => !r.damage.parts.some(p => p.name === n && p.lost); ck.setMirrors(there('mirrorR'), there('mirrorL')); } }   // (a mirror knocked off takes its glass with it)
         camPos.copy(camera.position); camLook.copy(ahead);
         return;
     }
@@ -2971,6 +2972,7 @@ function applyQuality(q) {
         const c = sun.shadow.camera; c.left = c.bottom = -Q.shadowSize; c.right = c.top = Q.shadowSize; c.near = 10; c.far = 400; c.updateProjectionMatrix();
     }
     field.forEach(r => { if (r) { r.blob.material.opacity = wantShadows ? 0.55 : 1; setPaintGloss(r.model, fullGloss(r.isPlayer)); } });
+    for (const h of humans) if (h.cockpit && h.cockpit.setDetail) h.cockpit.setDetail(q === 'low');   // (the wheel, gloves and arms have a lighter level for Low)
     if (skyChanges && world && TRACK) setAtmosphere(TRACK.theme);   // (Low uses smaller sky pictures, and mixes its haze in differently)
     resize();
 }
@@ -3129,6 +3131,8 @@ const netApi = {
 };
 // for testing: drive automatically along the racing line
 export function autopilot(on) { window.__autopilot = on; }
+export function testKnock(k = 0, name = 'mirrorR') { const r = field[k], i = r && r.damage ? r.damage.parts.findIndex(p => p.name === name && !p.lost) : -1; if (i < 0 || !race) return false; dmg.apply(r, { lx: 0, lz: 1, sev: 0.8, colour: null, seed: 12345, scuff: false, dent: false, part: i }, true); return true; }   // testing only: knock one named loose part off a car (looks only)
+export function cockpitForTest(k = 0) { const h = humans[k]; return h && h.cockpit; }   // testing only: a driver's cockpit model (the wheel, hands and surround)
 export function drawCountForTest() { const i = renderer.info.render; return { calls: i.calls, triangles: i.triangles }; }   // testing only: what the last frame drew (shadows, reflections and the picture)
 export function fxForTest(k = 0) { const r = field[k], s = r && r.susp; return { ...pfx.count(), level: pfx.level, shake: camShake, rattle: s && +s.rattle.toFixed(3), kerbOn: s && s.kerbOn, lockT: s && +(s.lockT || 0).toFixed(2), accel: s && +s.accel.toFixed(1), lat: s && +s.lat.toFixed(1), wob: r && r.damage ? Array.from(r.damage.wob, x => +x.toFixed(2)) : null, spin: r ? r.model.wheels.map(w => +w.userData.spin.rotation.x.toFixed(3)) : null }; }   // testing only: the bits, the smoke, the kerb rattle and the bent wheels
 export function wobbleForTest(k = 0, i = 0, amount = 1) { const r = field[k]; if (!r || !r.damage) return null; r.damage.wob[i] = amount; return Array.from(r.damage.wob); }   // testing only: bend a wheel (0 front right, 1 front left, 2 rear right, 3 rear left)
