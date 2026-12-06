@@ -18,7 +18,7 @@
 // Packets are small blocks of numbers (about 215 bytes for the whole field, 10 to 22 for the controls). The lobby,
 // the start, pit stops, bumps to hear and the results go by the "sure" channel as small objects. Nothing typed by a
 // child is ever sent: a driver is only ever a team's number in the list.
-export const PROTO = 2;                  // (both devices must speak the same version: see netlobby.js)
+export const PROTO = 3;                  // (both devices must speak the same version: see netlobby.js)
 const SNAP_MS = 31;                      // the host sends where the cars are about 30 times a second
 const BEHIND = 0.1;                      // seconds behind the newest news that the joiner draws the other cars
 const CAR = 17, HEAD = 28;               // bytes for each car, and at the front of each block
@@ -83,7 +83,6 @@ export function makeRace(o) {
             if (!api || gone) return;
             if (m.t === 'ready') friendReady = true;
             else if (m.t === 'pit' && Number.isInteger(m.i)) api.pitTap(seat(), m.i);
-            else if (m.t === 'pitgo') api.pitGo(seat());
             else if (m.t === 'away') { awayUntil = m.on ? now() + AWAY_MS : 0; lastIn = now(); }   // (back again: their controls have three seconds to start arriving)
             else if (m.t === 'bye') friendLeft();
         };
@@ -137,7 +136,7 @@ export function makeRace(o) {
             },
             afterStep() { if (now() - lastSnap >= SNAP_MS) send(); },
             paused(on) { link.send({ t: 'pause', on: !!on }); },
-            away() {}, boost() {}, pitTap() {}, pitGo() {}, driveOwn() {}, placeOthers() {},
+            away() {}, boost() {}, pitTap() {}, driveOwn() {}, placeOthers() {},
             // a mark on a car (damage.js's own record of it), for the friend's device to make too
             hit(ev) { if (gone) return; const f = api.field; link.send({ t: 'hit', k: ev.k, by: ev.colour ? f.findIndex(c => c.design.paint === ev.colour) : -1, e: ev.fresh ? { fresh: true } : { lx: ev.lx, lz: ev.lz, sev: ev.sev, seed: ev.seed, scuff: ev.scuff, dent: ev.dent, part: ev.part } }); },
             // a bump the friend's car was in, for them to hear and feel (c: their car; other: what it touched)
@@ -344,8 +343,7 @@ export function makeRace(o) {
         driveFriend() {}, afterStep() {}, hit() {}, bump() {}, results() {}, paused() {},
         away(on) { if (awayNow === !!on) return; awayNow = !!on; link.send({ t: 'away', on: awayNow }); if (!on) { lastSnapAt = now(); } },
         boost() { drs = (drs + 1) & 255; },
-        pitTap(i) { link.send({ t: 'pit', i }); },
-        pitGo() { link.send({ t: 'pitgo' }); }
+        pitTap(i) { link.send({ t: 'pit', i }); }   // (wheel i is changed: one tap is the whole wheel, since version 3)
     });
     return net;
 }

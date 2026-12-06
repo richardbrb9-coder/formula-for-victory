@@ -13,7 +13,7 @@
 // Nobody is let in until the host presses Yes: until then nothing about the direct link has started.
 'use strict';
 (function () {
-    const PROTO = 2;                       // (the same number as in netrace.js: both devices must have the same version of the game)
+    const PROTO = 3;                       // (the same number as in netrace.js: both devices must have the same version of the game)
     const MAX_PLAYERS = 2;                 // step 1: two devices (the rest of this file is written so that four is a small change)
     // The words a room can be called. Animals a child knows, each with its own picture, none that look or sound alike.
     const WORDS = [['TIGER', '🐯'], ['PANDA', '🐼'], ['ZEBRA', '🦓'], ['KOALA', '🐨'], ['EAGLE', '🦅'], ['WHALE', '🐳'], ['HORSE', '🐴'], ['PUPPY', '🐶'],

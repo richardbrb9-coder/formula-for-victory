@@ -284,7 +284,7 @@ function renderHelp() {
     const padCard = `<div class="panel help-card pad-card ${pad ? 'first' : ''}"><h3>🎮 With a game controller</h3>
                 <div class="pad-keys" aria-hidden="true"><span>${g('gas')} Go</span><span>${g('brake')} Brake</span><span>${g('stick')} Steer</span><span>${g('ok')} DRS</span><span>${g('camera')} Camera</span><span>${g('pause')} Pause</span></div>
                 <p>Squeeze the <b>right trigger</b> to go and the <b>left trigger</b> to brake: the harder you squeeze, the more you get. (The buttons above the triggers do the same, all or nothing.) Steer with the <b>left stick</b> or the D-pad.</p>
-                <p>${g('ok')} (or ${g('square')}) opens DRS for a burst of speed. ${g('camera')} changes the camera. ${g('pause')} pauses, and ${g('pause')} or ${g('back')} carries on. At a pit stop, press ${g('ok')} twice on each wheel.</p>
+                <p>${g('ok')} (or ${g('square')}) opens DRS for a burst of speed. ${g('camera')} changes the camera. ${g('pause')} pauses, and ${g('pause')} or ${g('back')} carries on. At a pit stop, press ${g('ok')} on each wheel.</p>
                 <p class="small">In the menus: the D-pad or stick moves the yellow ring, ${g('ok')} chooses and ${g('back')} goes back.${G && !G.shakes ? '' : ' The controller shakes gently on walls and kerbs: you can turn that off in Settings.'}</p></div>`;
     const twoCard = `<div class="panel help-card"><h3>🧑‍🤝‍🧑 Two players</h3>
                 <p>In a <b>Quick race</b> or a <b>Time trial</b>, choose <b>2 players</b>. The screen splits in two, and each of you gets your own car, camera, map and DRS. Each picks a team: you can't both have the same one.</p>

@@ -863,16 +863,17 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
 @media (max-width: 640px) and (min-height: 501px) { .race-canvas-wrap { --ph-top: 236px; --ph-max: 360px; } .race-pit-hint { column-gap: 8px; padding: 5px 10px 6px; } .race-pit-hint b { font-size: 1.1rem; } .race-pit-hint span { font-size: .92rem; } .race-pit-hint small { font-size: .82rem; grid-column: 1 / -1; text-align: center; min-width: 0; } .race-pit-hint { grid-template-columns: auto auto; } }   /* (an upright phone: under the place, the times and the little tower of names; the metres go on a line of their own) */
 @media (max-height: 500px) { .race-slip { bottom: 78px; } }   /* (a phone on its side: SLIPSTREAM sits just above the speed, not across your car) */
 /* the pit stop: your car from above, with a big round button at each wheel */
-.pit-panel { position: absolute; inset: 0; display: grid; place-items: center; padding: 10px; background: rgba(5,6,8,.34); touch-action: none; pointer-events: none; }
+.pit-panel { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; touch-action: none; pointer-events: none; }   /* (no dark veil: your real car and its crew are in the part left clear) */
 .pit-box { pointer-events: auto; }   /* (only the panel itself takes taps: the Pause button and the rest of the top bar still work during a stop) */
 .pit-panel[hidden] { display: none; }
-.pit-box { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(430px, 100%); max-height: 100%; padding: 14px 18px 16px; text-align: center; background: linear-gradient(180deg, rgba(27,31,38,.94), rgba(17,19,23,.94)); border: 3px solid #FFC400; border-radius: 18px; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
+.pit-box { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 6px; width: var(--box, min(400px, 100%)); max-width: 100%; max-height: 100%; overflow: hidden; padding: 10px 14px 12px; text-align: center; background: linear-gradient(180deg, rgba(27,31,38,.94), rgba(17,19,23,.94)); border: 3px solid #FFC400; border-radius: 18px; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
+.pit-words { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 .pit-box .kicker { margin: 0; color: #FFC400; }
-.pit-clock { font-family: var(--display); font-weight: 900; font-size: clamp(2.6rem, 9vh, 4.4rem); line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 18px rgba(255,196,0,.5); }
+.pit-clock { font-family: var(--display); font-weight: 900; font-size: var(--clock, 3rem); line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 18px rgba(255,196,0,.5); }
 .pit-clock small { font-size: .4em; margin-left: 4px; color: #FFC400; }
-.pit-how { margin: 0; min-height: 2.6em; font-weight: 700; font-size: .98rem; line-height: 1.3; color: var(--text); }
+.pit-how { margin: 0; min-height: 2.5em; font-weight: 700; font-size: .92rem; line-height: 1.25; color: var(--text); }
 .pit-how.done { font-family: var(--display); font-weight: 900; font-size: 1.35rem; color: var(--lime); }
-.pit-car { position: relative; width: min(300px, 78vw); aspect-ratio: 1 / 1.12; margin: 2px 0 4px; }
+.pit-car { position: relative; flex: none; width: var(--car, 260px); aspect-ratio: 1 / 1.12; margin: 2px 0 0; }
 .pit-body { position: absolute; inset: 0; pointer-events: none; }
 .pit-body i { position: absolute; left: 50%; transform: translateX(-50%); background: var(--c1, #E10600); box-shadow: 0 0 0 2px rgba(0,0,0,.45); }
 .pit-nose { top: 3%; width: 9%; height: 30%; border-radius: 40% 40% 6px 6px; }
@@ -890,16 +891,16 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
 .pit-wheel.new i { background: radial-gradient(circle, #dfe5ec 0 17%, #43a047 18% 30%, #15171b 31% 62%, #C6FF00 63% 68%, #15171b 69%); box-shadow: 0 0 0 4px #C6FF00, 0 0 16px rgba(198,255,0,.5); animation: none; }
 .pit-wheel.new b { font-size: 0; } .pit-wheel.new b::after { content: '✓'; font-size: 1.8rem; color: #C6FF00; }
 @keyframes pit-pulse { to { box-shadow: 0 0 0 6px #FFC400, 0 0 26px rgba(255,196,0,.8); } }
-.pit-leave { min-height: 44px; font-size: .85rem; } .pit-leave[hidden] { display: none; }
 .pitting .pad, .pitting .race-slip, .pitting .race-corner { display: none; }
 .win-cut .pad, .win-cut .race-pit-hint, .win-cut .race-slip, .win-cut .race-corner { display: none; }   /* the winner's trackside shot: nothing to press */
-/* on a wide screen the panel sits to one side (the pit wall's side), so your real car, up on its jacks, and the rivals going by stay in view */
-@media (min-width: 900px) and (min-height: 561px) { .pit-panel { justify-items: end; padding-right: max(3vw, env(safe-area-inset-right)); background: none; } .pit-panel.left { justify-items: start; padding-left: max(3vw, env(safe-area-inset-left)); } .pit-box { width: min(400px, 40vw); } }
-@media (max-height: 560px) {   /* a phone on its side: the clock and the words go beside the car */
-    .pit-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "k car" "clock car" "how car" "leave car"; align-items: center; column-gap: 16px; width: min(600px, 100%); padding: 8px 14px; }
-    .pit-box .kicker { grid-area: k; } .pit-clock { grid-area: clock; } .pit-how { grid-area: how; font-size: .86rem; } .pit-leave { grid-area: leave; justify-self: center; }
-    .pit-car { grid-area: car; width: auto; height: min(250px, calc(100vh - 44px)); margin: 0; }
-}
+/* WHERE THE PANEL SITS (pitstop.js's fit() chooses, from the size of the driver's own part of the screen, and sets --box, --car and --clock).
+   dock-side: a column at the pit wall's side of a wide view. dock-bottom: a strip along the bottom of a tall or square view; cols: the words beside the car.
+   Either way your real car, up on its jacks with the crew round it, is in the part left clear (race.js's pit camera puts it there). */
+.pit-panel.dock-side { justify-items: end; padding-right: max(8px, env(safe-area-inset-right)); } .pit-panel.dock-side.left { justify-items: start; padding-left: max(8px, env(safe-area-inset-left)); }
+.pit-panel.dock-bottom { align-items: end; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.pit-panel.cols .pit-box { flex-direction: row; justify-content: center; gap: 12px; padding: 8px 12px; } .pit-panel.cols .pit-words { flex: 1 1 0; } .pit-panel.cols .pit-how { font-size: .86rem; }
+@media (max-height: 500px) { .pit-box { padding: 6px 10px 8px; gap: 3px; } .pit-how { font-size: .84rem; } .pitting ~ .race-top .opt:not([data-race="pause"]) { display: none; } }   /* (a phone on its side; only Pause is left along the top, clear of the panel) */
+.pitting .race-tower, .pitting .race-map { visibility: hidden; }   /* (the list of names and the little map stand aside for the stop, so nothing is in front of the car and its crew) */
 /* "New record!" on the results */
 .rr-record { margin: 4px 0; font-family: var(--display); font-weight: 900; font-size: 1rem; color: #FFD75E; text-shadow: 0 0 12px rgba(255,215,94,.45); }
 .pod-head .rr-record { font-size: .86rem; margin: 2px 0; }
@@ -1018,7 +1019,6 @@ html.pad-on .boost-btn, .split .boost-btn { position: static; pointer-events: no
 @media (min-width: 641px) and (min-height: 501px) { html.pad-on .boost-on .race-canvas-wrap, .split.boost-on .race-canvas-wrap { --tw-at: 122px; } }
 .pit-wheel.cur i { box-shadow: 0 0 0 6px #fff, 0 0 0 11px #FFC400, 0 0 30px 12px rgba(255,196,0,.95); animation: none; }
 .pit-wheel.cur { transform: scale(1.1); z-index: 1; }
-.pit-leave.cur { outline: 4px solid #FFC400; outline-offset: 3px; }
 
 /* ---------- One driver's part of the racing screen: all of it, or half of it in a two-player race ----------
    --sl, --sr, --st, --sb: how far this view's dials keep from its left, right, top and bottom edges (nothing on a
@@ -1046,7 +1046,7 @@ html.tv .race-corner { top: calc(58px + var(--st)); }
 html.tv .race-pit-hint, .split-live .race-pit-hint { top: calc(var(--ph-top) + var(--st)); }
 html.tv .race-top, html.tv .race-replay { top: calc(12px + 5vh); }
 html.tv .race-panel { padding: 5vh 5vw; } html.tv .race-panel.podium { padding: 10px 5vw 5vh; }
-html.tv .pit-panel { padding: 5vh 5vw; }
+html.tv .pit-panel, html.tv .pit-panel.dock-side, html.tv .pit-panel.dock-side.left, html.tv .pit-panel.dock-bottom { padding: 5vh 5vw; }
 html.tv #toast { bottom: calc(24px + 5vh); }
 /* ---------- Two players: each view's own dials ---------- */
 .hud-who { display: inline-block; margin-bottom: 4px; padding: 3px 9px 2px; border-radius: 4px; font-size: .7rem; font-weight: 900; letter-spacing: .16em; color: #15171b; text-shadow: none; background: var(--amber); }
@@ -1077,14 +1077,8 @@ html.tv #toast { bottom: calc(24px + 5vh); }
 .race-wait[hidden] { display: none; }
 .race-wait b { font-size: 1.35rem; font-weight: 900; color: var(--lime); } .race-wait span { font-family: var(--body); font-weight: 700; font-size: .9rem; color: var(--text); }
 .podium-on .race-wait, .replaying .race-wait { display: none; }
-/* the pit stop's panel, in half a screen: the same panel, a little smaller, in the middle of the view */
-.split-live .pit-panel { justify-items: center; padding: 8px; background: rgba(5,6,8,.3); }
-.split-live .pit-box { width: min(380px, 96%); padding: 10px 12px 12px; }
-.split-live .pit-car { width: min(230px, 62%); height: auto; }
-.split-live.narrow .pit-box, .split-live.squat .pit-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "k car" "clock car" "how car" "leave car"; align-items: center; column-gap: 10px; width: min(560px, 98%); padding: 8px 10px; }
-.split-live.narrow .pit-box .kicker, .split-live.squat .pit-box .kicker { grid-area: k; } .split-live.narrow .pit-clock, .split-live.squat .pit-clock { grid-area: clock; font-size: 2.4rem; }
-.split-live.narrow .pit-how, .split-live.squat .pit-how { grid-area: how; font-size: .8rem; } .split-live.narrow .pit-leave, .split-live.squat .pit-leave { grid-area: leave; justify-self: center; font-size: .72rem; padding: 8px 14px; }
-.split-live.narrow .pit-car, .split-live.squat .pit-car { grid-area: car; width: 190px; height: auto; margin: 0; }
+/* (the pit stop's panel in half a screen: placed and sized by pitstop.js's fit(), like the whole screen's) */
+.split-live .pit-how { font-size: .84rem; }
 /* the results of a two-player race */
 .rr-two { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 6px 0 2px; font-weight: 700; }
 .rr-two b { margin-left: 4px; font-family: var(--display); color: var(--lime); }

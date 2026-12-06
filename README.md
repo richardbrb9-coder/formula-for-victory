@@ -22,7 +22,15 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Stage 18 (this version):** the view from the driver's seat is new, made in Blender to match the car: a modern racing
+**The pit stop, put right (this version, v37):** **one tap changes a wheel**, and the fourth wheel ends the stop.
+Before, each wheel took two taps and there was a "Drive on: no new wheels" button: tap each wheel once, press Drive
+on, and the stop had not counted, so the worn-tyres warning came up straight afterwards. That button is gone: a stop
+that is due is made. **The pit crew are always seen:** the stop is watched from behind and above whatever view you
+chose (from the bonnet or the driver's seat the crew were out of sight), and your own view comes back as you drive
+off. **The panel never covers the car:** it sits at the side of a wide screen or along the bottom of a tall one, on a
+phone, a tablet and in each half of a split screen. See "Pit stops" below.
+
+**Stage 18:** the view from the driver's seat is new, made in Blender to match the car: a modern racing
 steering wheel with buttons, dials and gear paddles, smooth gloves and arms in your team's colour that follow the wheel
 as it turns, and the cockpit's raised surround and headrest in the car's paint. The little screen has a DRS lamp. It
 draws in half as many pieces as the old cockpit, and the cars drive exactly as they did. See "The view from the
@@ -426,7 +434,8 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
   lollipop out, one at the back with the jack. They are the smooth figures made in Blender (see The trackside
   buildings), baked into ONE shape the first time you stop, so a stop draws one more thing and the rest of the race
   nothing more. They are only for show: they appear when the car has stopped and go when it leaves, and nothing about
-  the stop itself has changed. The rivals' stops have no crew (ten more shapes would be too many on a tablet).
+  the stop itself has changed. They are in every driver's own picture: one player, each half of a split screen, and
+  the joiner's device in a Wi-Fi race, whatever camera was chosen (see "The pit camera" below). The rivals' stops have no crew (ten more shapes would be too many on a tablet).
 - **The crew help you in** (`pitGuide` in `race.js`). Anywhere in the painted lane or the box, with GO let
   go, the crew have the car: they slow it (up to 1.4 times as hard as the brake pedal, `PIT_HARD`, like a pit limiter),
   nudge the steering towards the middle of the lane, and stop it in the box. Until it is time to slow, they keep
@@ -453,9 +462,32 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
   everything right from then on: one stop deals with every stop due so far (and in a 10-lap race the second is still
   due on lap 7, whenever the first was made). The time already lost stays lost. Miss the box as the last lap begins
   and there is no next time: "Worn tyres: your top speed is down" to the flag.
-- Each of the four wheels takes two taps (old one off, new one on), or keys 1 to 4. The clock runs from the moment
-  you stop to the last wheel; the race clock never stops, so the rivals keep racing. Half a second after the last wheel
-  the car is let go, and the stop time stays up as you drive off (`PIT_SHOW`).
+- **One tap changes a wheel** (`pitTap` in `race.js`): a finger on each of the four wheels, or keys 1 to 4, or a
+  controller's ✕ on each. The wheel counts as changed the moment it is tapped; only to look at, the old wheel is off
+  for a third of a second (`SWAP` in `pitstop.js`: a dashed ring on the panel, and the wheel missing from the real
+  car) before the new one is on, with the wheel gun's rattle. **The fourth wheel ends the stop by itself.** The clock
+  runs from the moment you stop to the last wheel; the race clock never stops, so the rivals keep racing. Half a second
+  after the last wheel the car is let go, and the stop time stays up as you drive off (`PIT_SHOW`).
+- **There is no "Drive on" button** (until v36 there was, and each wheel took two taps: a child who tapped each wheel
+  once and then pressed it left with the stop not made). Once the car has stopped in the box the only way out is four
+  new wheels. **So that nothing can be left standing there for good**, if the wheels are not all changed after 15
+  seconds the crew change the rest themselves, one every 0.6 s (`PIT_WAIT`, `PIT_EACH`): a slow stop, but a stop.
+  Pause, and leaving the race from the pause box, work during a stop as always.
+- **The pit camera** (`startPit`, `placeCamera`, `pitOver` in `race.js`). A stop is always seen from outside: from
+  behind, a little above, and out towards the road, so the whole crew shows past the man with the jack. From the
+  bonnet or the driver's seat the crew at the wheels were out of sight, so those views (and the close chase) change
+  to it for the stop; the driver's own choice is kept in the stop (`saveCam`) and given back the moment the car
+  leaves, however the stop ends (wheels on, the race finishing, leaving the race, or the host of a Wi-Fi race saying
+  the car is not at a stop). The Camera button does nothing during a stop. The camera also turns a little so the car
+  is in the middle of the part of the picture the panel leaves clear (`aim`), and eases back as you drive off.
+- **The panel never covers the car** (`PitPanel.fit` in `pitstop.js`, `.pit-panel.dock-side`, `.dock-bottom` and
+  `.cols` in `style.css`). It is placed and sized from the driver's own part of the screen, not the window: **a wide
+  view** (a tablet or phone on its side, a laptop, a TV, a split screen's strip): a column at the pit wall's side, at
+  most 42% of the width; **a tall or square view** (an upright phone or tablet, a split screen's half): a strip along
+  the bottom, at most 46% of the height, the words beside the car (above it on an upright phone). The wheel buttons
+  are as big as that leaves room for (58 px on the smallest phone on its side, 70 on an upright one, about 90 on a
+  tablet). There is no dark veil over the picture any more, and the list of names and the little map stand aside for
+  the stop. On a phone on its side only Pause stays along the top during a stop. It is placed again if the screen is turned or the window changes size.
 - The reward: all three goes of DRS back, fresh tyres, and a car that looks like new (crash damage only ever changed
   its looks).
 - **Worn tyres: what a missed stop costs** (`wearOf`, `wearK` in `race.js`). **Top speed only: never the grip, the
@@ -633,9 +665,9 @@ maker's name or logo is shown anywhere: the buttons are drawn as plain shapes (�
   on-screen keyboard; a drop-down list steps to its next choice each time it is pressed.
 - **A panel that has only just appeared in a race can't be pressed for half a second**, so the thumb that was on the
   DRS button at the flag cannot choose "Race again" by accident.
-- **The pit stop:** the ring starts on the front left wheel. ✕ twice on each wheel (old one off, new one on); it
-  steps to the next wheel by itself, so four wheels are eight presses. The D-pad moves it by hand, and down from the
-  rear wheels is "Drive on".
+- **The pit stop:** the ring starts on the front left wheel. ✕ once on each wheel changes it; the ring steps to the
+  next wheel still to do by itself, so four wheels are four presses of the one button. The D-pad moves it by hand
+  round the four wheels (there is nothing else to choose).
 - **Hints.** While a controller is in use (`pad-on` on `<html>`): How to play puts the controller's card first, the
   pause box shows what each button does, a small bar in the corner of the menus says ✕ Choose and ○ Back, and the
   pit banner says "Let go of R2!" instead of "Let go of GO!". **The touch buttons step aside** (the DRS button stays
@@ -787,7 +819,8 @@ only place for a family's own names and logos.)
   on their own side of the sofa. The angle of view is adjusted for each shape (`viewFov`).
 - **Player 1 has controller 1 and player 2 has controller 2.** Sharing a laptop's keyboard instead: player 1 has the
   arrow keys (Space to brake, B for DRS, C for the camera) and player 2 has W A S D (Shift for DRS, Q for the
-  camera; at a pit stop W A S D moves the ring and Shift presses). Either player can pause; it pauses both.
+  camera; at a pit stop Shift changes the wheel the ring is on, four presses for four wheels, and W A S D moves the
+  ring by hand). Player 1 has keys 1 to 4. Either player can pause; it pauses both.
 - **One picture, drawn twice.** There is one renderer and one scene. Each frame the cars are driven once (in the same
   small steps as always), then the scene is drawn twice, once from each camera into its own part of the screen (two
   "scissor" views). Drawing twice never moves anything twice. Each driver has a "seat" (`seats` in `race.js`): the
@@ -947,6 +980,13 @@ for anyone. The host shows one full-screen view of its own driver.
   The results carry one more small number for each car (`m`: 1 if it finished with a stop never made; anything else
   counts as 0). The packets are the same size as before (215 bytes). Both devices must have this version: `PROTO`
   is now 2, and an older game is told "One game needs updating".
+- **One tap a wheel (v37): `PROTO` is now 3.** The joiner changes its wheels on its own screen and tells the host
+  which wheel (`{ t: 'pit', i }`); the host changes the same wheel on its copy of that car. The message is the same,
+  but it now means a whole wheel where it used to mean one of two taps, so a v36 game and a v37 game would disagree
+  about when a stop is finished: they are kept apart in the lobby ("One game needs updating"). The old "drive on"
+  message (`pitgo`) is no longer sent, and one that arrives is ignored. A friend who is away or has left still has
+  their wheels changed by the host's computer after four seconds; and the 15-second rule above covers a friend who
+  is there but not tapping.
 - **A friend who is away or has left** has their car driven by the computer, as before; it now makes their pit stops
   too, and changes the wheels after four seconds (nobody else could).
 - **Not in a Wi-Fi race:** the grid flyover and the winner's trackside shot (each takes the car or the clock out of a

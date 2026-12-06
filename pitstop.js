@@ -132,42 +132,76 @@ export function buildPitMarks(T, P) {
 //  THE WHEEL-CHANGING GAME
 // =====================================================================
 // The car is seen from above, nose up, with a big round button at each wheel (1 front left, 2 front right, 3 rear
-// left, 4 rear right: the same numbers as the keys on a laptop). Each wheel takes two taps: the old one comes off,
-// the new one goes on. The clock runs from the moment the car stops until the fourth new wheel is on.
+// left, 4 rear right: the same numbers as the keys on a laptop). ONE tap changes a wheel: the old one comes off and
+// the new one goes on by itself, a third of a second later (SWAP: only for show). The clock runs from the moment the
+// car stops until the fourth wheel has been tapped. There is nothing else to press: a stop that is due is made.
 // race.js owns the rules and the clock; this only draws the panel and passes the taps on.
+export const SWAP = 0.3;   // (seconds a wheel is shown off before the new one is on)
 export class PitPanel {
-    constructor(wrap, before, onTap, onLeave) {
-        const el = this.el = document.createElement('div'); el.className = 'pit-panel'; if (!document.getElementById('race-pit')) el.id = 'race-pit'; el.hidden = true; this.cur = -1;
-        el.innerHTML = `<div class="pit-box"><span class="kicker">Pit stop</span>
+    constructor(wrap, before, onTap) {
+        const el = this.el = document.createElement('div'); el.className = 'pit-panel'; if (!document.getElementById('race-pit')) el.id = 'race-pit'; el.hidden = true; this.cur = -1; this.timers = [];
+        el.innerHTML = `<div class="pit-box"><div class="pit-words"><span class="kicker">Pit stop</span>
             <div class="pit-clock" id="pit-clock" aria-live="off">0.0<small>s</small></div>
-            <p class="pit-how" id="pit-how"></p>
+            <p class="pit-how" id="pit-how"></p></div>
             <div class="pit-car" aria-label="Your car, seen from above">
                 <span class="pit-body" aria-hidden="true"><i class="pit-nose"></i><i class="pit-wingf"></i><i class="pit-tub"></i><i class="pit-wingr"></i></span>
                 ${[['fl', 'front left'], ['fr', 'front right'], ['rl', 'rear left'], ['rr', 'rear right']].map(([c, name], i) => `<button class="pit-wheel ${c}" data-wheel="${i}" aria-label="Wheel ${i + 1}, ${name}"><i aria-hidden="true"></i><b>${i + 1}</b></button>`).join('')}
-            </div>
-            <button class="act-btn ghost pit-leave" id="pit-leave">Drive on: no new wheels</button></div>`;
+            </div></div>`;
         wrap.insertBefore(el, before);   // (in the driver's own part of the screen, under the pause box, which must still cover it)
-        this.clock = el.querySelector('#pit-clock'); this.how = el.querySelector('#pit-how'); this.wheels = [...el.querySelectorAll('.pit-wheel')]; this.leave = el.querySelector('#pit-leave');
+        this.box = el.firstElementChild; this.clock = el.querySelector('#pit-clock'); this.how = el.querySelector('#pit-how'); this.wheels = [...el.querySelectorAll('.pit-wheel')];
         // (pointerdown, not click: the tap counts the moment the finger lands)
         el.addEventListener('pointerdown', e => { const b = e.target.closest('.pit-wheel'); if (b) { e.preventDefault(); onTap(+b.dataset.wheel); } });
-        this.leave.addEventListener('click', () => onLeave());
         el.addEventListener('contextmenu', e => e.preventDefault());
     }
     // how: what to do, in words (race.js writes them for fingers, keys or a game controller); side: which side of the
-    // screen the panel sits (the pit wall's side, so the road, and the rivals going by, stay in view); design: the car's colours
+    // screen the panel sits (the pit wall's side, so the road, and the rivals going by, stay in view); design: the car's colours.
+    // Returns where the real car should be in the picture (see fit).
     open(how, side = -1, design = null) {
         this.el.classList.toggle('left', side > 0);
         if (design) { this.el.style.setProperty('--c1', design.paint); this.el.style.setProperty('--c2', design.stripeColour || '#F4F6F8'); }
+        this.stopTimers();
         this.wheels.forEach(w => { w.className = w.className.replace(/ (off|new)\b/g, ''); w.disabled = false; });
         this.how.innerHTML = how;
-        this.how.classList.remove('done'); this.leave.hidden = false; this.shown = ''; this.time(0); this.cursor(-1);
+        this.how.classList.remove('done'); this.shown = ''; this.time(0); this.cursor(-1);
         this.el.hidden = false;
+        return this.fit();
     }
-    // a wheel's taps so far: 1 = the old wheel is off, 2 = the new one is on
-    wheel(i, taps) { const w = this.wheels[i]; if (!w) return; w.classList.toggle('off', taps === 1); w.classList.toggle('new', taps >= 2); if (taps >= 2) w.disabled = true; }
+    // THE PANEL NEVER COVERS THE CAR. It is sized and placed from the size of the driver's own part of the screen
+    // (the whole screen, or half of it with two players), not from the size of the window:
+    //   a wide view (a tablet or phone on its side, a laptop, a TV): a column at the pit wall's side, at most 42% wide;
+    //   a tall or square view (an upright phone or tablet, half of a split screen): a strip along the bottom, at most
+    //   46% of the height, with the words beside the car (or above it on an upright phone, where there is the height).
+    // The buttons are as big as that leaves room for. Returns [x, y, back]: the middle of the part of the view left
+    // clear, from -1 (left, bottom) to 1 (right, top), which is where race.js's pit camera puts the real car and its
+    // crew; and how much further back than usual the camera stands (the strip above a panel along the bottom is low).
+    fit() {
+        const el = this.el, w = el.clientWidth, h = el.clientHeight; if (!w || !h) return null;
+        const side = w >= h * 1.2, left = el.classList.contains('left');
+        let boxW, carW, clock, cols = false;
+        if (side) {
+            boxW = Math.min(400, w * 0.42); clock = Math.max(30, Math.min(70, h * 0.09));
+            carW = Math.max(120, Math.min(300, boxW - 30, (h - 132 - clock) / 1.12));
+        } else {
+            const maxH = h * 0.46; boxW = Math.min(560, w - 16); cols = !(maxH >= 370 && w < 520); clock = cols ? Math.max(30, Math.min(56, boxW * 0.1)) : 36;
+            carW = Math.max(120, cols ? Math.min(300, (maxH - 22) / 1.12, (boxW - 30) * 0.54) : Math.min(300, boxW - 30, (maxH - 136) / 1.12));
+        }
+        el.classList.toggle('dock-side', side); el.classList.toggle('dock-bottom', !side); el.classList.toggle('cols', cols);
+        el.style.setProperty('--box', boxW.toFixed(0) + 'px'); el.style.setProperty('--car', carW.toFixed(0) + 'px'); el.style.setProperty('--clock', clock.toFixed(0) + 'px');
+        const b = this.box.getBoundingClientRect(), v = el.getBoundingClientRect();
+        if (side) { const x = left ? (b.right - v.left + w) / 2 : (b.left - v.left) / 2; return [x / w * 2 - 1, -0.12, 1]; }
+        const top = Math.min(h * 0.24, 150), y = (top + (b.top - v.top)) / 2;   // (the place, the lap and the buttons are along the top)
+        return [0, 1 - y / h * 2 + 0.1, 1.3];   // (a touch higher: the car is seen from above, so most of it is below the point the camera looks at)
+    }
+    // wheel i has been tapped: the old one is off at once, and the new one is on a moment later (only for show: the
+    // wheel is changed, and counts, from the tap)
+    wheel(i) {
+        const w = this.wheels[i]; if (!w) return; w.disabled = true; w.classList.add('off');
+        this.timers.push(setTimeout(() => { w.classList.remove('off'); w.classList.add('new'); }, SWAP * 1000));
+    }
+    stopTimers() { for (const t of this.timers) clearTimeout(t); this.timers.length = 0; }
     time(t) { const s = t.toFixed(1); if (s !== this.shown) { this.shown = s; this.clock.firstChild.nodeValue = s; } }
-    result(text) { this.how.textContent = text; this.how.classList.add('done'); this.leave.hidden = true; }
-    // a game controller's ring: on wheel 0 to 3, or 4 for "Drive on"; -1 takes it away (fingers and keys don't need it)
-    cursor(i) { this.cur = i; this.wheels.forEach((w, k) => w.classList.toggle('cur', k === i)); this.leave.classList.toggle('cur', i === 4); }
-    close() { this.el.hidden = true; }
+    result(text) { this.how.textContent = text; this.how.classList.add('done'); }
+    // a game controller's ring: on wheel 0 to 3; -1 takes it away (fingers and keys don't need it)
+    cursor(i) { this.cur = i; this.wheels.forEach((w, k) => w.classList.toggle('cur', k === i)); }
+    close() { this.el.hidden = true; this.stopTimers(); }
 }

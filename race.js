@@ -16,7 +16,7 @@ import * as BD from './backdrop.js';
 import { Post } from './post.js';
 import { createCar, carStats, setPaintGloss, setDrsFlap } from './carmodel.js';
 import { teamDesign } from './teamdesign.js';
-import { pitLayout, buildPitMarks, PitPanel, BAY_GAP } from './pitstop.js';
+import { pitLayout, buildPitMarks, PitPanel, BAY_GAP, SWAP } from './pitstop.js';
 import { buildFlag, winFlag } from './flag.js';
 import { setTracksideLevel, Sections } from './trackside.js';
 
@@ -216,6 +216,7 @@ const BOOSTS = 3, BOOST_TIME = 7, BOOST_TOP = 1.03, BOOST_PUSH = 1.5, DRS_DRAG =
 // a second, about 18 mph) under which a car in the box is caught even with GO held down. None of it touches the grip.
 let PIT = null, pitMarks = null, pitPanel = null;
 let flagPost = null;                              // the marshal with the chequered flag by the finish line (see flag.js, and THE CHEQUERED FLAG below)
+const PIT_WAIT = 15, PIT_EACH = 0.6;             // (a driver who has changed no wheel, or not all four, after PIT_WAIT seconds: the crew change the rest themselves, one every PIT_EACH seconds, so a race can never be left standing in the box)
 const PIT_HARD = 1.4, PIT_EASE = 0.85, PIT_CATCH = 8, PIT_SHOW = 0.5;   // (PIT_SHOW: seconds the four green ticks stay on screen before you are let go; your time then
                                                   // stays up as you drive away: standing still to read it cost a second and a half the rivals never lose)
 // PIT STOPS YOU MUST MAKE (Stage 14). With "Pit stops: On" (pitsOn: the set-up screen's choice; the Extreme championship
@@ -333,7 +334,7 @@ function viewFov(v) {
 const CAM_NAMES = ['Chase camera', 'Close chase camera', 'Bonnet camera', 'Cockpit view'];
 let camMode = [0, 1, 2, 3].includes(store('raceCam', 0)) ? store('raceCam', 0) : 0, helpOn = store('raceHelp', true);
 function nextCamera() {
-    if (!player || (race && (race.replay || race.podium || player.cut))) return;
+    if (!player || (race && (race.replay || race.podium || player.cut || player.pit))) return;   // (a pit stop has its own camera: see startPit)
     if (race && race.grid) { const m = (race.grid.saveCam + 1) % 4; race.grid.saveCam = m; storeSet('raceCam', m); endGridCam(); flash(CAM_NAMES[m], 1100); return; }   // (during the grid flyover: straight to the new view)
     camMode = (camMode + 1) % 4; storeSet(seat.i ? 'raceCam2' : 'raceCam', camMode); applyCameraView(); flash(CAM_NAMES[camMode], 1100);
 }
@@ -435,6 +436,7 @@ function fitViews() {
     const live = liveWas = splitNow(), st = document.getElementById('race-stage');
     for (const s of allSeats) { const r = live && seats.includes(s) ? seatRect(s) : null, a = r ? r.w / r.h : size.w / size.h; if (s.camera.aspect !== a) { s.camera.aspect = a; s.camera.updateProjectionMatrix(); } }
     if (st) { st.classList.toggle('split-live', live); st.classList.toggle('narrow', live && seatRect(seats[0]).w < 700); st.classList.toggle('squat', live && seatRect(seats[0]).h < 420); }
+    for (const s of seats) if (s.player && s.player.pit && s.pitPanel) s.player.pit.aim = s.pitPanel.fit();   // (a pit stop's panel is placed again for the new shape: see pitstop.js)
 }
 // the light as this seat's driver sees it (two players: one may be in a tunnel while the other is out in the sun),
 // the rain round this camera, and the lamps that follow this car at night
@@ -872,8 +874,8 @@ function drivePlayer(dt) {
 
 // =====================================================================
 //  PIT STOPS (yours). Steer into the yellow lane, let go of GO, and the crew bring the car to rest in the long
-//  yellow box: the four wheels come up on screen, and each one takes two taps (old wheel off, new wheel on; or
-//  keys 1 to 4). The race clock never stops,
+//  yellow box: the four wheels come up on screen, and ONE tap on each changes it (or keys 1 to 4, or a controller's
+//  button). The fourth wheel ends the stop: there is no way to leave without new wheels. The race clock never stops,
 //  so the rivals keep racing. Your reward: a full set of boosts, and a car that looks like new again.
 // =====================================================================
 // Where the car is among the pit markings, and what the crew do about it. Called every step, before the car moves.
@@ -936,27 +938,33 @@ function startPit(at) {
     const c = Math.cos(r.heading), sn = Math.sin(r.heading), v3 = new THREE.Vector3(), wheels = [];
     r.holder.position.set(r.x, r.y, r.z); r.holder.rotation.y = r.heading; r.holder.updateMatrixWorld(true);
     for (const w of r.model.wheels) { w.getWorldPosition(v3); const dx = v3.x - r.x, dz = v3.z - r.z; wheels[(dx * c - dz * sn > 0 ? 0 : 2) + (dx * sn + dz * c > 0 ? 1 : 0)] = w; }
-    r.pit = { t0: race.raceTime, taps: [0, 0, 0, 0], time: null, leaveAt: 0, wheels, cur: 0 };   // (cur: the wheel a controller's ring is on; 4 is "Drive on")
+    // (taps: 1 for each wheel that has been changed; on: when its new wheel is shown on the car; cur: the wheel a
+    // controller's ring is on; saveCam: the driver's own view, given back when the car leaves; aim: where in the picture the car goes)
+    r.pit = { t0: race.raceTime, taps: [0, 0, 0, 0], on: [0, 0, 0, 0], time: null, leaveAt: 0, wheels, cur: 0, saveCam: camMode, aim: null, aimK: 0 };
     showCrew(r, wheels);
-    if (!pitPanel) { const s = seat; pitPanel = new PitPanel(ui.view, null, i => as(s, () => pitTap(i)), () => as(s, () => endPit(false))); }
+    if (!pitPanel) { const s = seat; pitPanel = new PitPanel(ui.view, null, i => as(s, () => pitTap(i))); }
     // how to change them, in this driver's own words: a controller, the keys, or fingers
     const onPad = seat.padNow, keys = !(window.matchMedia && matchMedia('(pointer: coarse)').matches), G = window.FFVPad;
-    pitPanel.open(onPad && G ? `Change all four wheels! Press ${G.glyph('ok')} twice on each wheel: old one off, new one on.`
-        : split && seat.i ? 'Change all four wheels! W A S D moves, Shift presses: twice on each wheel.'
-        : `Change all four wheels! Tap each wheel twice: old one off, new one on.${keys ? ' Or press 1, 2, 3 and 4.' : ''}`, PIT.side, r.design);
+    ui.view.classList.add('pitting'); hideFlash();   // (first, so the panel is measured with the touch buttons already out of the way)
+    r.pit.aim = pitPanel.open(onPad && G ? `Change all four wheels! Press ${G.glyph('ok')} on each wheel.`
+        : split && seat.i ? 'Change all four wheels! Press Shift on each wheel. (W A S D moves the ring.)'
+        : `Change all four wheels! Tap each wheel once.${keys ? ' Or press 1, 2, 3 and 4.' : ''}`, PIT.side, r.design);
     pitPanel.cursor(onPad || (split && seat.i) ? 0 : -1);
-    ui.view.classList.add('pitting'); hideFlash();
+    // THE PIT CAMERA: the stop is always seen from outside, from behind and above, whatever view the driver chose (from
+    // the bonnet or the driver's seat the crew at the wheels are out of sight). Their own view comes back as the car leaves.
+    if (camMode !== 0) { camMode = 0; applyCameraView(); r.pit.aimK = 1; placeCamera(true); }
     if (loud()) window.playSound('jackup');   // (up on the jacks)
 }
-// one tap on wheel i (0 to 3): the first takes the old wheel off, the second puts the new one on
+// ONE tap on wheel i (0 to 3) changes it: the wheel counts as changed at once. Only to look at, the old wheel is off
+// the car for a third of a second (SWAP) before the new one is on. The fourth wheel ends the stop.
 function pitTap(i) {
-    const P = race && player && player.pit; if (!P || P.time != null || race.paused || !(i >= 0 && i < 4) || P.taps[i] >= 2) return;
-    P.taps[i]++; pitPanel.wheel(i, P.taps[i]); if (P.wheels[i]) P.wheels[i].visible = P.taps[i] !== 1;
+    const P = race && player && player.pit; if (!P || P.time != null || race.paused || !(i >= 0 && i < 4) || P.taps[i]) return;
+    P.taps[i] = 1; P.on[i] = race.raceTime + SWAP; pitPanel.wheel(i); if (P.wheels[i]) P.wheels[i].visible = false;
     if (joining()) net.pitTap(i);   // (the host is told, and changes the same wheel on its copy of your car)
     if (loud()) window.playSound('gun');
-    // (a controller's ring steps on by itself to the next wheel still to do, so four wheels are eight presses of one button)
-    if (P.taps[i] >= 2 && pitPanel.cur >= 0) { const next = [1, 2, 3, 0].map(k => (i + k) % 4).find(k => P.taps[k] < 2); if (next != null) { P.cur = next; pitPanel.cursor(next); } }
-    if (!P.taps.every(n => n >= 2)) return;
+    // (a controller's ring steps on by itself to the next wheel still to do, so four wheels are four presses of one button)
+    { const next = [1, 2, 3, 0].map(k => (i + k) % 4).find(k => !P.taps[k]); if (next != null) { P.cur = next; if (pitPanel.cur >= 0) pitPanel.cursor(next); } }
+    if (!P.taps.every(n => n)) return;
     // all four are on: the stop is timed, and the reward is yours
     P.time = race.raceTime - P.t0; P.leaveAt = race.raceTime + PIT_SHOW;
     const t = P.time, word = t < 3 ? 'lightning stop!' : t < 4.5 ? 'great stop!' : t < 7 ? 'good stop!' : 'wheels on. Off you go!';
@@ -967,15 +975,22 @@ function pitTap(i) {
     pitPanel.cursor(-1);
     if (t < 3 && !multi()) window.FFV.trophies.award('pit_fast');
 }
-// let the car go again (done: the wheels were changed; otherwise the driver chose to drive on, with no reward)
-function endPit(done) {
-    const P = race && player && player.pit; if (!P) return;
-    if (!done && P.time != null) return;
+// the wheels are changed: let the car go again
+function endPit() {
+    const P = race && player && player.pit; if (!P || P.time == null) return;
+    pitOver(); lastHud = '';
+    if (loud()) window.playSound('pitgo');   // (the green light: go!)
+    flash(`${P.word} GO! GO! GO!`, 2200);
+}
+// The stop is over, however it ended (the wheels are on; the race finished or was left; the host of a Wi-Fi race says
+// this car is not at a stop after all): every wheel is back on the car, the panel and the crew go, and the driver's
+// own view comes back.
+function pitOver() {
+    const P = player && player.pit; if (!P) return;
     for (const w of P.wheels) if (w) w.visible = true;
-    player.pit = null; closePit(); lastHud = '';
-    if (joining() && !done) net.pitGo();
-    if (done && loud()) window.playSound('pitgo');   // (the green light: go!)
-    flash(done ? `${P.word} GO! GO! GO!` : 'Back on track', done ? 2200 : 1200);
+    player.pit = null; closePit();
+    if (P.saveCam != null && P.saveCam !== camMode) { camMode = P.saveCam; applyCameraView(); if (race) placeCamera(true); }
+    else if (P.aim) player.pitEase = { aim: P.aim, aimK: P.aimK };   // (seen from behind all along: the camera swings back gently)
 }
 function closePit() { if (pitPanel) pitPanel.close(); if (ui) ui.view.classList.remove('pitting'); if (seat && seat.crew) seat.crew.visible = false; }
 // THE PIT CREW: while your car stands in the box, your team's crew are round it: one kneeling at each wheel with a
@@ -1002,14 +1017,15 @@ function showCrew(r, wheels) {
     } catch (e) { console.warn('pit crew', e); if (seat.crew) seat.crew.visible = false; }
 }
 // A controller (or the second driver's keys) at a pit stop: the D-pad or stick moves a ring round the four wheels
-// (and down to "Drive on"), and cross presses the one it is on.
+// by hand, and cross presses the one it is on. The ring steps on to the next wheel still to change after every press
+// (see pitTap), so four presses of the one button change all four.
 function pitMove(dir) {
     const P = player.pit; if (!P || P.time != null || race.paused) return;
     let c = P.cur ?? 0;
-    if (c === 4) { if (dir === 'up') c = 2; } else if (dir === 'left' || dir === 'right') c ^= 1; else if (dir === 'up') c &= 1; else if (dir === 'down') c = c < 2 ? c + 2 : 4;
+    if (dir === 'left' || dir === 'right') c ^= 1; else if (dir === 'up') c &= 1; else if (dir === 'down') c |= 2;
     P.cur = c; pitPanel.cursor(c);
 }
-function pitPick() { const P = player.pit; if (!P || race.paused) return; if (pitPanel.cur < 0) pitPanel.cursor(P.cur ?? 0); if (P.cur === 4) endPit(false); else pitTap(P.cur ?? 0); }
+function pitPick() { const P = player.pit; if (!P || P.time != null || race.paused) return; if (pitPanel.cur < 0) pitPanel.cursor(P.cur ?? 0); pitTap(P.cur ?? 0); }
 // the pit crew have been over a car: it looks as good as new (remembered, so a replay cleans it at the same moment)
 function freshen(r) {
     if (race.ff) return;
@@ -1019,12 +1035,16 @@ function freshen(r) {
 }
 // each frame of a stop: the big clock, and off you go once your time has been shown
 function pitFrame() {
-    const P = player.pit;
-    pitPanel.time(P.time != null ? P.time : race.raceTime - P.t0);
+    const P = player.pit, now = race.raceTime;
+    pitPanel.time(P.time != null ? P.time : now - P.t0);
+    P.wheels.forEach((w, i) => { if (w && !w.visible && P.taps[i] && now >= P.on[i]) w.visible = true; });   // (the new wheel is on)
     // (a Wi-Fi race, on the host's device: a friend who is away or has left cannot change their wheels, so after four
     // seconds the computer, which is driving their car, does it for them)
-    if (P.time == null && seat.remote && (seat.away || seat.gone) && race.raceTime - P.t0 > 4) { for (const w of [0, 0, 1, 1, 2, 2, 3, 3]) pitTap(w); }
-    if (P.time != null && race.raceTime >= P.leaveAt) endPit(true);
+    if (P.time == null && seat.remote && (seat.away || seat.gone) && now - P.t0 > 4) { for (const w of [0, 1, 2, 3]) pitTap(w); }
+    // (nobody has changed them after a quarter of a minute: the crew do the rest, one wheel at a time. The stop is
+    // slow, but it is made, and the car is never left standing in the box for good.)
+    else if (P.time == null && now - P.t0 > PIT_WAIT && now >= (P.helpAt || 0)) { P.helpAt = now + PIT_EACH; pitTap(P.taps.indexOf(0)); }
+    if (P.time != null && now >= P.leaveAt) endPit();
 }
 // The PIT banner: a small strip just under the buttons along the top of the screen (never in the middle, where you
 // are looking at the road). It only ever comes up when a stop is due or overdue, and then says what to do next at
@@ -1688,7 +1708,7 @@ function finishRace(sent = null) {   // (sent: joining a Wi-Fi race, the results
     each(() => {
         player.boostT = 0; lastPitHint = null; ui.pitHint.hidden = true; hideFlash(); waitNote('');
         // (two players, and time ran out for the second driver: whatever that driver was doing ends here)
-        if (player.pit) { for (const w of player.pit.wheels) if (w) w.visible = true; player.pit = null; closePit(); }
+        pitOver();
         if (player.cut && player.finished == null) endCut(false);
     });
     // (the host's times are the ones that stand: this device's own idea of when each car took the flag gives way to them)
@@ -2098,9 +2118,12 @@ let camShake = true;
 function kerbRattle(r) { const k = camShake && r.susp && !r.cut ? r.susp.rattle : 0; return k ? Math.sin(elapsed * 83) * k * 0.02 + Math.sin(elapsed * 131 + 1) * k * 0.008 : 0; }
 function placeCamera(snap = false, dt = 0.016) {
     const r = player, fx = Math.cos(r.heading), fz = -Math.sin(r.heading);
-    const [back, up, ahead] = camMode === 0 ? [8.2, 3.1, 7] : [5.4, 1.9, 8];
+    const far = r.pit && r.pit.aim ? r.pit.aim[2] : 1;
+    const [back, up, ahead] = r.pit ? [8.4 * far, 3.3 * (0.5 + far * 0.5), 1] : camMode === 0 ? [8.2, 3.1, 7] : [5.4, 1.9, 8];
     const want = new THREE.Vector3(r.x - fx * back, r.y + up, r.z - fz * back);
     const look = new THREE.Vector3(r.x + fx * ahead, r.y + 0.8, r.z + fz * ahead);
+    // (at a pit stop: a little higher, and out towards the road, so the whole crew is seen past the man at the back)
+    if (r.pit && PIT) { const out = PIT.side * 2.2; want.x += Math.sin(r.heading) * out; want.z += Math.cos(r.heading) * out; }
     if (snap) { camPos.copy(want); camLook.copy(look); }
     else { const k = Math.min(1, dt * (split ? 9 : 6)); camPos.lerp(want, k); camLook.lerp(look, Math.min(1, dt * 10)); }   // (two players: the camera keeps closer at speed, as each view is small)
     keepCameraInside();
@@ -2129,6 +2152,18 @@ function placeCamera(snap = false, dt = 0.016) {
     if (efx) { const [sx, sy] = efx.shakeOffset(r.v / r.perf.vmax, elapsed); camera.position.x += sx; camera.position.y += sy + kerbRattle(r); }
     camera.lookAt(camLook);
     camera.fov = viewFov(60 + Math.min(14, Math.max(0, r.v - 30) * 0.25) + (r.slip ? 3 : 0) + (r.boostOn ? 4 : 0)); camera.updateProjectionMatrix();   // (the view opens out a little in a slipstream or a boost)
+    // (at a pit stop the panel takes one side of the picture, or the bottom of it: the camera turns a little so the car
+    // and its crew are in the middle of the part left clear. aim: where that is, from -1 to 1 across and up; eased in.)
+    // (pitEase: the same turn, eased out again as the car drives off)
+    const P = r.pit || r.pitEase;
+    if (P && P.aim) {
+        P.aimK = r.pit ? (snap ? 1 : Math.min(1, P.aimK + dt * 2.5)) : snap ? 0 : P.aimK - dt * 2.5;
+        if (P.aimK <= 0) r.pitEase = null;
+        else {
+            const k = P.aimK * P.aimK * (3 - 2 * P.aimK), th = Math.tan(camera.fov * Math.PI / 360);
+            camera.rotateY(Math.atan(P.aim[0] * k * th * camera.aspect)); camera.rotateX(-Math.atan(P.aim[1] * k * th));
+        }
+    }
 }
 // The minimap: the circuit's outline is drawn once and kept; each frame it is copied and the cars' dots go on top.
 // North is up, as on a real map.
@@ -2857,7 +2892,7 @@ function showMenu() {
     const finished = !!(race && race.phase === 'done');   // (leaving after the finish, or giving up part-way)
     if (window.stopLongSounds) window.stopLongSounds();
     stopEngines(); leavePodium(); endGridCam(true);
-    each(() => { endCut(false); if (race && player && player.pit) for (const w of player.pit.wheels) if (w) w.visible = true; closePit(); ui.pitHint.hidden = true; waitNote(''); });
+    each(() => { endCut(false); if (race) pitOver(); closePit(); ui.pitHint.hidden = true; waitNote(''); });
     race = null; quali = null; unlisten(); fitViews();
     // (a Wi-Fi race: the link is closed, and the second seat goes back to being a split-screen player's)
     if (net) { const n = net; net = null; pauseBox(); if (allSeats[1]) { const s = allSeats[1], cam = store('raceCam2', 0); Object.assign(s, { remote: false, gone: false, away: false, auto: false, camMode: [0, 1, 2, 3].includes(cam) ? cam : 0 }); } n.left(finished); }
@@ -3093,7 +3128,7 @@ const netApi = {
     // drive one seat's car on by dt seconds with these controls, in the usual small steps. Both devices call this with
     // the same numbers, which is what lets the joiner's device show its own car at once and still agree with the host.
     drive(s, dt, inp) { const was = seat; use(s); const real = input; input = inp; const steps = Math.max(1, Math.ceil(dt / 0.01 - 1e-6)), h = dt / steps; for (let i = 0; i < steps; i++) drivePlayer(h); input = real; keep(); use(was); },
-    boost: s => as(s, useBoost), pitTap: (s, i) => as(s, () => pitTap(i)), pitGo: s => as(s, () => endPit(false)),
+    boost: s => as(s, useBoost), pitTap: (s, i) => as(s, () => pitTap(i)),
     // where on the lap a car is, after it has been moved from outside (far: it may be anywhere, so look all the way round)
     locate(r, far) { if (far) { let bd = Infinity; for (let i = 0; i < N; i++) { const q = samples[i].p, dd = (r.x - q.x) ** 2 + (r.z - q.z) ** 2; if (dd < bd) { bd = dd; r.idx = i; } } } else r.idx = nearestIndex(r); },
     // both devices are ready: the lights begin
@@ -3123,7 +3158,7 @@ const netApi = {
     // how many of its pit stops the host says this device's car has made (0 to 3): the host's count stands, so both
     // devices agree about worn tyres
     pitDone(n) { const r = humans[0]; if (race && r && Number.isInteger(n) && n >= 0 && n <= PITS.length && n !== r.pitDone) { r.pitDone = n; r.missN = 0; } },
-    pitOff() { as(seats[0], () => { if (!race || !player.pit) return; for (const w of player.pit.wheels) if (w) w.visible = true; player.pit = null; closePit(); lastHud = ''; }); },
+    pitOff() { as(seats[0], () => { if (!race || !player.pit) return; pitOver(); lastHud = ''; }); },
     // the friend has left the race (on the host's device): the computer drives their car from here, and they are not waited for
     friendGone() { const s = seats[1]; if (!race || !s || !s.remote) return; s.gone = s.away = true; s.auto = true; if (race.phase === 'go' && humans[0].finished != null) finishRace(); },
     results: rows => { if (race && race.phase !== 'done' && rows.length === field.length) finishRace(rows); },
@@ -3168,7 +3203,7 @@ export function simForTest(secs = 10, tap = 4, log = null) {
         for (const s of seats) { use(s); const had = !!player.pit; drivePlayer(0.01); if (log && player.pit && !had) log.push([field.indexOf(player), player.lap + 1, +race.raceTime.toFixed(1)]); }
         rivals.forEach(r => driveRival(r, 0.01)); collisions(0.01);
         if (log) rivals.forEach((r, k) => { if (r.ps && r.ps.state === 'stop' && was[k] !== 'stop') log.push([field.indexOf(r), r.lap + 1, +race.raceTime.toFixed(1)]); });
-        each(() => { if (player.pit) { if (player.pit.time == null && race.raceTime - player.pit.t0 >= tap) for (const w of [0, 0, 1, 1, 2, 2, 3, 3]) pitTap(w); pitFrame(); } });
+        each(() => { if (player.pit) { if (player.pit.time == null && race.raceTime - player.pit.t0 >= tap) for (const w of [0, 1, 2, 3]) pitTap(w); pitFrame(); } });
         use(seats[0]);
         if (race.limit != null && race.phase === 'go' && race.raceTime >= race.limit) finishRace();
     }
@@ -3212,7 +3247,7 @@ function mapFrame() {
 }
 export function testGridCam(t) { if (!race || !race.grid) return false; if (t == null && race.grid.hold != null) race.grid.t = race.grid.hold; race.grid.hold = t; return true; }   // testing only: hold the grid flyover at a moment (null lets it run on from there)
 export function sceneForTest() { return scene; }   // testing only
-export function pitForTest() { return { open: pitsOpen(), PIT, at: player && player.pitAt, lat: player && +player.lastLat.toFixed(2), hint: lastPitHint, miss: player && player.pitMiss, shown: !!(pitMarks && pitMarks.visible), pit: race && player.pit && { taps: player.pit.taps, time: player.pit.time }, stops: player && player.pitStops, boosts: player && player.boosts, boostT: player && +player.boostT.toFixed(2), used: player && player.boostsUsed, crashed: race && player.crashed,
+export function pitForTest() { return { open: pitsOpen(), PIT, at: player && player.pitAt, lat: player && +player.lastLat.toFixed(2), hint: lastPitHint, miss: player && player.pitMiss, shown: !!(pitMarks && pitMarks.visible), pit: race && player.pit && { taps: player.pit.taps, time: player.pit.time, shown: player.pit.wheels.map(w => w && w.visible ? 1 : 0).join(''), saveCam: player.pit.saveCam }, crew: !!(seat && seat.crew && seat.crew.visible), stops: player && player.pitStops, boosts: player && player.boosts, boostT: player && +player.boostT.toFixed(2), used: player && player.boostsUsed, crashed: race && player.crashed,
     pits: PITS.map(p => p + 1), on: pitsOn, done: player && player.pitDone, wear: player && +(player.wear || 0).toFixed(3), k: player && +wearK(player.wear || 0).toFixed(3), slip: ui && ui.slipKey, bays: race && race.bays.map(t => +(t - race.raceTime).toFixed(1)),
     rivals: rivals.map(r => r.ps && [r.pitDone, r.ps.state || '-', r.ps.bay, r.boosts, r.boostOn ? 1 : 0, +wearOf(r).toFixed(2)]) }; }   // testing only
 export function pitTapForTest(i) { pitTap(i); }   // testing only
