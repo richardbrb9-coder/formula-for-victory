@@ -901,6 +901,7 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
 .pit-panel.cols .pit-box { flex-direction: row; justify-content: center; gap: 12px; padding: 8px 12px; } .pit-panel.cols .pit-words { flex: 1 1 0; } .pit-panel.cols .pit-how { font-size: .86rem; }
 @media (max-height: 500px) { .pit-box { padding: 6px 10px 8px; gap: 3px; } .pit-how { font-size: .84rem; } .pitting ~ .race-top .opt:not([data-race="pause"]) { display: none; } }   /* (a phone on its side; only Pause is left along the top, clear of the panel) */
 .pitting .race-tower, .pitting .race-map { visibility: hidden; }   /* (the list of names and the little map stand aside for the stop, so nothing is in front of the car and its crew) */
+.pitting ~ .race-top #race-cam { opacity: .38; pointer-events: none; }   /* (the pit stop has its own camera: the Camera button is greyed out until the car leaves, see race.js nextCamera) */
 /* "New record!" on the results */
 .rr-record { margin: 4px 0; font-family: var(--display); font-weight: 900; font-size: 1rem; color: #FFD75E; text-shadow: 0 0 12px rgba(255,215,94,.45); }
 .pod-head .rr-record { font-size: .86rem; margin: 2px 0; }
