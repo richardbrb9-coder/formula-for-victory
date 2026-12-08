@@ -13,7 +13,7 @@
 //
 // THE EXTREME CHAMPIONSHIP is a second, longer season with rules of its own: a race on EVERY circuit in the game (the
 // list in circuits/index.js, handed over by app.js with setCircuits: add a circuit there and every NEW extreme season
-// has it, as Singapore, Spa, São Paulo and Australia were: the normal season stays the six below) and ten laps in every race. It is saved apart, under 'ffv_champX', as the same kind of record with
+// has it, as Singapore, Spa, São Paulo, Australia and Austria were: the normal season stays the six below) and ten laps in every race. It is saved apart, under 'ffv_champX', as the same kind of record with
 // extreme: true, so a normal season and an extreme one can both be in progress. Like a normal season it keeps the
 // races it was begun with. load(), clear() and so on take the kind, 'normal' (if left out) or 'extreme'; save(s) puts
 // a season back where it belongs. A normal season's record, and its key, are exactly as they always were.

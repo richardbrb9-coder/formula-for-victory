@@ -38,7 +38,8 @@ export const CIRCUIT_SPONSORS = {
     singapore:   { title: 'pixlark',   with: ['otterline', 'cumuloo', 'zoomane'] },
     spa:         { title: 'cumuloo',   with: ['froska', 'dashadoo', 'molehill'] },
     saopaulo:    { title: 'kazooba',  with: ['bounda', 'otterline', 'skywhisk'] },
-    australia:   { title: 'treadnaut', with: ['skywhisk', 'froska', 'pixlark'] }
+    australia:   { title: 'treadnaut', with: ['skywhisk', 'froska', 'pixlark'] },
+    austria:     { title: 'bounda',    with: ['quillon', 'cumuloo', 'molehill'] }
 };
 const byId = id => SPONSORS.find(s => s.id === id) || SPONSORS[0];
 // this circuit's sponsors: its title partner, and the order the boards come round in (the title partner every third

@@ -269,10 +269,13 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 22px 40px; padding-left:
 .big-btn.gold { background: linear-gradient(180deg, #ffd75e, #f0a90b); color: #15171b; }
 
 /* circuit cards */
-/* Ten circuits: five across on a laptop (two full rows). Where only four fit (a tablet) the last two sit in the middle
-   of their row, and where only three fit (a phone on its side) the last one does: the widths below are the ones at
-   which a 212px card with a 14px gap fits four across, and three. An older browser simply leaves them at the left. */
+/* Eleven circuits: five across on a laptop, so two full rows and one card left over, which sits in the middle of its
+   row. (The rules for four and three across are from when there were ten: a last row of two, or of one, is moved to
+   the middle. They do nothing while a last row of three or two cards lines up from the left, and wake up again if the
+   count changes.) The widths below are the ones at which a 212px card with a 14px gap fits five across, four, and
+   three. An older browser simply leaves them at the left. */
 .circuit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 14px; container-type: inline-size; }
+@container (min-width: 1116px) and (max-width: 1341.9px) { .circuit-card:last-child:nth-child(5n+1) { grid-column-start: 3; } }
 @container (min-width: 890px) and (max-width: 1115.9px) { .circuit-card:nth-last-child(2):nth-child(4n+1) { grid-column-start: 2; } }
 @container (min-width: 664px) and (max-width: 889.9px) { .circuit-card:last-child:nth-child(3n+1) { grid-column-start: 2; } }
 .circuit-card { position: relative; text-align: left; background: linear-gradient(180deg, var(--panel), var(--bg-2)); border: 1px solid var(--line); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; min-height: 250px;

@@ -21,7 +21,9 @@ export const CIRCUITS = [
     { id: 'saopaulo', name: 'São Paulo', country: 'Brazil', flag: '🇧🇷', km: 4.309, blurb: 'A short, hilly lap in a bowl on the edge of a giant city: downhill through the S, down to the lake, and all the way back up the long curving climb to the line.',
       load: () => import('./saopaulo.js').then(m => m.SAOPAULO) },
     { id: 'australia', name: 'Australia', country: 'Australia', flag: '🇦🇺', km: 5.278, blurb: 'Fast and flowing through a city park, right round a big lake: palms and gum trees, sailing boats on the water, and the city\'s towers across the park.',
-      load: () => import('./australia.js').then(m => m.AUSTRALIA) }
+      load: () => import('./australia.js').then(m => m.AUSTRALIA) },
+    { id: 'austria', name: 'Austria', country: 'Austria', flag: '🇦🇹', km: 4.318, blurb: 'A short, fast lap on a steep green hillside in the mountains: uphill to the hairpin at the very top, then downhill nearly all the way, through sweeping bends across the meadows.',
+      load: () => import('./austria.js').then(m => m.AUSTRIA) }
 ];
 // a small picture of a circuit's shape for the menus (only for circuits that are ready)
 export const OUTLINES = {};

@@ -140,6 +140,20 @@ CIRCUITS = {
         'step': 4, 'smooth': 3,
         'extras': {'pitlane': [[28119448]]},
     },
+    'austria': {
+        'file': 'austria.json', 'real_length': 4318,
+        # the Grand Prix lap of the circuit at Spielberg, way by way, clockwise: west along the start straight, uphill
+        # to the tight first corner, on up to the hairpin at the top, back across the hillside and down through the
+        # sweepers to the two fast right-handers before the straight. (The short southern loop, the motorbikes' chicane
+        # and long-lap lane, the pit lane and the motocross tracks, whose ways are in the same file, are left out.)
+        'lap': [822592410, 822592403, 822592404, 347958266, 822592398, 822592399, 822592400, 822592401, 822592402,
+                822592405, 822592406, 822592407, 822592408, 822592409],
+        # the line: in front of the pit building, about 300 m before the first corner
+        'start': 320,
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (the map's corner names are sponsors' and drivers' names, which this game never shows)
+        'extras': {'pitlane': [[289111668]]},
+    },
 }
 
 def metres(lat0):
