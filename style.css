@@ -269,10 +269,10 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 22px 40px; padding-left:
 .big-btn.gold { background: linear-gradient(180deg, #ffd75e, #f0a90b); color: #15171b; }
 
 /* circuit cards */
-/* Eleven circuits: five across on a laptop, so two full rows and one card left over, which sits in the middle of its
-   row. (The rules for four and three across are from when there were ten: a last row of two, or of one, is moved to
-   the middle. They do nothing while a last row of three or two cards lines up from the left, and wake up again if the
-   count changes.) The widths below are the ones at which a 212px card with a 14px gap fits five across, four, and
+/* Twelve circuits: five across on a laptop, so two full rows and a last row of two, which line up from the left; four
+   across and three across are full rows. (The rules below are from when there were eleven and ten: a single card
+   left over, or a last row of two when four across, is moved to the middle. They do nothing now, and wake up again
+   if the count changes.) The widths below are the ones at which a 212px card with a 14px gap fits five across, four, and
    three. An older browser simply leaves them at the left. */
 .circuit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 14px; container-type: inline-size; }
 @container (min-width: 1116px) and (max-width: 1341.9px) { .circuit-card:last-child:nth-child(5n+1) { grid-column-start: 3; } }

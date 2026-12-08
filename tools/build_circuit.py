@@ -154,6 +154,20 @@ CIRCUITS = {
         'keep_names': False,          # (the map's corner names are sponsors' and drivers' names, which this game never shows)
         'extras': {'pitlane': [[289111668]]},
     },
+    'bahrain': {
+        'file': 'bahrain.json', 'real_length': 5412,
+        # the Grand Prix lap of the circuit at Sakhir, in the desert: three ways, clockwise. Along the start straight to
+        # the tight first corner, out round the back of the lap and up the gentle rise in the middle, down the back
+        # straight and round the last two right-handers. (The inner, outer, endurance, paddock and oval layouts' link
+        # roads, the pit lane, the kart track and the drag strip, whose ways are in the same file, are left out.)
+        'lap': [4818385, 881756729, 881756728],
+        # the line: in front of the pit building, about 500 m before the first corner (the lap's first way starts at
+        # the far end of the lap, so the line is a long way along it)
+        'start': 1460,
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (the map's ways carry the circuit's layouts' names, not corners': none is shown)
+        'extras': {'pitlane': [[187123422]], 'dragstrip': [[1251965004, 1251965005, 1251965000, 271528411]]},
+    },
 }
 
 def metres(lat0):

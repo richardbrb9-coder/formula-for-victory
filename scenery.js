@@ -34,7 +34,9 @@ export const THEMES = {
     // an old airfield on a plateau: wide and open, big skies, low wooded country far away
     airfield: { top: 0x4a8ad0, horizon: 0xd6e4ee, sun: [0.5, 0.52, 0.62], fog: [320, 1800], ground: 0x4f8a3c, hills: 0x6f8a78 },
     // a harbour town on a steep coast: bright light off the sea, pale buildings, mountains close behind
-    riviera:  { top: 0x2a7ad8, horizon: 0xcfe6f6, sun: [0.42, 0.6, 0.55], fog: [240, 1400], ground: 0x8a8478, hills: 0x8d9a8f }
+    riviera:  { top: 0x2a7ad8, horizon: 0xcfe6f6, sun: [0.42, 0.6, 0.55], fog: [240, 1400], ground: 0x8a8478, hills: 0x8d9a8f },
+    // a flat, stony desert: pale sand and rock, dry clear air, a wide empty horizon (see circuits/desert.js)
+    desert:   { top: 0x3f86d2, horizon: 0xe6dcc6, sun: [0.5, 0.55, 0.6],  fog: [300, 1800], ground: 0xb89f78, hills: 0xa8947a }
 };
 // Time of day changes the colours, sun height and light strength of any theme
 export const TIMES = { day: 'Day', sunset: 'Sunset', night: 'Night' };
@@ -392,6 +394,7 @@ export function plantTrees(ctx, spots, mix, shadowsToo = true) {
             const S = T.frame * T.grow * sp.size;
             m.makeScale(S, S, S).setPosition(sp.x, (sp.y || 0) - T.bottom * T.grow * sp.size - S * 0.025, sp.z); mesh.setMatrixAt(i, m);   // (sunk a touch, so the roots are in the ground)
             mesh.setColorAt(i, col.setHSL(0.28, 0.1, rand(0.42, 0.55)).multiplyScalar(1.9 * (sp.shade ?? 1)));   // a little variety in shade (shade: darker, for trees deep inside a wood)
+            if (sp.tint) mesh.setColorAt(i, col.setRGB(col.r * sp.tint[0], col.g * sp.tint[1], col.b * sp.tint[2]));   // (tint: its own colour of light, [r, g, b]: a palm under a floodlight at night)
             if (sp.shadow !== false) shadows.push([sp.x, sp.z, S * (name.startsWith('fir') ? 0.32 : name === 'pine' ? 0.24 : name === 'palm' ? 0.2 : name === 'gum' ? 0.3 : 0.42), sp.y || 0]);
         });
         mesh.computeBoundingSphere(); mesh.raycast = () => {}; ctx.group.add(mesh);
@@ -494,7 +497,8 @@ function crowdStrip(k, w, h) {
     for (let i = 0; i < uv.count; i++) uv.setY(i, bottom + uv.getY(i) * (top - bottom) * 0.995);
     g.rotateY(Math.PI); return (crowdStrips[key] = g);
 }
-export function grandstand(ctx, d, lateral, length = 70, rows = 8, roofColour = 0xE10600) {
+// top: false leaves off the steel frame and the roof (a circuit that gives its stands another kind of roof: see circuits/desert.js)
+export function grandstand(ctx, d, lateral, length = 70, rows = 8, roofColour = 0xE10600, top = true) {
     const S = tracksideMeta().stand, R = rows >= 9 ? 10 : 7, bays = Math.max(1, Math.round(length / 10)), W = S.width;
     const st = new THREE.Group(), m = new THREE.Matrix4(), k = new Sections(roofColour), x = b => (b - (bays - 1) / 2) * W;
     // (the back wall, the frame and the roof are made for the tallest stand: a lower stand has them further down the slope)
@@ -504,9 +508,9 @@ export function grandstand(ctx, d, lateral, length = 70, rows = 8, roofColour = 
     for (let b = 0; b < bays; b++) {
         const seat = seats[(b + first) % 4];
         k.add('standRows', x(b), 0, 0, { tint: seat }); if (R === 10) k.add('standRowsUp', x(b), 0, 0, { tint: seat });
-        k.add('standTop', x(b), dy, dz, { tint: TEAM_COLOURS[Math.floor(Math.random() * TEAM_COLOURS.length)] });   // (its flag's colour)
+        if (top) k.add('standTop', x(b), dy, dz, { tint: TEAM_COLOURS[Math.floor(Math.random() * TEAM_COLOURS.length)] });   // (its flag's colour)
     }
-    k.add('standEnd' + R, x(0)).add('standEnd' + R, x(bays - 1), 0, 0, { flip: true }).add('standFrame', x(bays - 1) + W, dy, dz);
+    k.add('standEnd' + R, x(0)).add('standEnd' + R, x(bays - 1), 0, 0, { flip: true }); if (top) k.add('standFrame', x(bays - 1) + W, dy, dz);
     st.add(...k.group().children);
     // the crowd: one strip of spectators per row in each section, in three different mixes
     const stripW = W - S.aisle * 2, stripH = 1.953, byMix = [[], [], []];
