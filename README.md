@@ -22,7 +22,16 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**A new circuit, Qatar (this version, v40):** the thirteenth circuit is the game's second desert track and its fifth
+**A new circuit, Hungary (this version, v41):** the fourteenth circuit is a tight, twisty lap in a natural bowl among
+low, dry hills on a hot summer day: 4.4 km, fourteen corners, raced clockwise. Gently downhill along the start
+straight to the hairpin at Turn 1, down to the floor of the valley, up the far side, one bend after another along the
+hillside with hardly a straight between them, then back down across the valley and up through the long last corner.
+It is very hard to pass here. Dry yellow-green grass, grass terraces for the crowd all round, oak and acacia woods,
+fields of sunflowers and maize on the farmland beyond, a village of red-roofed houses on a hill of its own, and a big
+city far off in the haze to the west. It joins every new Extreme championship, and has its own trophy and records.
+See "Hungary: the bowl in the hills" below.
+
+**A new circuit, Qatar (v40):** the thirteenth circuit is the game's second desert track and its fifth
 night race, and it is made to feel like a different place from Bahrain: 5.4 km, sixteen corners, raced clockwise under
 lights so bright and so even that the road looks as it does by day. A start straight a kilometre long, then one
 sweeping curve after another with only one slow corner (the hairpin at Turn 6), wide traps of sand outside every
@@ -100,13 +109,14 @@ trophy cabinet, a records board for every circuit, and a marshal waving the cheq
 its team's colours, a race can begin with optional qualifying, and there is a new card game, Driver Cards.
 **Phase 4:** a championship season across all the circuits, a main menu with Championship, Quick
 race and Time trial, a How to play screen, Settings (with a volume control), and a crowd, countdown and fanfare made in
-code. The thirteen circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
+code. The fourteen circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
 bridge), Las Vegas (a street circuit, always raced at night), Jeddah (the fastest street circuit, by the sea, also
 always at night), Singapore (a night race through the city), Spa (seven kilometres through the hills), São Paulo (a
 short, hilly lap in a bowl, raced anticlockwise), Australia (flat and fast round a lake in a park), Austria (a
 short, fast lap up and down a steep green hillside in the mountains), Bahrain (a floodlit night race in the stony
-desert) and Qatar (a fast, flowing night race on pale sand at the edge of a new city). The normal championship is
-still six races; the Extreme championship has all thirteen.
+desert), Qatar (a fast, flowing night race on pale sand at the edge of a new city) and Hungary (a tight, twisty lap
+in a sunny bowl among the hills, with sunflower fields all round). The normal championship is still six races; the
+Extreme championship has all fourteen.
 
 ## How it fits together
 
@@ -146,6 +156,7 @@ still six races; the Extreme championship has all thirteen.
 | `circuits/qatar*.js` | Qatar: the same three files. A fast night race on flat, pale sand at the edge of a new city: floodlight masts in facing pairs, strips of watered grass, wave roofs over the pits and the main grandstand, rows of flags, a city of lit towers and cranes to the south |
 | `circuits/desert.js` | The desert, made to be used again by any later desert circuit (Qatar is the second to use it): the sandy, stony land with its dunes, the dusty edge of the road, rocks, scrub and palm groves round pools, rows of floodlight masts, and tent-roofed grandstands (see "Bahrain: the desert at night") |
 | `circuits/austria*.js` | Austria: the same three files. A steep green hillside in the mountains: real climbs and drops, meadows, pine forest, grass terraces for the crowd, a village and farms in the valley, a ring of mountains on the horizon |
+| `circuits/hungary*.js` | Hungary: the same three files. A natural bowl among low, dry hills in high summer: real climbs and drops, grass terraces for the crowd, oak and acacia woods, fields of sunflowers and maize, a village of red-roofed houses on its own hill, a far-off city in the haze |
 | `circuits/common.js` | Scenery parts the newer circuits share: grandstand lists, boards, a pit lane ribbon, the podium stand, what each block of a row of pit buildings is given (`pitRowOptions`) |
 | `sponsors.js`, `circuits/dressing.js` | The twelve made-up trackside sponsors (names, colours, marks, who sponsors which race, the one picture they share), and where their banners, boards and painted logos go round a circuit |
 | `backdrop.js` | The far distance: each circuit's photographed sky, painted horizon, haze, light and colour grade |
@@ -308,10 +319,10 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 - **Ten races on a tablet.** The season's table has a column for every race. From nine races up its screens are marked
   `long` (`longSeason` in `championship.js`): on a screen up to 1180 px wide the table gets more of the width, so the
   driver's name and the YOU tag always fit, and under 900 px the list of races goes above the table. The circuit
-  picker (`.circuit-grid` in `style.css`) shows the circuits five across on a laptop. With thirteen circuits (since v40)
-  that is two full rows and a last row of three, which line up from the left; four across and three across each leave
-  one card over (with three across it is moved to the middle; with four it stays at the left). The rules that moved a
-  left-over card to the middle when there were eleven or ten are still there.
+  picker (`.circuit-grid` in `style.css`) shows the circuits five across on a laptop. With fourteen circuits (since v41)
+  that is two full rows and a last row of four, which line up from the left; four across and three across each leave
+  two cards over (with four across the pair is moved to the middle; with three it stays at the left). The rules that
+  moved a left-over card to the middle when there were eleven or ten are still there.
 - It looks different so nobody mixes the two up: a purple-to-pink 🔥 EXTREME badge on its screens, on the racing
   screen (under the lap count) and on the results; its own gold trophy in the cabinet, **Extreme champion**
   (`extreme_champion`; winning it also gives **Champion** if you have not got it); your best finish at each level
@@ -813,7 +824,7 @@ only place for a family's own names and logos.)
   MONZA GRAND PRIX") and has the most boards, and three partners seen next most; everyone else fills the gaps.
   Monza: Quillon. Silverstone: Molehill. Monaco: Otterline. Suzuka: Dashadoo. Las Vegas: Zoomane. Jeddah: Skywhisk.
   Singapore: Pixlark. Spa: Cumuloo. São Paulo: Kazooba. Australia: Treadnaut. Austria: Bounda. Bahrain: Froska. Qatar: Otterline
-  again (there are twelve sponsors and thirteen races, so one of them has two).
+  again. Hungary: Kazooba again (there are twelve sponsors and fourteen races, so two of them have two).
 - **One picture for all of it:** `atlasFor` draws sixteen boards (the twelve sponsors, the game's own, and three for
   the circuit's title partner) into one canvas, 2048 px square on High and 1024 on Medium and Low, with mipmaps and
   anisotropic filtering so they read from far off. It is drawn once and kept; only the title partner's three boards
@@ -1308,13 +1319,15 @@ TV or a phone, only in the test browser (the code they run is the same).
    pit lane, which are simply not in the list. Bahrain is three ways: its map file also holds three shorter layouts,
    a karting track and a drag strip; the pit lane and the drag strip are kept as `extras` for the scenery. Qatar is
    two ways: its map file also holds the motorbikes' long-lap lane and pit entry, two older pieces of track, a second
-   pit lane and a kart track; the cars' own pit entry and the pit lane are joined into one `extras` line.)
+   pit lane and a kart track; the cars' own pit entry and the pit lane are joined into one `extras` line. Hungary is
+   two ways as well: its map file also holds a kart centre with a little pit lane of its own and a few short service
+   roads, which are not in the list; the pit lane is kept as an `extra`.)
 3. Write `circuits/<id>.js` (copy `monza.js`): widths, run-off zones, corner names, and `elevation` if the circuit has
    hills or crosses itself on a bridge (see `monaco.js`: heights in metres at points round the lap, joined by slopes and
    rounded off). A street circuit also sets `tightWalls` (keeps the camera between the walls) and lists its `tunnels`.
 4. Write its scenery file, switch it on in `circuits/index.js` (with `time: 'night'` if it is a night race), and add its files to `sw.js` (both lists). That
    is enough for it to join every NEW Extreme championship. (The normal season stays the six in `ROUNDS` in `season.js`:
-   Singapore, Spa, São Paulo, Australia, Austria, Bahrain and Qatar were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
+   Singapore, Spa, São Paulo, Australia, Austria, Bahrain, Qatar and Hungary were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
    the list. Say where its pit box goes with `pit: { side, at }` (see Pit stops), and check it is on a straight.
    The marshal with the chequered flag places itself from the start line and the pit's side (see The chequered flag).
 5. Give it a `backdrop` (see `monaco.js` and the notes at the top of `backdrop.js`): which sky photo, the colour of the
@@ -1752,6 +1765,56 @@ TV or a phone, only in the test browser (the code they run is the same).
   to draw than Bahrain because it has no oases, far fewer rocks and palms, and no tent roofs or tower; its wave roofs,
   masts, flags and the whole city are in the two shared pieces. The grass is one piece more.
 
+## Hungary: the bowl in the hills (`hungary-scenery.js`)
+
+- **The lap** is two OpenStreetMap ways in racing order, clockwise, 4369 m in the game against 4381 m in real life:
+  fourteen corners. The same map file holds the pit lane, a kart centre with a little pit lane of its own and a few
+  short service roads, which are not in the list. The start line is on the main straight in front of the pits, about
+  480 m before Turn 1; the pits are on the right, and the pit lane beside the straight is the map's own.
+- **The hills** are set by hand (`elevation` in `hungary.js`): about 34 m from the floor of the valley (just before
+  Turn 2, and again at Turn 13) to the top of the far hillside at Turn 5. The start straight runs gently downhill to
+  the Turn 1 hairpin; the road climbs through Turns 2 and 3 and up to Turn 4, winds along the hillside to Turn 11,
+  drops across the valley to Turns 12 and 13, and climbs through Turn 14. They are close, not surveyed.
+- **The land** is one mesh made like Austria's. Between the roads it slopes from one road's height to the next, so
+  the middle of the lap is the bowl it really is; away from them it becomes low rolling country (`country`), with a
+  hill of its own for the village (`knoll`). Measured: the land is below the road at every one of 85,000 spots
+  checked across the road and its run-off, all the way round (`tools/test/hungary/land.mjs`).
+- **Dry grass, woods and farmland:** the ground is summer grass in two yellow-greens, darker under the woods (the
+  shared oak-like and slim trees, in patches, with single trees out in the grass). The middle of the lap is kept
+  open, so the far side can be seen across it. Outside the lap, well clear of the road, the land is farmland in
+  blocks (13 by 9 squares of the ground's grid, a grassy track between them): sunflowers, maize, golden stubble or
+  plain grass, chosen by a sum, so the fields are the same every time.
+- **The sunflowers and the maize** are one thing to draw. Each field is a low block standing on the ground (1.8 m
+  for sunflowers, 2.4 m for maize): its top is the crop seen from above, its sides the plants seen from the side.
+  Their one picture (`paintCrops`) is painted in code in four bands. No crop stands nearer than 56 m to a barrier.
+- **The grass terraces** (`TERRACES`): broad steps with the crowd standing along them, on both sides of the run down
+  to Turn 2, of The Climb and of Valley Straight, as on Austria's hillside, with summer shirts and sun hats.
+  Grandstands at eight corners, and a long main grandstand (six stands of twelve rows) opposite the pits.
+- **The paddock** is as at Austria: four blocks of garages with the race-control tower, and a paddock building of
+  dark glass. **The village:** about fifty small houses with red tiled roofs round a church with a square tower, on a
+  hill north-west of the circuit, and six farms out in the fields. All baked into one piece. Plain shapes: nothing is
+  named.
+- **The horizon:** pale hills, nearer hills of dry grass, strips of farmland and woods, and to the west the towers
+  of a big city nearly lost in the haze (the far hills fall away there so that it shows). The sky is the clear one
+  Monaco and São Paulo use.
+- **Names:** the corners go by their numbers, with plain words for the rest (The Climb, Valley Straight, Start
+  Straight). The circuit goes by its village's name, and the map's own names for its ways are left out of the game's
+  file (`keep_names: False`).
+- **Cost:** no more than the heaviest day circuits (`drawn.mjs` with `PERF=1`: the first 85 seconds of a race, 11
+  cars, the processor slowed four times, one run each, all on the same day). No circuit's cars or grip were touched,
+  and no shared file was changed.
+
+  | Circuit, graphics | Work each frame, ms | 95th | 99th | Things drawn each frame, average | Most in any frame | Triangles, average |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Hungary, Medium | 2.99 | 5.5 | 7.5 | 160.7 | 295 | 367,000 |
+  | Suzuka, Medium | 3.03 | 5.7 | 7.2 | 170.7 | 340 | 402,000 |
+  | São Paulo, Medium | 2.97 | 5.5 | 7.1 | 175.3 | 321 | 307,000 |
+  | Austria, Medium | 3.00 | 5.6 | 7.3 | 160.0 | 297 | 337,000 |
+  | Hungary, High | 4.77 | 8.3 | 9.9 | 270.3 | 582 | 631,000 |
+  | Suzuka, High | 5.05 | 8.6 | 10.3 | 311.6 | 538 | 749,000 |
+  | São Paulo, High | 4.89 | 8.2 | 9.8 | 298.6 | 627 | 521,000 |
+  | Austria, High | 5.02 | 8.3 | 10.1 | 291.4 | 624 | 607,000 |
+
 ## The trackside buildings (`trackside.js`, `models/trackside.bin`, `tools/blender/`)
 
 - **Made in Blender, by scripts only**, the same way as the car: the grandstands, the pit building with its
@@ -1781,7 +1844,7 @@ TV or a phone, only in the test browser (the code they run is the same).
     Silverstone; two stair towers and a walkway in sections stretched to fit).
   - Silverstone's and Monaco's pit buildings are their own (the Wing; a block of the town) and were left alone; those
     two circuits have no tower. Nor has Qatar: its long wave roof goes over the whole pit building. Everything else
-    above is on all thirteen circuits.
+    above is on all fourteen circuits.
 - **To rebuild them** (Blender 5.2, never in a window):
   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_trackside.py`
   (add `-- --render "/some/folder"` for Blender's own pictures of each building). It takes a few seconds, prints
@@ -1893,4 +1956,4 @@ TV or a phone, only in the test browser (the code they run is the same).
 
 Circuit maps © OpenStreetMap contributors (ODbL). three.js (MIT). Fonts under the SIL Open Font Licence. Textures, skies
 and tree models from Poly Haven (CC0). Skies: Kloofendal 43d Clear, Farm Field, Qwantani Late Afternoon and Kloofendal
-Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa, Australia and Austria share Farm Field; São Paulo shares Monaco's Kloofendal; Las Vegas, Jeddah, Singapore, Bahrain and Qatar use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, Austria's village, farms and terraces, Bahrain's desert, tower and tent-roofed stands, Qatar's wave roofs, flags and city, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one). Every other sound is made in code: Stage 13's sound upgrade added no recordings, samples or downloads of any kind.
+Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa, Australia and Austria share Farm Field; São Paulo and Hungary share Monaco's Kloofendal; Las Vegas, Jeddah, Singapore, Bahrain and Qatar use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, Austria's village, farms and terraces, Bahrain's desert, tower and tent-roofed stands, Qatar's wave roofs, flags and city, Hungary's village, terraces, sunflowers and maize, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one). Every other sound is made in code: Stage 13's sound upgrade added no recordings, samples or downloads of any kind.

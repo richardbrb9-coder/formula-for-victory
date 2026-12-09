@@ -183,6 +183,19 @@ CIRCUITS = {
         # the pit lane: the cars' own way in, which cuts inside the last corner, then the lane beside the straight
         'extras': {'pitlane': [[1037707300, 196193732]]},
     },
+    'hungary': {
+        'file': 'hungary.json', 'real_length': 4381,
+        # the Grand Prix lap of the circuit near Mogyoród, in a valley among low hills: two ways, clockwise. Along the
+        # start straight and down to the hairpin at Turn 1, up the far side of the valley, round the twisty middle of
+        # the lap along the hillside, and back down to the long last corner. (The pit lane, the kart centre and its
+        # own little pit lane, and the short service roads, whose ways are in the same file, are left out.)
+        'lap': [1333262244, 231328650],
+        # the line: in front of the pit building, about 480 m before the first corner
+        'start': 300,
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (the map's ways carry the circuit's own name, not corners': none is shown)
+        'extras': {'pitlane': [[231417580]]},
+    },
 }
 
 def metres(lat0):
