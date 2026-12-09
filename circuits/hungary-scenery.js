@@ -119,20 +119,31 @@ export function hungaryScenery(ctx) {
             // (dry grass in two colours, in long uneven bands; darker where the woods are, but never right beside the road)
             c.copy(green).lerp(dry, smooth(0.25, 0.6, 0.5 + 0.5 * Math.sin(x * 0.013 - z * 0.019 + 2 * Math.sin(z * 0.005)))).lerp(wood, w * (inside ? 0.12 : 1) * smooth(16, 60, info.road));
             // farmland: outside the lap, well away from the road, the village, the farms and the woods
-            const open = !inside && info.road > 36 && fromEdge(x, z) > 30 && w < 0.3 && (x - VILLAGE[0]) ** 2 + (z - VILLAGE[1]) ** 2 > 200 * 200 && !FARMS.some(([fx, fz]) => (fx - x) ** 2 + (fz - z) ** 2 < 62 * 62);
-            if (open) {
-                const edge = i % BW === 0 || i % BW === BW - 1 || j % BD === 0 || j % BD === BD - 1, kind = edge ? 4 : fieldKind(i, j);
-                farmed[k] = 1; if (kind) c.copy(crops[kind]);
-            }
+            if (!inside && info.road > 36 && fromEdge(x, z) > 30 && w < 0.3 && (x - VILLAGE[0]) ** 2 + (z - VILLAGE[1]) ** 2 > 200 * 200 && !FARMS.some(([fx, fz]) => (fx - x) ** 2 + (fz - z) ** 2 < 62 * 62)) farmed[k] = 1;
             c.offsetHSL(0, 0, (Math.random() - 0.5) * 0.03);
             pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; uv[k * 2] = x / 9; uv[k * 2 + 1] = z / 9;
             if (i < nx && j < nz) { idx[n++] = k; idx[n++] = k + nx + 1; idx[n++] = k + 1; idx[n++] = k + 1; idx[n++] = k + nx + 1; idx[n++] = k + nx + 2; }
         }
-        // (a square of the grid carries a crop only if it lies in a field and all four of its corners are farmland)
-        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-            if (i % BW === BW - 1 || j % BD === BD - 1) continue;
-            const k = j * (nx + 1) + i, kind = fieldKind(i, j);
-            if ((kind === 1 || kind === 2) && farmed[k] && farmed[k + 1] && farmed[k + nx + 1] && farmed[k + nx + 2]) cropOf[j * nx + i] = kind;
+        // Each field is a clean rectangle: where the farmland stops short of a block of the grid (near the road, the woods
+        // or a farm) the field shrinks to the biggest rectangle that still fits, or goes if that is too small. Its edge
+        // is the grassy track; inside it, the field's colour, and the crop if it has one. (Its own dice for the speckle,
+        // so that everything placed after the land comes out as it did before.)
+        const ok = (i, j) => { const k = j * (nx + 1) + i; return farmed[k] && farmed[k + 1] && farmed[k + nx + 1] && farmed[k + nx + 2]; };
+        const paint = (i, j, kind) => { const k = j * (nx + 1) + i; c.copy(crops[kind]).offsetHSL(0, 0, (dice(i + 0.5, j + 0.5) - 0.5) * 0.03); col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; };
+        for (let bj = 0; bj * BD < nz; bj++) for (let bi = 0; bi * BW < nx; bi++) {
+            const ia = bi * BW, ja = bj * BD, iw = Math.min(BW - 1, nx - ia), jd = Math.min(BD - 1, nz - ja);
+            const up = new Array(iw).fill(0); let best = null, area = 0;
+            for (let b = 0; b < jd; b++) {
+                for (let a = 0; a < iw; a++) up[a] = ok(ia + a, ja + b) ? up[a] + 1 : 0;
+                for (let a = 0; a < iw; a++) { let h = Infinity; for (let e = a; e < iw && up[e]; e++) { h = Math.min(h, up[e]); const wd = e - a + 1; if (wd >= 4 && h >= 3 && wd * h > area) { area = wd * h; best = [ia + a, ja + b - h + 1, ia + e, ja + b]; } } }
+            }
+            if (!best) continue;
+            const [ci0, cj0, ci1, cj1] = best, kind = fieldKind(ia, ja);
+            for (let j = cj0; j <= cj1 + 1; j++) for (let i = ci0; i <= ci1 + 1; i++) {
+                const rim = i === ci0 || i === ci1 + 1 || j === cj0 || j === cj1 + 1;
+                if (rim) paint(i, j, 4); else if (kind) paint(i, j, kind);
+            }
+            if (kind === 1 || kind === 2) for (let j = cj0; j <= cj1; j++) for (let i = ci0; i <= ci1; i++) cropOf[j * nx + i] = kind;
         }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
         g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
@@ -152,20 +163,22 @@ export function hungaryScenery(ctx) {
     // --- the crops: each field of sunflowers or maize is one low block, standing on the ground: its top the flower
     // heads (or the maize's tassels) seen from above, its sides the plants seen from the side. All one thing to draw ---
     {
-        const q = new Quads(), V = (i, j, up) => { const k = (j * (nx + 1) + i) * 3; return [gridPos[k], gridPos[k + 1] + up, gridPos[k + 2]]; };
+        const q = new Quads(true), V = (i, j, up) => { const k = (j * (nx + 1) + i) * 3; return [gridPos[k], gridPos[k + 1] + up, gridPos[k + 2]]; };
+        const SIDE = [[0.38, 0.4, 0.34], [0.38, 0.4, 0.34], [0.72, 0.74, 0.66], [0.72, 0.74, 0.66]];
         const has = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz ? cropOf[j * nx + i] : 0;
         for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
             const kind = cropOf[j * nx + i]; if (!kind) continue;
             const { tall, band } = CROPS[kind], vt = 1 - band * 0.25 - 0.004, vb = vt - 0.242, vs = vb - 0.008, v0 = vs - 0.242;
             q.add(V(i, j, tall), V(i + 1, j, tall), V(i, j + 1, tall), V(i + 1, j + 1, tall), [i, vt, i + 1, vt, i, vb, i + 1, vb]);
-            // (a side wherever the next square has no crop, or a different one)
+            // (a side wherever the next square has no crop, or a different one: in shade, darkest at the foot, so that
+            // it reads as plants and not as the wall of a box)
             for (const [di, dj, a, b, u] of [[0, -1, [i + 1, j], [i, j], i], [1, 0, [i + 1, j + 1], [i + 1, j], j], [0, 1, [i, j + 1], [i + 1, j + 1], i], [-1, 0, [i, j], [i, j + 1], j]]) {
                 if (has(i + di, j + dj) === kind) continue;
-                q.add(V(a[0], a[1], -0.4), V(b[0], b[1], -0.4), V(a[0], a[1], tall), V(b[0], b[1], tall), [u, v0, u + 1, v0, u, vs, u + 1, vs]);
+                q.add(V(a[0], a[1], -0.4), V(b[0], b[1], -0.4), V(a[0], a[1], tall), V(b[0], b[1], tall), [u, v0, u + 1, v0, u, vs, u + 1, vs], SIDE);
             }
         }
         if (!q.empty) {
-            const m = q.mesh(new THREE.MeshStandardMaterial({ map: SC.canvasTex(512, 2048, paintCrops), roughness: 1, side: THREE.DoubleSide }));
+            const m = q.mesh(new THREE.MeshStandardMaterial({ map: SC.canvasTex(512, 2048, paintCrops), vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
             m.receiveShadow = true; m.userData.far = 1700; m.userData.noProbe = true; m.userData.crops = true; m.raycast = () => {}; group.add(m);   // (crops: marked for testing)
         }
     }
