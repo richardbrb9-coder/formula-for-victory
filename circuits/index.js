@@ -25,7 +25,9 @@ export const CIRCUITS = [
     { id: 'austria', name: 'Austria', country: 'Austria', flag: '🇦🇹', km: 4.318, blurb: 'A short, fast lap on a steep green hillside in the mountains: uphill to the hairpin at the very top, then downhill nearly all the way, through sweeping bends across the meadows.',
       load: () => import('./austria.js').then(m => m.AUSTRIA) },
     { id: 'bahrain', name: 'Bahrain', country: 'Bahrain', flag: '🇧🇭', km: 5.412, time: 'night', blurb: 'A night race in the desert, under hundreds of floodlights: long straights into hard braking, a tight first corner, and nothing but rocks, sand and palm trees beyond the lights.',
-      load: () => import('./bahrain.js').then(m => m.BAHRAIN) }
+      load: () => import('./bahrain.js').then(m => m.BAHRAIN) },
+    { id: 'qatar', name: 'Qatar', country: 'Qatar', flag: '🇶🇦', km: 5.419, time: 'night', blurb: 'A fast, flowing night race on the edge of the desert: sweeping curves under lights as bright as day, wide traps of sand, and a new city\'s towers glowing on the horizon.',
+      load: () => import('./qatar.js').then(m => m.QATAR) }
 ];
 // a small picture of a circuit's shape for the menus (only for circuits that are ready)
 export const OUTLINES = {};

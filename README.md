@@ -22,7 +22,17 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**A new circuit, Bahrain (this version, v39):** the twelfth circuit is the game's first desert track, and its fourth
+**A new circuit, Qatar (this version, v40):** the thirteenth circuit is the game's second desert track and its fifth
+night race, and it is made to feel like a different place from Bahrain: 5.4 km, sixteen corners, raced clockwise under
+lights so bright and so even that the road looks as it does by day. A start straight a kilometre long, then one
+sweeping curve after another with only one slow corner (the hairpin at Turn 6), wide traps of sand outside every
+bend, and strips of watered green grass beside the road. Flat, pale, smooth sand all round; a long, low pit building
+under a white roof that rises and falls like a wave, with the main grandstand opposite under another; floodlight
+masts in facing pairs; rows of flags; and to the south the towers of a new city, full of lights, which the City
+Straight points straight at. It joins every new Extreme championship, and has its own trophy and records. See
+"Qatar: the bright desert" below.
+
+**A new circuit, Bahrain (v39):** the twelfth circuit is the game's first desert track, and its fourth
 night race: 5.4 km, fifteen corners, raced clockwise under rows of bright floodlights. A long start straight into a
 tight first corner, a climb to a tricky downhill hairpin (Turn 10), a fast sweep up over the highest ground, then two
 long straights back to the pits. Sand, stones, low rocks, scrub and palm groves all round, tent-roofed grandstands, a
@@ -90,13 +100,13 @@ trophy cabinet, a records board for every circuit, and a marshal waving the cheq
 its team's colours, a race can begin with optional qualifying, and there is a new card game, Driver Cards.
 **Phase 4:** a championship season across all the circuits, a main menu with Championship, Quick
 race and Time trial, a How to play screen, Settings (with a volume control), and a crowd, countdown and fanfare made in
-code. The twelve circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
+code. The thirteen circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
 bridge), Las Vegas (a street circuit, always raced at night), Jeddah (the fastest street circuit, by the sea, also
 always at night), Singapore (a night race through the city), Spa (seven kilometres through the hills), São Paulo (a
 short, hilly lap in a bowl, raced anticlockwise), Australia (flat and fast round a lake in a park), Austria (a
-short, fast lap up and down a steep green hillside in the mountains) and Bahrain (a floodlit night race in the stony
-desert). The normal championship is still six races; the
-Extreme championship has all twelve.
+short, fast lap up and down a steep green hillside in the mountains), Bahrain (a floodlit night race in the stony
+desert) and Qatar (a fast, flowing night race on pale sand at the edge of a new city). The normal championship is
+still six races; the Extreme championship has all thirteen.
 
 ## How it fits together
 
@@ -133,7 +143,8 @@ Extreme championship has all twelve.
 | `circuits/saopaulo*.js` | São Paulo: the same three files. A hilly bowl on the edge of a giant city: real climbs and drops, lakes in the infield, tower blocks, hillsides of little painted houses, palms |
 | `circuits/australia*.js` | Australia: the same three files. Flat park roads round a big lake: sailing boats, rows of palms, gum trees, a wall of glass towers across the park |
 | `circuits/bahrain*.js` | Bahrain: the same three files. A floodlit night race in a flat, stony desert: rows of floodlight masts, tent-roofed grandstands, a tall tower by the start, palm groves, a drag strip, a far-off town's lights |
-| `circuits/desert.js` | The desert, made to be used again by any later desert circuit: the sandy, stony land with its dunes, the dusty edge of the road, rocks, scrub and palm groves round pools, rows of floodlight masts, and tent-roofed grandstands (see "Bahrain: the desert at night") |
+| `circuits/qatar*.js` | Qatar: the same three files. A fast night race on flat, pale sand at the edge of a new city: floodlight masts in facing pairs, strips of watered grass, wave roofs over the pits and the main grandstand, rows of flags, a city of lit towers and cranes to the south |
+| `circuits/desert.js` | The desert, made to be used again by any later desert circuit (Qatar is the second to use it): the sandy, stony land with its dunes, the dusty edge of the road, rocks, scrub and palm groves round pools, rows of floodlight masts, and tent-roofed grandstands (see "Bahrain: the desert at night") |
 | `circuits/austria*.js` | Austria: the same three files. A steep green hillside in the mountains: real climbs and drops, meadows, pine forest, grass terraces for the crowd, a village and farms in the valley, a ring of mountains on the horizon |
 | `circuits/common.js` | Scenery parts the newer circuits share: grandstand lists, boards, a pit lane ribbon, the podium stand, what each block of a row of pit buildings is given (`pitRowOptions`) |
 | `sponsors.js`, `circuits/dressing.js` | The twelve made-up trackside sponsors (names, colours, marks, who sponsors which race, the one picture they share), and where their banners, boards and painted logos go round a circuit |
@@ -297,9 +308,10 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 - **Ten races on a tablet.** The season's table has a column for every race. From nine races up its screens are marked
   `long` (`longSeason` in `championship.js`): on a screen up to 1180 px wide the table gets more of the width, so the
   driver's name and the YOU tag always fit, and under 900 px the list of races goes above the table. The circuit
-  picker (`.circuit-grid` in `style.css`) shows the circuits five across on a laptop. With twelve circuits (since v39)
-  that is two full rows and a last row of two, which line up from the left; four across and three across are full
-  rows. The rules that moved a single left-over card to the middle when there were eleven or ten are still there.
+  picker (`.circuit-grid` in `style.css`) shows the circuits five across on a laptop. With thirteen circuits (since v40)
+  that is two full rows and a last row of three, which line up from the left; four across and three across each leave
+  one card over (with three across it is moved to the middle; with four it stays at the left). The rules that moved a
+  left-over card to the middle when there were eleven or ten are still there.
 - It looks different so nobody mixes the two up: a purple-to-pink 🔥 EXTREME badge on its screens, on the racing
   screen (under the lap count) and on the results; its own gold trophy in the cabinet, **Extreme champion**
   (`extreme_champion`; winning it also gives **Champion** if you have not got it); your best finish at each level
@@ -800,7 +812,8 @@ only place for a family's own names and logos.)
   below: each circuit has a title partner, which names the race on the start gantry and the footbridges ("QUILLON
   MONZA GRAND PRIX") and has the most boards, and three partners seen next most; everyone else fills the gaps.
   Monza: Quillon. Silverstone: Molehill. Monaco: Otterline. Suzuka: Dashadoo. Las Vegas: Zoomane. Jeddah: Skywhisk.
-  Singapore: Pixlark. Spa: Cumuloo. São Paulo: Kazooba. Australia: Treadnaut. Austria: Bounda. Bahrain: Froska.
+  Singapore: Pixlark. Spa: Cumuloo. São Paulo: Kazooba. Australia: Treadnaut. Austria: Bounda. Bahrain: Froska. Qatar: Otterline
+  again (there are twelve sponsors and thirteen races, so one of them has two).
 - **One picture for all of it:** `atlasFor` draws sixteen boards (the twelve sponsors, the game's own, and three for
   the circuit's title partner) into one canvas, 2048 px square on High and 1024 on Medium and Low, with mipmaps and
   anisotropic filtering so they read from far off. It is drawn once and kept; only the title partner's three boards
@@ -819,7 +832,7 @@ only place for a family's own names and logos.)
   - **hoardings on posts** a little way past the end of a few grandstands (clear of the roof; not on the street
     circuits, where buildings stand right behind the stands), and the race's name on the **start gantry** and on
     the **footbridges** (Monza, Silverstone).
-- **Night races** (Las Vegas, Jeddah, Singapore, Bahrain): the boards are lit from inside. Their picture is also their glow,
+- **Night races** (Las Vegas, Jeddah, Singapore, Bahrain, Qatar): the boards are lit from inside. Their picture is also their glow,
   which the race turns up in the dark as it does for lit windows.
 - **It is five things to draw**, however many boards there are (about 1,500 to 3,100 a circuit, some 3,000 to 6,400
   triangles): the lit faces, their dark backs and posts, the painted logos, and the 300/200/100 boards with their
@@ -1293,13 +1306,15 @@ TV or a phone, only in the test browser (the code they run is the same).
    Singapore is 99 short pieces of street, Spa 30, São Paulo 25, Australia 30. It stops if any way is left over.
    Austria is a list of 14 ways, like Monza: the same map file also holds a short loop, a motorbikes' chicane and the
    pit lane, which are simply not in the list. Bahrain is three ways: its map file also holds three shorter layouts,
-   a karting track and a drag strip; the pit lane and the drag strip are kept as `extras` for the scenery.)
+   a karting track and a drag strip; the pit lane and the drag strip are kept as `extras` for the scenery. Qatar is
+   two ways: its map file also holds the motorbikes' long-lap lane and pit entry, two older pieces of track, a second
+   pit lane and a kart track; the cars' own pit entry and the pit lane are joined into one `extras` line.)
 3. Write `circuits/<id>.js` (copy `monza.js`): widths, run-off zones, corner names, and `elevation` if the circuit has
    hills or crosses itself on a bridge (see `monaco.js`: heights in metres at points round the lap, joined by slopes and
    rounded off). A street circuit also sets `tightWalls` (keeps the camera between the walls) and lists its `tunnels`.
 4. Write its scenery file, switch it on in `circuits/index.js` (with `time: 'night'` if it is a night race), and add its files to `sw.js` (both lists). That
    is enough for it to join every NEW Extreme championship. (The normal season stays the six in `ROUNDS` in `season.js`:
-   Singapore, Spa, São Paulo, Australia, Austria and Bahrain were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
+   Singapore, Spa, São Paulo, Australia, Austria, Bahrain and Qatar were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
    the list. Say where its pit box goes with `pit: { side, at }` (see Pit stops), and check it is on a straight.
    The marshal with the chequered flag places itself from the start line and the pit's side (see The chequered flag).
 5. Give it a `backdrop` (see `monaco.js` and the notes at the top of `backdrop.js`): which sky photo, the colour of the
@@ -1340,7 +1355,7 @@ TV or a phone, only in the test browser (the code they run is the same).
 - The scenery's ground must follow both roads. Suzuka's is level with each road beside it, and where two roads are
   close the lower one wins, so it runs in a cutting and the upper one crosses it between concrete walls.
 
-## A night circuit (Las Vegas, Jeddah, Singapore, Bahrain)
+## A night circuit (Las Vegas, Jeddah, Singapore, Bahrain, Qatar)
 
 - `time: 'night'` in the circuit's data makes it a night race, always (the set-up screen shows Day and Sunset greyed
   out). Its `backdrop.looks` are then `night`, `cloudy`, `rain` and `snow`: the same floodlit street under each sky.
@@ -1678,6 +1693,65 @@ TV or a phone, only in the test browser (the code they run is the same).
   roofs are one piece; the light on the road is one piece for the whole lap; the dusty verge is one piece; and the
   paddock's apron, the pit lane and the drag strip are one piece of tarmac, each painted its own shade.
 
+## Qatar: the bright desert (`qatar-scenery.js`, `desert.js`)
+
+- **The lap** is two OpenStreetMap ways in racing order, clockwise, 5417 m in the game against 5419 m in real life:
+  sixteen corners. The same map file holds the motorbikes' long-lap lane and their pit entry, two older pieces of
+  track, a second pit lane and a kart track, which are not in the list. The start line is on the main straight in
+  front of the pits, about 540 m before Turn 1 (the straight is a little over a kilometre long); the pits are on the
+  right. The pit lane is the cars' own way in, which leaves the track before the last corner and cuts inside it, and
+  the lane beside the straight, joined into one line.
+- **Flat:** `elevation` in `qatar.js` rises and falls by under a metre and a half all the way round (1.65 m to 3.07 m).
+- **The second desert, made to look like a different place from Bahrain** with the same parts from `desert.js`:
+
+  | | Bahrain | Qatar |
+  | --- | --- | --- |
+  | Sand | orange-brown, stony flats in two colours, dunes in fields | pale and smooth, low dunes nearly everywhere (`colours`, `cover`, `tile`) |
+  | Rocks, scrub, palms | 300 rocks and outcrops, 1500 bushes, five oases, rows of palms | 36 rocks, 520 bushes, one neat row of palms behind the paddock, no oases |
+  | Beside the road | pale asphalt everywhere | watered green grass (`runoff: { surface: 'grass' }`), sand traps outside every corner |
+  | Floodlights | one tall mast every 78 m, on alternate sides, three rows of lamps | a pair of masts facing each other every 58 m, lower, one long bar of lamps (`both`, `wide`, `rows`); whiter, stronger light, and the sand lit much further out (`reach`) |
+  | Pits and main grandstand | the usual buildings, with a tall square tower | both under long white roofs that rise and fall like waves |
+  | Corner grandstands | white tent roofs | the usual steel roofs, in maroon |
+  | Horizon | rocky ridges, a far-off town | flat, with a city of lit towers close by to the south, cranes, and the lamps of the road there |
+
+- **What `desert.js` gained for it** (each with a default that leaves Bahrain exactly as it was: its pictures before
+  and after are the same, pixel for pixel): `desertLand` takes `colours` (another desert's own shades), `cover` (how
+  much more of the land is dune field) and `tile` (how big the sand picture is laid: bigger looks smoother);
+  `floodMasts` takes `both` (a mast on each side at every place, lighting the road evenly from both), and `wide` and
+  `rows` for the shape of the rack of lamps.
+- **The grass** is the game's ordinary `grass` run-off (so the cars behave on it as on any other circuit's grass), laid
+  over the sand as one piece for the whole lap in `qatar-scenery.js`. The sand traps are the ordinary `gravel`.
+- **The wave roofs** (`waveRoof` in `qatar-scenery.js`) are plain shapes in the circuit's two shared pieces (one lit,
+  one glowing): two folded strips whose height follows a sine wave along the road, a line of light along the edge
+  nearest the track, lamps underneath, slim columns, and each end sweeping down. The pit building carries no
+  race-control tower here. The main grandstand is eight ordinary stands without their own roofs, drawn as one.
+- **The city** is fifteen towers, three cranes and a road's two lines of lamps, 900 to 1300 m south of the last corner,
+  all in the same two shared pieces, so they cost nothing more to draw. The same towers stand there in every race
+  (they have a number generator of their own). The painted horizon carries on the skyline behind them.
+- **Names:** the corners go by their numbers, as they do in real life, with plain words for the straights (Start
+  Straight, Desert Straight, Back Straight, City Straight). The map's own names for its ways are left out of the
+  game's file (`keep_names: False`). The flags on the poles are the country's own flag.
+- **Measured:** the land, the verge and the grass are below the road at every one of 62,000 spots checked across the
+  road and its run-off, all the way round (the closest, the grass, is 3.5 cm below).
+- **Cost:** less than the other night circuits (`drawn.mjs` with `PERF=1`: the first 85 seconds of a race, 11 cars,
+  the processor slowed four times, all on the same day; Bahrain's two rows are from an earlier, busier batch of runs).
+
+  | Circuit, graphics | Work each frame, ms | 95th | 99th | Things drawn each frame, average | Most in any frame | Triangles, average |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Qatar, Medium | 2.93 | 5.5 | 6.9 | 160.0 | 286 | 369,000 |
+  | Jeddah, Medium | 3.46 | 6.1 | 7.7 | 187.0 | 302 | 274,000 |
+  | Bahrain, Medium | 3.23 | 6.0 | 7.8 | 174.3 | 309 | 404,000 |
+  | Qatar, High | 5.21 | 9.5 | 11.0 | 291.8 | 536 | 621,000 |
+  | Jeddah, High | 6.65 | 11.1 | 13.6 | 342.7 | 635 | 467,000 |
+  | Bahrain, High | 6.51 | 11.3 | 13.3 | 321.9 | 582 | 750,000 |
+
+  Over the first 115 seconds, which takes in the whole lap and the view of the city: Qatar draws
+  155.2 things a frame on Medium (3.23 ms) against Jeddah's 183.5 (4.03 ms), and 265.2 on High (5.23 ms) against
+  Jeddah's 324.8 (6.38 ms). A second pair of High runs gave 5.38 ms against 5.93 ms. (The times move by half a
+  millisecond from one run to the next; the counts of things drawn are the same every time.) Qatar has fewer things
+  to draw than Bahrain because it has no oases, far fewer rocks and palms, and no tent roofs or tower; its wave roofs,
+  masts, flags and the whole city are in the two shared pieces. The grass is one piece more.
+
 ## The trackside buildings (`trackside.js`, `models/trackside.bin`, `tools/blender/`)
 
 - **Made in Blender, by scripts only**, the same way as the car: the grandstands, the pit building with its
@@ -1706,7 +1780,8 @@ TV or a phone, only in the test browser (the code they run is the same).
     columns of lamps and the name board are as before), and the **footbridge** (`SC.footbridge`: Monza and
     Silverstone; two stair towers and a walkway in sections stretched to fit).
   - Silverstone's and Monaco's pit buildings are their own (the Wing; a block of the town) and were left alone; those
-    two circuits have no tower. Everything else above is on all twelve circuits.
+    two circuits have no tower. Nor has Qatar: its long wave roof goes over the whole pit building. Everything else
+    above is on all thirteen circuits.
 - **To rebuild them** (Blender 5.2, never in a window):
   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_trackside.py`
   (add `-- --render "/some/folder"` for Blender's own pictures of each building). It takes a few seconds, prints
@@ -1818,4 +1893,4 @@ TV or a phone, only in the test browser (the code they run is the same).
 
 Circuit maps © OpenStreetMap contributors (ODbL). three.js (MIT). Fonts under the SIL Open Font Licence. Textures, skies
 and tree models from Poly Haven (CC0). Skies: Kloofendal 43d Clear, Farm Field, Qwantani Late Afternoon and Kloofendal
-Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa, Australia and Austria share Farm Field; São Paulo shares Monaco's Kloofendal; Las Vegas, Jeddah, Singapore and Bahrain use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, Austria's village, farms and terraces, Bahrain's desert, tower and tent-roofed stands, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one). Every other sound is made in code: Stage 13's sound upgrade added no recordings, samples or downloads of any kind.
+Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa, Australia and Austria share Farm Field; São Paulo shares Monaco's Kloofendal; Las Vegas, Jeddah, Singapore, Bahrain and Qatar use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, Austria's village, farms and terraces, Bahrain's desert, tower and tent-roofed stands, Qatar's wave roofs, flags and city, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one). Every other sound is made in code: Stage 13's sound upgrade added no recordings, samples or downloads of any kind.

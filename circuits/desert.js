@@ -1,6 +1,6 @@
 // Formula for Victory: the DESERT. Scenery parts for any circuit that stands in a dry, stony desert (the first is
-// Bahrain; a later one only has to call these from its own scenery file). All made in code, plus the game's own sand
-// picture and the palm that scenery.js paints. Nothing is downloaded and nothing is named.
+// Bahrain, the second Qatar; a later one only has to call these from its own scenery file). All made in code, plus
+// the game's own sand picture and the palm that scenery.js paints. Nothing is downloaded and nothing is named.
 //   desertLand(ctx, options)    the ground: one mesh that follows the road's heights (as at Spa and in Austria), stony
 //                               flats in two colours and fields of low dunes away from the road, hollows for pools of
 //                               water. At night it is bright beside the road and fades into the dark beyond the lights.
@@ -37,12 +37,15 @@ const hash = (x, z) => { const q = Math.sin(x * 12.9898 + z * 78.233) * 43758.54
 //  is), verge, flatBeyond(sample, side) (how far beyond its wall the ground beside the road is kept level with it),
 //  night (true: dark beyond the lights), reach [metres from the road where the light begins to fade, where it is gone],
 //  dunes (how high the dunes are, metres), dunesFrom [metres from the road where they begin, where they are full
-//  height], wind (the direction the dunes' crests lie across, radians), pools [[x, z, radius], ...] (hollows for water).
+//  height], wind (the direction the dunes' crests lie across, radians), pools [[x, z, radius], ...] (hollows for water),
+//  colours (sand, dune, stone and dark, as in DESERT: another desert's own shades), cover (how much more of the land is
+//  dune field and how much less is stony flat: 0 as at first, up to about 0.4 for dunes nearly everywhere), tile (how
+//  many metres one copy of the sand picture covers: more for smoother-looking sand).
 //  Returns { ground(x, z), light(x, z), beside(x, z), fromEdge(x, z), infield(x, z), dune(x, z), box, pools }.
 // =====================================================================
 export function desertLand(ctx, o = {}) {
     const { T, group } = ctx, { samples, N } = T;
-    const { cell = 12, margin = 360, drop = 0.14, verge = 2, flatBeyond = () => verge + 17, night = ctx.circuit.time === 'night', reach = [50, 300], dunes = 7, dunesFrom = [50, 190], wind = 0.6, pools = [] } = o;
+    const { cell = 12, margin = 360, drop = 0.14, verge = 2, flatBeyond = () => verge + 17, night = ctx.circuit.time === 'night', reach = [50, 300], dunes = 7, dunesFrom = [50, 190], wind = 0.6, pools = [], colours = DESERT, cover = 0, tile = 7 } = o;
     const TB = T.box, x0 = TB.minX - margin, z0 = TB.minZ - margin, nx = Math.ceil((TB.maxX - TB.minX + 2 * margin) / cell), nz = Math.ceil((TB.maxZ - TB.minZ + 2 * margin) / cell), x1 = x0 + nx * cell, z1 = z0 + nz * cell;
     const fromEdge = (x, z) => Math.min(x - x0, x1 - x, z - z0, z1 - z);
     const ix = []; for (let i = 0; i < N; i += 5) ix.push(i);            // (for the height of the land between the roads: every fifth sample)
@@ -54,7 +57,7 @@ export function desertLand(ctx, o = {}) {
     const cw = Math.cos(wind), sw = Math.sin(wind);
     const dune = (x, z) => {
         const u = x * cw + z * sw, v = -x * sw + z * cw;
-        const field = smooth(0.5, 0.74, 0.5 + 0.5 * Math.sin(x * 0.0062 + 1.3) * Math.cos(z * 0.0055 + 0.4) + 0.2 * Math.sin((x - z) * 0.0101 + 2));
+        const field = smooth(0.5 - cover, 0.74 - cover, 0.5 + 0.5 * Math.sin(x * 0.0062 + 1.3) * Math.cos(z * 0.0055 + 0.4) + 0.2 * Math.sin((x - z) * 0.0101 + 2));
         let t = u / 96 + 0.42 * Math.sin(v / 150 + 0.7) + 0.15 * Math.sin(v / 47); t -= Math.floor(t);
         const crest = t < 0.72 ? smooth(0, 0.72, t) : smooth(1, 0.72, t);
         return [field, field * (0.22 + 0.78 * crest) * (0.7 + 0.3 * Math.sin(v / 210 + 2.2))];
@@ -86,7 +89,7 @@ export function desertLand(ctx, o = {}) {
     // the hollows for the pools: each is dug a little below the land at its middle, and the water lies just under the rim
     const ponds = pools.map(([x, z, r]) => ({ x, z, r, y: land(x, z) - 0.2 }));
     const W = nx + 1, count = W * (nz + 1), pos = new Float32Array(count * 3), col = new Float32Array(count * 3), uv = new Float32Array(count * 2), lit = new Float32Array(count), idx = new Uint32Array(nx * nz * 6), info = {};
-    const { sand, dune: gold, stone, dark } = DESERT;
+    const { sand, dune: gold, stone, dark } = colours;
     let n = 0;
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
         const x = x0 + i * cell, z = z0 + j * cell, k = j * W + i; let y = land(x, z, info);
@@ -95,7 +98,7 @@ export function desertLand(ctx, o = {}) {
         const patch = smooth(0.35, 0.65, 0.5 + 0.5 * Math.sin(x * 0.0061 + 2.1) * Math.sin(z * 0.0053 + 0.3) + 0.25 * Math.sin((x + z) * 0.013)), nearRoad = smooth(60, 16, info.road), f = Math.max(info.field, nearRoad * 0.6), speck = 0.94 + 0.12 * hash(i, j);
         const k2 = night ? 1 - smooth(reach[0], reach[1], info.dist) : 1; lit[k] = k2;
         for (let c = 0; c < 3; c++) { const flat = stone[c] + (sand[c] - stone[c]) * patch, v = (flat + (gold[c] - flat) * f) * speck; col[k * 3 + c] = v * (k2 + (1 - k2) * dark[c]); }
-        pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; uv[k * 2] = x / 7; uv[k * 2 + 1] = z / 7;
+        pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; uv[k * 2] = x / tile; uv[k * 2 + 1] = z / tile;
         if (i < nx && j < nz) { idx[n++] = k; idx[n++] = k + W; idx[n++] = k + 1; idx[n++] = k + 1; idx[n++] = k + W; idx[n++] = k + W + 1; }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -259,38 +262,44 @@ function scrubPicture() {
 //  light they throw on the road: one see-through layer over the road and its run-off, nearly even all the way round
 //  (a tall mast lights a long stretch, unlike a street lamp), a little brighter under each mast.
 //  options: every (metres between masts), height, place(d, side) -> how far beyond the wall this mast stands, or null
-//  for none on that side (the other side is then tried), props and glow (Quads to add the steel and the lamps to).
+//  for none on that side (the other side is then tried), props and glow (Quads to add the steel and the lamps to),
+//  both (true: a mast on each side at every place, facing each other, instead of one on alternate sides), wide and rows
+//  (the rack of lamps: how wide it is in metres, and how many rows of lamps it carries).
 //  Returns the list of masts: [metres round the lap, side, x, z, height].
 // =====================================================================
-export function floodMasts(ctx, { every = 78, height = 27, place = () => 2.6, props, glow, pools = true, strength = 0.5 } = {}) {
-    const { T, group } = ctx, { samples, N, trackLen: L } = T, noUv = () => [0, 0, 0, 0], masts = [];
+export function floodMasts(ctx, { every = 78, height = 27, place = () => 2.6, props, glow, pools = true, strength = 0.5, both = false, wide = 4.6, rows = 3 } = {}) {
+    const { T, group } = ctx, { samples, N, trackLen: L } = T, noUv = () => [0, 0, 0, 0], masts = [], lamps = [];
     const steel = [0.33, 0.35, 0.39], dark = [0.14, 0.15, 0.17], white = [2.3, 2.2, 2.0];
     const count = Math.round(L / every), step = L / count;
     for (let k = 0; k < count; k++) {
-        const d = (k + 0.5) * step, s = T.sampleAt(d); let side = k % 2 ? 1 : -1, out = place(d, side);
-        if (out == null) { side = -side; out = place(d, side); if (out == null) continue; }
-        const p = T.pathAt(d, side * (wallOf(s, side) + out), 0), H = height + (out > 12 ? 7 : 0), hd = p.heading + (side > 0 ? Math.PI : 0), y0 = p.y - 4;
-        // (hd: the rack faces the road. Its own x runs along the track, its own z away from the road.)
-        const c = Math.cos(hd), sn = Math.sin(hd), P = (lx, y, lz) => [p.x + lx * c + lz * sn, p.y + y, p.z - lx * sn + lz * c];
-        props.box(p.x, p.z, hd, 0.7, 0.7, y0, p.y + H * 0.5, noUv, steel, false, [0.8, 1, 0.8]); props.box(p.x, p.z, hd, 0.5, 0.5, p.y + H * 0.5, p.y + H, noUv, steel, false, [1, 1, 0.8]);
-        // the rack: a dark frame leaning out towards the track, three rows of lamps on its face
-        const w = 4.6, top = H + 1.5, bot = H - 1.7, lean = 0.9;
-        props.add(P(-w / 2, bot, 0.06), P(w / 2, bot, 0.06), P(-w / 2, top, -lean + 0.06), P(w / 2, top, -lean + 0.06), undefined, dark);
-        for (let r = 0; r < 3; r++) { const a = (r + 0.12) / 3, b = (r + 0.88) / 3, ya = bot + (top - bot) * a, yb = bot + (top - bot) * b, za = -lean * a - 0.05, zb = -lean * b - 0.05; glow.add(P(-w / 2 + 0.25, ya, za), P(w / 2 - 0.25, ya, za), P(-w / 2 + 0.25, yb, zb), P(w / 2 - 0.25, yb, zb), undefined, white); }
-        masts.push([d, side, p.x, p.z, H]);
+        const d = (k + 0.5) * step, s = T.sampleAt(d), stood = [];
+        for (let side of both ? [1, -1] : [k % 2 ? 1 : -1]) {
+            let out = place(d, side);
+            if (out == null) { if (both) continue; side = -side; out = place(d, side); if (out == null) continue; }
+            const p = T.pathAt(d, side * (wallOf(s, side) + out), 0), H = height + (out > 12 ? 7 : 0), hd = p.heading + (side > 0 ? Math.PI : 0), y0 = p.y - 4;
+            // (hd: the rack faces the road. Its own x runs along the track, its own z away from the road.)
+            const c = Math.cos(hd), sn = Math.sin(hd), P = (lx, y, lz) => [p.x + lx * c + lz * sn, p.y + y, p.z - lx * sn + lz * c];
+            props.box(p.x, p.z, hd, 0.7, 0.7, y0, p.y + H * 0.5, noUv, steel, false, [0.8, 1, 0.8]); props.box(p.x, p.z, hd, 0.5, 0.5, p.y + H * 0.5, p.y + H, noUv, steel, false, [1, 1, 0.8]);
+            // the rack: a dark frame leaning out towards the track, rows of lamps on its face (three, unless told otherwise)
+            const w = wide, top = H + 1.5, bot = H - 1.7, lean = 0.9;
+            props.add(P(-w / 2, bot, 0.06), P(w / 2, bot, 0.06), P(-w / 2, top, -lean + 0.06), P(w / 2, top, -lean + 0.06), undefined, dark);
+            for (let r = 0; r < rows; r++) { const a = (r + 0.12) / rows, b = (r + 0.88) / rows, ya = bot + (top - bot) * a, yb = bot + (top - bot) * b, za = -lean * a - 0.05, zb = -lean * b - 0.05; glow.add(P(-w / 2 + 0.25, ya, za), P(w / 2 - 0.25, ya, za), P(-w / 2 + 0.25, yb, zb), P(w / 2 - 0.25, yb, zb), undefined, white); }
+            masts.push([d, side, p.x, p.z, H]); stood.push(side);
+        }
+        if (stood.length) lamps.push([d, stood.length > 1 ? 0 : stood[0]]);   // (where the light comes from: one side, or 0 for a pair lighting the road from both)
     }
-    if (pools && masts.length) {
+    if (pools && lamps.length) {
         const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
         mat.userData.lightPools = true;
-        const COLS = 6, sorted = masts.slice().sort((a, b) => a[0] - b[0]), nearest = d => { let best = 0, bd = 1e9; sorted.forEach((m, i) => { const e = Math.abs(wrapD(d - m[0], L)); if (e < bd) { bd = e; best = i; } }); return [-1, 0, 1].map(j => sorted[(best + j + sorted.length) % sorted.length]); };
+        const COLS = 6, sorted = lamps.slice().sort((a, b) => a[0] - b[0]), nearest = d => { let best = 0, bd = 1e9; sorted.forEach((m, i) => { const e = Math.abs(wrapD(d - m[0], L)); if (e < bd) { bd = e; best = i; } }); return [-1, 0, 1].map(j => sorted[(best + j + sorted.length) % sorted.length]); };
         const spread = (every * 0.62) ** 2 * 2;
         for (let i0 = 0; i0 < N; i0 += N) {   // (the whole lap in one piece, always drawn: one thing to draw, not one for each stretch in sight)
             const g = new Geo(4), i1 = Math.min(N, i0 + N);
             for (let i = i0; i <= i1; i += 2) {
-                const s = samples[i % N], base = g.count, lamps = nearest(s.d);
+                const s = samples[i % N], base = g.count, close = nearest(s.d);
                 for (let j = 0; j <= COLS; j++) {
                     const lat = -s.wr + (s.wl + s.wr) * j / COLS; let a = 0.16;
-                    for (const [ld, side] of lamps) { const dd = wrapD(s.d - ld, L), cx = side * s.hw * 0.5; a += strength * Math.exp(-(dd * dd) / spread) * (0.55 + 0.45 * Math.exp(-((lat - cx) ** 2) / (s.hw * s.hw * 2.4))); }
+                    for (const [ld, side] of close) { const dd = wrapD(s.d - ld, L), cx = side * s.hw * 0.5; a += strength * Math.exp(-(dd * dd) / spread) * (0.55 + 0.45 * Math.exp(-((lat - cx) ** 2) / (s.hw * s.hw * 2.4))); }
                     g.pos.push(s.p.x + s.n.x * lat, s.p.y + 0.05, s.p.z + s.n.z * lat); g.col.push(0.25, 0.24, 0.215, Math.min(0.6, a)); g.uv.push(0, 0);
                 }
                 if (i > i0) g.quadRow(base - COLS - 1, base, COLS + 1, false);

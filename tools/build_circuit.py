@@ -168,6 +168,21 @@ CIRCUITS = {
         'keep_names': False,          # (the map's ways carry the circuit's layouts' names, not corners': none is shown)
         'extras': {'pitlane': [[187123422]], 'dragstrip': [[1251965004, 1251965005, 1251965000, 271528411]]},
     },
+    'qatar': {
+        'file': 'qatar.json', 'real_length': 5419,
+        # the Grand Prix lap of the circuit at Lusail, in the flat desert north of the city: two ways, clockwise. Round
+        # the last corner and along the start straight, then the long way round through the sweeping curves. (The
+        # motorbikes' long-lap lane and their pit entry, two older pieces of track, a second pit lane and the kart
+        # track, whose ways are in the same file, are left out.)
+        'lap': [1553605580, 152483595],
+        # the line: in front of the pit building, about 450 m before the first corner (the lap's first way starts
+        # before the last corner, so the line is a long way along it)
+        'start': 800,
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (the map's ways carry the circuit's name and a series' name, not corners': none is shown)
+        # the pit lane: the cars' own way in, which cuts inside the last corner, then the lane beside the straight
+        'extras': {'pitlane': [[1037707300, 196193732]]},
+    },
 }
 
 def metres(lat0):
