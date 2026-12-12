@@ -236,7 +236,10 @@ const TREE_TYPES = {
     // a tall palm and a gum tree (a eucalyptus), painted in code the same way: see paintPalms and paintGums. São Paulo
     // has the palms; Australia's park has both.
     palm: { frame: 11, bottom: 0.11, grow: 1, paint: paintPalms },
-    gum: { frame: 15, bottom: 0.15, grow: 1, paint: paintGums }
+    gum: { frame: 15, bottom: 0.15, grow: 1, paint: paintGums },
+    // an umbrella pine (a stone pine): a tall bare trunk under a wide, flat-bottomed crown, painted in code the same
+    // way: see paintUmbrellas. Barcelona's hillsides have these.
+    umbrella: { frame: 13, bottom: 0.13, grow: 1, paint: paintUmbrellas }
 };
 // Shared by the two painters below: each of the picture's eight parts (four across, two down) is one tree seen from
 // one direction. 'draw' is given a brush that works in metres, with the foot of the tree at (0, 0) and up as +y.
@@ -302,6 +305,27 @@ function paintGums(x, W, H) {
         }
         leaves(bunches, [[78, 106, 80], [96, 124, 90], [118, 142, 100], [70, 98, 76]], 0);      // the bunches of leaves
         leaves(bunches.filter((b, i) => i % 2 === 0).map(([bx, by, r]) => [bx + 0.2, by + r * 0.35, r * 0.5]), [[150, 170, 122], [134, 156, 112]], 0);   // lit tips
+    });
+}
+// The umbrella pine's picture: a tall, bare, reddish trunk that forks near the top into a few limbs, holding up a wide
+// crown shaped like an open umbrella: flat and dark underneath, domed and sunlit on top.
+function paintUmbrellas(x, W, H) {
+    paintEight(x, W, H, 13, 20261212, (x, rnd) => {
+        const tall = 5.2 + rnd() * 1.8, lean = (rnd() - 0.5) * 1.2, half = 3.9 + rnd() * 1.2, dome = 3.2 + rnd() * 0.9, fork = tall * (0.6 + rnd() * 0.1), tx = t => lean * t * t, cx = tx(1), base = tall - 0.3;
+        // the limbs first (the crown is painted over their tops), then the trunk, widest at the foot
+        x.strokeStyle = '#5a3a2a';
+        for (let i = 0, n = 5 + Math.floor(rnd() * 3); i < n; i++) { const u = (i + 0.5) / n * 2 - 1 + (rnd() - 0.5) * 0.2, fx = tx(fork / tall); x.lineWidth = 0.3 - Math.abs(u) * 0.1; x.beginPath(); x.moveTo(fx, fork - 0.2); x.quadraticCurveTo(fx + u * half * 0.3, fork + (base - fork) * 0.75, cx + u * half * 0.78, base + 0.6); x.stroke(); }
+        const w0 = 0.42, w1 = 0.27;
+        x.fillStyle = '#6a4430'; x.beginPath(); x.moveTo(-w0 * 1.4, 0);
+        for (let t = 0; t <= 1.001; t += 0.1) x.lineTo(tx(t * fork / tall) - (w0 + (w1 - w0) * t), fork * t);
+        for (let t = 1; t >= -0.001; t -= 0.1) x.lineTo(tx(t * fork / tall) + (w0 + (w1 - w0) * t), fork * t);
+        x.lineTo(w0 * 1.4, 0); x.closePath(); x.fill();
+        x.fillStyle = 'rgba(255,200,150,0.2)'; x.beginPath(); x.moveTo(0.08, 0); x.lineTo(tx(fork / tall) + 0.04, fork); x.lineTo(tx(fork / tall) + w1, fork); x.lineTo(w0, 0); x.fill();   // (the sunny side)
+        // the crown: tufts of needles inside a flat-bottomed dome. The dark underside first, then the body, then the sunlit top
+        const tuft = (u, v, r, col) => { x.fillStyle = col; x.beginPath(); x.ellipse(cx + u * half, base + v * dome * Math.pow(Math.max(0.02, 1 - u * u), 0.6), r * 1.25, r * 0.8, (rnd() - 0.5) * 0.8, 0, 7); x.fill(); };
+        for (let i = 0; i < 110; i++) { const u = (rnd() * 2 - 1) * 0.95; tuft(u, rnd() * 0.34, 0.5 + rnd() * 0.4, rnd() < 0.5 ? '#182a1a' : '#1f341f'); }
+        for (let i = 0; i < 520; i++) { const u = (rnd() * 2 - 1) * 0.94, v = 0.14 + rnd() * 0.8, sun = 0.8 + 0.2 * u, t = rnd() * 0.5 + v * 0.5; tuft(u, v, 0.2 + rnd() * 0.26, `rgb(${Math.round((30 + 30 * t) * sun)},${Math.round((54 + 40 * t) * sun)},${Math.round((32 + 14 * t) * sun)})`); }
+        for (let i = 0; i < 300; i++) { const u = (rnd() * 2 - 1) * 0.86, v = 0.6 + rnd() * 0.42, sun = 0.84 + 0.16 * u; tuft(u, v, 0.13 + rnd() * 0.17, `rgb(${Math.round((66 + rnd() * 30) * sun)},${Math.round((98 + rnd() * 30) * sun)},${Math.round((50 + rnd() * 14) * sun)})`); }
     });
 }
 // The spruce's picture: eight trees side by side (four across, two down), one for each direction you can look from,

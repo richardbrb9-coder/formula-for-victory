@@ -211,6 +211,23 @@ CIRCUITS = {
         # the pit lane: it leaves the track before the final chicane and joins it again after Turn 2
         'extras': {'pitlane': [[413000959]]},
     },
+    'barcelona': {
+        'file': 'barcelona.json', 'real_length': 4657,
+        # the Grand Prix lap of the circuit at Montmeló, on dry hillsides north of the city: seven ways, clockwise.
+        # Round the last corner and down the long main straight to Turns 1 and 2, round the long right of Turn 3, up
+        # and down through the middle of the lap, along the back straight to the slow left of Turn 10, and through the
+        # twisty last part to the two fast right-handers. (Today's lap: the slow chicane before the last corner, the
+        # tighter old Turn 10, the short layout's link, the motorbikes' long-lap lane, the kart track and the dirt
+        # tracks, whose ways are in the same file, are left out.)
+        'lap': [831804327, 1560896065, 1560896066, 1560896061, 893732520, 831804325, 990483278],
+        # the line: in front of the pit building, about 690 m before Turn 1 (the lap's first way starts in the last
+        # corner)
+        'start': 560,
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (some of the map's ways carry companies' names, which this game never shows)
+        # the pit lane: the way in, which leaves the track before the last corner, the lane, and the way out
+        'extras': {'pitlane': [[33742214, 178416729, 178416733]]},
+    },
 }
 
 def metres(lat0):

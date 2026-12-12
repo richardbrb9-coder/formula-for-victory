@@ -31,7 +31,9 @@ export const CIRCUITS = [
     { id: 'hungary', name: 'Hungary', country: 'Hungary', flag: '🇭🇺', km: 4.381, blurb: 'A tight, twisty lap in a sunny bowl among the hills: downhill to the hairpin at Turn 1, bend after bend along the hillside, fields of sunflowers all round, and hardly anywhere to pass.',
       load: () => import('./hungary.js').then(m => m.HUNGARY) },
     { id: 'canada', name: 'Canada', country: 'Canada', flag: '🇨🇦', km: 4.361, blurb: 'Stop and go round an island park in a wide river: long straights, slow chicanes and a very slow hairpin, concrete walls close beside the road, rowing boats on the long lake by the back straight, and a wall right at the edge of the last corner.',
-      load: () => import('./canada.js').then(m => m.CANADA) }
+      load: () => import('./canada.js').then(m => m.CANADA) },
+    { id: 'barcelona', name: 'Barcelona', country: 'Spain', flag: '🇪🇸', km: 4.657, blurb: 'A bit of everything on dry, sunny hillsides near the sea: a very long straight, a fast right that goes on and on, a hairpin, a blind crest, and a twisty finish, with umbrella pines, olive trees and rows of vines all round.',
+      load: () => import('./barcelona.js').then(m => m.BARCELONA) }
 ];
 // a small picture of a circuit's shape for the menus (only for circuits that are ready)
 export const OUTLINES = {};
