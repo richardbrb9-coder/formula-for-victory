@@ -196,6 +196,21 @@ CIRCUITS = {
         'keep_names': False,          # (the map's ways carry the circuit's own name, not corners': none is shown)
         'extras': {'pitlane': [[231417580]]},
     },
+    'canada': {
+        'file': 'canada.json', 'real_length': 4361,
+        # the Grand Prix lap of the circuit on Île Notre-Dame, a flat man-made island in the river at Montreal: one
+        # closed way, clockwise. South along the start straight to the 'S' of Turns 1 and 2, north up the island's
+        # western side through four chicanes to the hairpin at the far end, and back down the long straight beside
+        # the rowing basin to the final chicane. (The only other way in the file is the pit lane.)
+        'lap': [136717490],
+        # the line: in front of the pit building, about 290 m after the final chicane and 360 m before Turn 1 (the
+        # way starts just before the final chicane)
+        'start': 400,
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (the map's way carries the circuit's name, which is a driver's name: this game never shows it)
+        # the pit lane: it leaves the track before the final chicane and joins it again after Turn 2
+        'extras': {'pitlane': [[413000959]]},
+    },
 }
 
 def metres(lat0):

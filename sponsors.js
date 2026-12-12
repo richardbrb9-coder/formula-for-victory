@@ -42,7 +42,8 @@ export const CIRCUIT_SPONSORS = {
     austria:     { title: 'bounda',    with: ['quillon', 'cumuloo', 'molehill'] },
     bahrain:     { title: 'froska',    with: ['zoomane', 'treadnaut', 'pixlark'] },
     qatar:       { title: 'otterline', with: ['dashadoo', 'kazooba', 'bounda'] },
-    hungary:     { title: 'kazooba',   with: ['skywhisk', 'treadnaut', 'molehill'] }
+    hungary:     { title: 'kazooba',   with: ['skywhisk', 'treadnaut', 'molehill'] },
+    canada:      { title: 'dashadoo',  with: ['froska', 'quillon', 'zoomane'] }
 };
 const byId = id => SPONSORS.find(s => s.id === id) || SPONSORS[0];
 // this circuit's sponsors: its title partner, and the order the boards come round in (the title partner every third
