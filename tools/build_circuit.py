@@ -246,6 +246,27 @@ CIRCUITS = {
         # at Turn 1
         'extras': {'pitlane': [[107371147, 107371138]]},
     },
+    'austin': {
+        'file': 'austin.json', 'real_length': 5513,
+        # the Grand Prix lap of the circuit in the rolling ranch country south-east of Austin, in Texas: thirty
+        # ways, anticlockwise. Along the main straight and steeply up the hill to the tight left of Turn 1, down
+        # through Turn 2 and the fast esses of Turns 3 to 6, on through Turns 7 to 10 to the hairpin at Turn 11, back
+        # down the very long back straight to Turn 12, round the slow stadium section of Turns 12 to 15, round the
+        # long right of Turns 16 to 18, and through Turns 19 and 20 on to the main straight. (The kart track, the
+        # links of the shorter layouts, the motorbikes' long-lap lane and the pit lane, whose ways are in the same
+        # file, are left out.)
+        'lap': [118258939, 118258950, 118258954, 118258956, 514758200, 514820043, 514820041, 118258930, 118258958,
+                118258962, 118258931, 118258929, 118258946, 118258935, 118258951, 118258940, 1571489343, 118258942,
+                118258947, 118258943, 118258961, 118258928, 514836010, 118258933, 118258937, 118258952, 514836011,
+                118256423, 118258957, 118258959],
+        # the line: in front of the pit building, about 430 m before Turn 1 (the lap's first way starts at the exit
+        # of the last corner)
+        'start': 250,
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (some of the map's ways carry a company's or a series' name, which this game never shows: the corners go by their numbers)
+        # the pit lane: it leaves the track between Turns 19 and 20 and joins it again after Turn 1
+        'extras': {'pitlane': [[514836373]]},
+    },
 }
 
 def metres(lat0):

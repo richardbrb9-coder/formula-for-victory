@@ -22,7 +22,16 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**A new circuit, China (this version, v44):** the seventeenth circuit is a big, modern one built on flat marshland,
+**A new circuit, Austin (this version, v45):** the eighteenth circuit is a big, wide one on rolling ranch land in
+Texas, on a bright, warm autumn day: 5.5 km, twenty corners, raced anticlockwise. The main straight ends in a very
+steep climb to Turn 1, a tight left-hander right at the top of the hill, with a view for miles. Then the road
+plunges down into The Esses, there is a hairpin, a back straight more than a kilometre long, The Stadium (slow and
+twisty, with grandstands close all round), and one long right-hander that wraps round a tall white tower with a red
+canopy. The wide asphalt run-off is painted in bold red, white and blue stripes. All round are golden grass, pale
+limestone, oak trees, cactus, cattle fences, big car parks full of cars and, far off, a red barn. It joins every new
+Extreme championship, and has its own trophy and records. See "Austin: the hill, the stripes and the tower" below.
+
+**A new circuit, China (v44):** the seventeenth circuit is a big, modern one built on flat marshland,
 on a mild, hazy spring day: 5.5 km, sixteen corners, raced clockwise. The lap starts with The Snail, a right-hander
 that goes round and round and gets tighter all the way, then flicks left. Later comes a back straight well over a
 kilometre long that ends in a tight right hairpin. A very tall grandstand with round, leaf-shaped roofs runs along
@@ -136,7 +145,7 @@ trophy cabinet, a records board for every circuit, and a marshal waving the cheq
 its team's colours, a race can begin with optional qualifying, and there is a new card game, Driver Cards.
 **Phase 4:** a championship season across all the circuits, a main menu with Championship, Quick
 race and Time trial, a How to play screen, Settings (with a volume control), and a crowd, countdown and fanfare made in
-code. The seventeen circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
+code. The eighteen circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
 bridge), Las Vegas (a street circuit, always raced at night), Jeddah (the fastest street circuit, by the sea, also
 always at night), Singapore (a night race through the city), Spa (seven kilometres through the hills), São Paulo (a
 short, hilly lap in a bowl, raced anticlockwise), Australia (flat and fast round a lake in a park), Austria (a
@@ -144,9 +153,10 @@ short, fast lap up and down a steep green hillside in the mountains), Bahrain (a
 desert), Qatar (a fast, flowing night race on pale sand at the edge of a new city), Hungary (a tight, twisty lap
 in a sunny bowl among the hills, with sunflower fields all round), Canada (long straights and slow chicanes
 between concrete walls, round an island park in a wide river), Barcelona (a bit of everything on dry, sunny
-hillsides, among umbrella pines, olive groves and vineyards) and China (a big modern circuit on flat marshland,
-with a lake, canals and two wing-shaped roofs over the track). The normal championship is still six races; the
-Extreme championship has all seventeen.
+hillsides, among umbrella pines, olive groves and vineyards), China (a big modern circuit on flat marshland,
+with a lake, canals and two wing-shaped roofs over the track) and Austin (a wide circuit over the hills of Texas
+ranch land, with a very steep climb to Turn 1, striped run-off and a tall tower). The normal championship is still
+six races; the Extreme championship has all eighteen.
 
 ## How it fits together
 
@@ -189,6 +199,7 @@ Extreme championship has all seventeen.
 | `circuits/hungary*.js` | Hungary: the same three files. A natural bowl among low, dry hills in high summer: real climbs and drops, grass terraces for the crowd, oak and acacia woods, fields of sunflowers and maize, a village of red-roofed houses on its own hill, a far-off city in the haze |
 | `circuits/barcelona*.js` | Barcelona: the same three files. Dry, gently rolling hillsides on a hot spring day: real climbs and drops, umbrella pines, olive groves and vineyards in neat straight-edged plots, grass terraces for the crowd, a town with a church on a hilltop, far hills and a line of sea in the haze |
 | `circuits/china*.js` | China: the same three files. A big modern circuit on flat marshland on a hazy spring day: a very tall main grandstand with leaf-shaped roofs, two wing-shaped roofs across the track, pavilions on stilts in a lake, straight canals, ponds, reed beds, rows of young trees, tower blocks and farmland |
+| `circuits/austin*.js` | Austin: the same three files. Rolling Texas ranch land on a bright autumn day: a real hill with a very steep climb to Turn 1, dry golden grass, limestone, live oaks, mesquite and cactus, cattle fences, a red barn, grandstands, a tall white observation tower with a red canopy over an open-air theatre, big car parks in clean rectangles, and asphalt run-off painted in red, white and blue stripes |
 | `circuits/common.js` | Scenery parts the newer circuits share: grandstand lists, boards, a pit lane ribbon, the podium stand, what each block of a row of pit buildings is given (`pitRowOptions`) |
 | `sponsors.js`, `circuits/dressing.js` | The twelve made-up trackside sponsors (names, colours, marks, who sponsors which race, the one picture they share), and where their banners, boards and painted logos go round a circuit |
 | `backdrop.js` | The far distance: each circuit's photographed sky, painted horizon, haze, light and colour grade |
@@ -351,10 +362,9 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 - **Ten races on a tablet.** The season's table has a column for every race. From nine races up its screens are marked
   `long` (`longSeason` in `championship.js`): on a screen up to 1180 px wide the table gets more of the width, so the
   driver's name and the YOU tag always fit, and under 900 px the list of races goes above the table. The circuit
-  picker (`.circuit-grid` in `style.css`) shows the circuits five across on a laptop. With seventeen circuits (since v44)
-  that is three full rows and two cards over; four across is four full rows and one card over, and three across
-  leaves two cards over. The left-over cards start from the left. The rules that
-  moved a left-over card to the middle when there were eleven or ten are still there.
+  picker (`.circuit-grid` in `style.css`) shows the circuits five across on a laptop. With eighteen circuits (since v45)
+  that is three full rows and three cards over, which start from the left; four across is four full rows and a last
+  row of two, which an older rule (from when there were ten) moves to the middle; three across is six full rows.
 - It looks different so nobody mixes the two up: a purple-to-pink 🔥 EXTREME badge on its screens, on the racing
   screen (under the lap count) and on the results; its own gold trophy in the cabinet, **Extreme champion**
   (`extreme_champion`; winning it also gives **Champion** if you have not got it); your best finish at each level
@@ -856,7 +866,7 @@ only place for a family's own names and logos.)
   MONZA GRAND PRIX") and has the most boards, and three partners seen next most; everyone else fills the gaps.
   Monza: Quillon. Silverstone: Molehill. Monaco: Otterline. Suzuka: Dashadoo. Las Vegas: Zoomane. Jeddah: Skywhisk.
   Singapore: Pixlark. Spa: Cumuloo. São Paulo: Kazooba. Australia: Treadnaut. Austria: Bounda. Bahrain: Froska. Qatar: Otterline
-  again. Hungary: Kazooba again. Canada: Dashadoo again. Barcelona: Zoomane again. China: Skywhisk again (there are twelve sponsors and seventeen races, so five of them
+  again. Hungary: Kazooba again. Canada: Dashadoo again. Barcelona: Zoomane again. China: Skywhisk again. Austin: Quillon again (there are twelve sponsors and eighteen races, so six of them
   have two).
 - **One picture for all of it:** `atlasFor` draws sixteen boards (the twelve sponsors, the game's own, and three for
   the circuit's title partner) into one canvas, 2048 px square on High and 1024 on Medium and Low, with mipmaps and
@@ -1358,13 +1368,15 @@ TV or a phone, only in the test browser (the code they run is the same).
    kept as an `extra`. Barcelona's map file holds many layouts (shorter laps, an old chicane, a kart track and more):
    its lap is seven ways joined end to end, and the pit lane is three more, kept as an `extra`. China is one closed
    way; its map file also holds a kart track and the links of the shorter layouts, which are not in the list; the pit
-   entry and the pit lane are two ways joined into one `extra`.)
+   entry and the pit lane are two ways joined into one `extra`. Austin's lap is thirty ways joined end to end (the map
+   has one for each corner); its map file also holds a kart track, the links of the shorter layouts and a long-lap
+   lane, which are not in the list, and the pit lane is one more way, kept as an `extra`.)
 3. Write `circuits/<id>.js` (copy `monza.js`): widths, run-off zones, corner names, and `elevation` if the circuit has
    hills or crosses itself on a bridge (see `monaco.js`: heights in metres at points round the lap, joined by slopes and
    rounded off). A street circuit also sets `tightWalls` (keeps the camera between the walls) and lists its `tunnels`.
 4. Write its scenery file, switch it on in `circuits/index.js` (with `time: 'night'` if it is a night race), and add its files to `sw.js` (both lists). That
    is enough for it to join every NEW Extreme championship. (The normal season stays the six in `ROUNDS` in `season.js`:
-   Singapore, Spa, São Paulo, Australia, Austria, Bahrain, Qatar, Hungary, Canada, Barcelona and China were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
+   Singapore, Spa, São Paulo, Australia, Austria, Bahrain, Qatar, Hungary, Canada, Barcelona, China and Austin were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
    the list. Say where its pit box goes with `pit: { side, at }` (see Pit stops), and check it is on a straight.
    The marshal with the chequered flag places itself from the start line and the pit's side (see The chequered flag).
 5. Give it a `backdrop` (see `monaco.js` and the notes at the top of `backdrop.js`): which sky photo, the colour of the
@@ -2000,6 +2012,77 @@ TV or a phone, only in the test browser (the code they run is the same).
 
   (A second run of China on High gave 4.94, 8.6 and 10.2 ms: the last tenth of a millisecond is noise.)
 
+## Austin: the hill, the stripes and the tower (`austin-scenery.js`)
+
+- **The lap** comes from OpenStreetMap (`tools/build_circuit.py austin`): 5,498 m in the game against 5,513 m for the
+  real lap, **anticlockwise**, twenty corners. The map has a way for each corner and for the straights between them:
+  thirty ways joined end to end. The map file also holds a kart track, the links of the shorter layouts and a
+  long-lap lane, which are left out; the pit lane is one more way, kept as an `extra`. The start line is on the main
+  straight in front of the pits, about 500 m before Turn 1. The pits are on the driver's left.
+- **The shape:** the main straight, the tight left of Turn 1, the fast right of Turn 2, The Esses (Turns 3 to 6), Turns
+  7 to 10, the hairpin at Turn 11, the Back Straight (over a kilometre), the slow left of Turn 12, The Stadium (Turns 12
+  to 15), the long right of Turns 16 to 18, and Turns 19 and 20. `window.__mapView = true` in a race lays the
+  OpenStreetMap outline over the game's track from above: they agree all the way round.
+- **The hill:** `elevation` in `austin.js` gives about 40 m between the lowest point (Turn 20) and the highest (Turn
+  1). The main straight rises gently past the pits and then climbs about 30 m in its last 300 m to Turn 1 at the
+  very top. From there the road falls through Turn 2 and The Esses, rises
+  to a crest at Turn 9, dips along the Back Straight and is nearly level through The Stadium. The heights only
+  change what you see: a car's speed and grip take no notice of a slope (they never have, on any circuit), so the
+  rivals and a child holding GO climb the hill as they would a flat road. No circuit's cars or grip were touched,
+  and the surfaces are the ones every circuit has.
+- **The land** is one grid of 12 m squares that takes its heights from the road, so the hill at Turn 1 is a real hill
+  with the country falling away on every side. Beside the road it is level with it (never above it: `land.mjs` checks
+  every point). It is two meshes that share their points: the dry grass, and the pale gravel of the car parks.
+- **The striped run-off:** every asphalt apron (Turns 1, 2, 3, 5, 7, 9, 11, 12, 14, 15, 16 to 18, 19 and 20) is painted
+  in bands of red, white and blue that run along beside the road. It is paint only: one mesh, a hair above the
+  asphalt that `track.js` lays there as at every circuit, so it drives exactly as plain asphalt run-off does. The
+  rights of The Esses, Turn 8 and Turn 13 have gravel.
+- **The tower** stands inside the long right of Turns 16 to 18, about 100 m from the road: a slim lift shaft in a
+  ring of eight white tubes, 75 m tall, with a glass look-out room near the top. A canopy of nine red ribs sweeps
+  down its back and flares out into a roof over the stage of an **open-air theatre**, a fan of ten lawn terraces
+  with pale stone walls. The tower, the canopy, the stage and the terraces are one thing to draw. It is a plain
+  shape and carries no name or sign. No camera goes near it, so `heliHeight` is the usual 34 m.
+- **The car parks** are three fields well away from the track. Each is cut into blocks, and each block is the largest clean rectangle that fits, as the
+  fields are in Hungary, Barcelona and China, so no car park has a stepped edge. Cars and pick-up trucks stand in
+  facing rows with lanes between; each field's cars are one thing to draw, and are not drawn from far away.
+- **The ranch** stands in open country away from the road: a red barn with a tin roof, a silo, a white house, two sheds, a wind
+  pump, and a fenced paddock with long-horned cattle (boxes). Smaller farmsteads stand further out. **Cattle fences**
+  (two rails on posts) run in long straight lines over the open country outside the lap, and **limestone** shows as
+  pale patches in the grass and low ledges. The ranch, the fences and the rocks are one thing to draw.
+- **Plain shapes, nothing named:** the pit building (on the left) with its control tower, the main
+  grandstand along the right of the straight, three stands on the hilltop round Turn 1, seven round The Stadium, and
+  others at Turns 2, 5, 11, 16 to 18, 19 and 20, with red or blue roofs.
+- **Trees and cactus:** live oaks alone and in clumps (the round tree other circuits use, tinted olive), mesquite and
+  low scrub (the two bushes), and clumps of prickly pear and yucca: crossed cards cut from one small picture painted
+  in code, all one thing to draw. No tree picture or other shared file was added to.
+- **The horizon:** low golden rises dotted with oaks, flat to the edge of the sky, under the clear sky Monaco uses,
+  made bluer, with a few small clouds.
+- **Names:** the corners go by their numbers, with plain words for the rest (Main Straight, Back Straight, The Esses,
+  The Stadium). No name from the map is kept (`keep_names: False`): some of the map's ways carry a company's or a
+  series' name. The circuit's id is `austin`, so that other circuits in the same country can have ids of their own.
+- **No shared file's drawing code was changed.** Austin is only added to the lists (`circuits/index.js`,
+  `sponsors.js`, `sw.js`, `tools/build_circuit.py`).
+- **Cost:** no more than the heaviest day circuits (`drawn.mjs` with `PERF=1`: the first 85 seconds of a race, 11
+  cars, the processor slowed four times, one run each, all on the same day). The lap folds back on itself, so the
+  circuit sets `roadFar: 1000` as Suzuka, Spa, Barcelona and China do.
+
+  | Circuit, graphics | Work each frame, ms | 95th | 99th | Things drawn each frame, average | Most in any frame | Triangles, average |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Austin, Medium | 2.65 | 5.1 | 6.8 | 152.2 | 271 | 399,000 |
+  | China, Medium | 2.80 | 5.2 | 6.9 | 163.6 | 299 | 349,000 |
+  | Canada, Medium | 2.83 | 5.2 | 6.4 | 158.9 | 276 | 348,000 |
+  | Suzuka, Medium | 2.92 | 5.5 | 7.1 | 170.7 | 340 | 402,000 |
+  | Austin, High | 4.47 | 7.6 | 9.4 | 262.5 | 601 | 691,000 |
+  | China, High | 4.84 | 8.4 | 9.8 | 302.9 | 535 | 577,000 |
+  | Suzuka, High | 4.94 | 8.4 | 9.9 | 311.6 | 538 | 749,000 |
+  | Canada, High | 5.08 | 8.6 | 10.3 | 309.0 | 582 | 613,000 |
+
+  (The most in any one frame on High, 601, is a little above Canada's 582. It is eight frames at the first corner of
+  the race, when all eleven cars are close together on the hilltop and each is drawn in full, in the picture and in
+  the reflections: the cars are about 340 of those 601, and the scenery about 80. A second run later the same day,
+  with the computer busier, gave Austin 3.29 ms on Medium against Suzuka's 3.45, and 5.22 ms on High against
+  Canada's 5.94.)
+
 ## The trackside buildings (`trackside.js`, `models/trackside.bin`, `tools/blender/`)
 
 - **Made in Blender, by scripts only**, the same way as the car: the grandstands, the pit building with its
@@ -2029,7 +2112,7 @@ TV or a phone, only in the test browser (the code they run is the same).
     Silverstone; two stair towers and a walkway in sections stretched to fit).
   - Silverstone's and Monaco's pit buildings are their own (the Wing; a block of the town) and were left alone; those
     two circuits have no tower. Nor has Qatar: its long wave roof goes over the whole pit building. Everything else
-    above is on all seventeen circuits.
+    above is on all eighteen circuits.
 - **To rebuild them** (Blender 5.2, never in a window):
   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_trackside.py`
   (add `-- --render "/some/folder"` for Blender's own pictures of each building). It takes a few seconds, prints
@@ -2141,4 +2224,4 @@ TV or a phone, only in the test browser (the code they run is the same).
 
 Circuit maps © OpenStreetMap contributors (ODbL). three.js (MIT). Fonts under the SIL Open Font Licence. Textures, skies
 and tree models from Poly Haven (CC0). Skies: Kloofendal 43d Clear, Farm Field, Qwantani Late Afternoon and Kloofendal
-Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa, Australia and Austria share Farm Field; São Paulo, Hungary, Canada, Barcelona and China share Monaco's Kloofendal; Las Vegas, Jeddah, Singapore, Bahrain and Qatar use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, Austria's village, farms and terraces, Bahrain's desert, tower and tent-roofed stands, Qatar's wave roofs, flags and city, Hungary's village, terraces, sunflowers and maize, Canada's river, rowing boats, dome and city, Barcelona's umbrella pines, vines, olive groves and hilltop town, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one). Every other sound is made in code: Stage 13's sound upgrade added no recordings, samples or downloads of any kind.
+Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa, Australia and Austria share Farm Field; São Paulo, Hungary, Canada, Barcelona, China and Austin share Monaco's Kloofendal; Las Vegas, Jeddah, Singapore, Bahrain and Qatar use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, Austria's village, farms and terraces, Bahrain's desert, tower and tent-roofed stands, Qatar's wave roofs, flags and city, Hungary's village, terraces, sunflowers and maize, Canada's river, rowing boats, dome and city, Barcelona's umbrella pines, vines, olive groves and hilltop town, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one). Every other sound is made in code: Stage 13's sound upgrade added no recordings, samples or downloads of any kind.

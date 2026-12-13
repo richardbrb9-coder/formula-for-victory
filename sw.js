@@ -1,4 +1,4 @@
-const CACHE_NAME = 'formula-for-victory-v44'; // Bump this on every change so tablets pick up the new version
+const CACHE_NAME = 'formula-for-victory-v45'; // Bump this on every change so tablets pick up the new version
 const CACHE_PREFIX = 'formula-for-victory-'; // Only this app's own caches are ever deleted: every app on richardbrb9-coder.github.io shares the same cache storage
 
 // Everything is stored inside the app (no CDNs), and all addresses are relative so it works in a GitHub Pages subfolder.
@@ -105,6 +105,9 @@ const CORE_FILES = [
     './circuits/china.js',
     './circuits/china.geo.js',
     './circuits/china-scenery.js',
+    './circuits/austin.js',
+    './circuits/austin.geo.js',
+    './circuits/austin-scenery.js',
     './lib/three.module.min.js',
     './lib/three.core.min.js',
     './lib/three-LICENSE.txt',
@@ -188,7 +191,7 @@ const NETWORK_FIRST = ['index.html', 'manifest.json', 'teams.js', 'circuits/inde
     'circuits/austria.js', 'circuits/austria.geo.js', 'circuits/bahrain.js', 'circuits/bahrain.geo.js',
     'circuits/qatar.js', 'circuits/qatar.geo.js', 'circuits/hungary.js', 'circuits/hungary.geo.js',
     'circuits/canada.js', 'circuits/canada.geo.js', 'circuits/barcelona.js', 'circuits/barcelona.geo.js',
-    'circuits/china.js', 'circuits/china.geo.js'];
+    'circuits/china.js', 'circuits/china.geo.js', 'circuits/austin.js', 'circuits/austin.geo.js'];
 const NETWORK_TIMEOUT_MS = 4000;
 const ownCache = () => caches.open(CACHE_NAME);   // (never another app's cache)
 

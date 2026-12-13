@@ -275,7 +275,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 22px 40px; padding-left:
    rules are from when there were eleven and ten: a single card left over when five across, or a last row of two
    when four across, is moved to the middle. They do nothing now, and wake up again if the count changes.) The widths
    below are the ones at which a 212px card with a 14px gap fits five across, four, and three. An older browser simply
-   leaves them at the left. */
+   leaves them at the left. Eighteen circuits (since v45): five across leaves a last row of three, from the left; four
+   across leaves a last row of two, which the second rule below moves to the middle; three across fills every row. */
 .circuit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 14px; container-type: inline-size; }
 @container (min-width: 1116px) and (max-width: 1341.9px) { .circuit-card:last-child:nth-child(5n+1) { grid-column-start: 3; } }
 @container (min-width: 890px) and (max-width: 1115.9px) { .circuit-card:nth-last-child(2):nth-child(4n+1) { grid-column-start: 2; } }
