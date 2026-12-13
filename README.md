@@ -2018,7 +2018,7 @@ TV or a phone, only in the test browser (the code they run is the same).
   real lap, **anticlockwise**, twenty corners. The map has a way for each corner and for the straights between them:
   thirty ways joined end to end. The map file also holds a kart track, the links of the shorter layouts and a
   long-lap lane, which are left out; the pit lane is one more way, kept as an `extra`. The start line is on the main
-  straight in front of the pits, about 500 m before Turn 1. The pits are on the driver's left.
+  straight in front of the pits, about 430 m before Turn 1. The pits are on the driver's left.
 - **The shape:** the main straight, the tight left of Turn 1, the fast right of Turn 2, The Esses (Turns 3 to 6), Turns
   7 to 10, the hairpin at Turn 11, the Back Straight (over a kilometre), the slow left of Turn 12, The Stadium (Turns 12
   to 15), the long right of Turns 16 to 18, and Turns 19 and 20. `window.__mapView = true` in a race lays the
