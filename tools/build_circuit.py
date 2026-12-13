@@ -228,6 +228,24 @@ CIRCUITS = {
         # the pit lane: the way in, which leaves the track before the last corner, the lane, and the way out
         'extras': {'pitlane': [[33742214, 178416729, 178416733]]},
     },
+    'china': {
+        'file': 'china.json', 'real_length': 5451,
+        # the Grand Prix lap of the circuit on the flat, drained marshland north-west of Shanghai: one closed way,
+        # clockwise. West along the main straight to Turns 1 and 2, a long right that winds in tighter and tighter,
+        # out through the left of Turns 3 and 4, north to the hairpin at Turn 6, back through the fast esses and the
+        # slow Turns 9 and 10, round the long Turns 11 to 13 on to the back straight, more than a kilometre of it, to
+        # the hairpin at Turn 14, and left at Turn 16 on to the main straight. (The four link roads of the shorter
+        # layouts, the pit lane, and the kart track with its own links, whose ways are in the same file, are left out.)
+        'lap': [156328670],
+        # the line: in front of the pit building, about 420 m before Turn 1 (the way starts part of the way along
+        # the main straight)
+        'start': 60,
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (none of the map's ways has a name: the corners go by their numbers)
+        # the pit lane: the way in, which leaves the track before the last corner, and the lane, which joins again
+        # at Turn 1
+        'extras': {'pitlane': [[107371147, 107371138]]},
+    },
 }
 
 def metres(lat0):

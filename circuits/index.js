@@ -33,7 +33,9 @@ export const CIRCUITS = [
     { id: 'canada', name: 'Canada', country: 'Canada', flag: '🇨🇦', km: 4.361, blurb: 'Stop and go round an island park in a wide river: long straights, slow chicanes and a very slow hairpin, concrete walls close beside the road, rowing boats on the long lake by the back straight, and a wall right at the edge of the last corner.',
       load: () => import('./canada.js').then(m => m.CANADA) },
     { id: 'barcelona', name: 'Barcelona', country: 'Spain', flag: '🇪🇸', km: 4.657, blurb: 'A bit of everything on dry, sunny hillsides near the sea: a very long straight, a fast right that goes on and on, a hairpin, a blind crest, and a twisty finish, with umbrella pines, olive trees and rows of vines all round.',
-      load: () => import('./barcelona.js').then(m => m.BARCELONA) }
+      load: () => import('./barcelona.js').then(m => m.BARCELONA) },
+    { id: 'china', name: 'China', country: 'China', flag: '🇨🇳', km: 5.451, blurb: 'A giant modern circuit on flat green marshland: The Snail, a first corner that winds in tighter and tighter, a back straight more than a kilometre long into a hairpin, two great wing-shaped bridges over the road, and little houses on stilts over a lake.',
+      load: () => import('./china.js').then(m => m.CHINA) }
 ];
 // a small picture of a circuit's shape for the menus (only for circuits that are ready)
 export const OUTLINES = {};
