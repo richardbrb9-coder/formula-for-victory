@@ -2053,7 +2053,7 @@ TV or a phone, only in the test browser (the code they run is the same).
   grandstand along the right of the straight, three stands on the hilltop round Turn 1, seven round The Stadium, and
   others at Turns 2, 5, 11, 16 to 18, 19 and 20, with red or blue roofs.
 - **Trees and cactus:** live oaks alone and in clumps (the round tree other circuits use, tinted olive), mesquite and
-  low scrub (the two bushes), and clumps of prickly pear and yucca: crossed cards cut from one small picture painted
+  low scrub (the two bushes), and clumps of prickly pear (upright pads with gaps between them), column cactus with two arms, and yucca: crossed cards cut from one small picture painted
   in code, all one thing to draw. No tree picture or other shared file was added to.
 - **The horizon:** low golden rises dotted with oaks, flat to the edge of the sky, under the clear sky Monaco uses,
   made bluer, with a few small clouds.

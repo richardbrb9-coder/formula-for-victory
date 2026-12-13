@@ -1,7 +1,7 @@
 // Formula for Victory: what stands around Austin's circuit. All made in code (plus the shared tree pictures,
 // grandstand and pit building parts): a big modern circuit on rolling ranch land in the Texas hill country, on a
 // bright, warm autumn day. Dry golden grass with pale limestone showing through, live oaks and mesquite scattered
-// over it, clumps of prickly pear and yucca, cattle fences, and a red barn with its silo and wind pump away to the
+// over it, prickly pear, column cactus and yucca, cattle fences, and a red barn with its silo and wind pump away to the
 // south-east. Grandstands on the hilltop at Turn 1, along the main straight and close round The Stadium; a long pit
 // building with a control tower; a tall, slim white observation tower with a red canopy sweeping down its back to
 // the stage of an open-air theatre, inside the long right of Turns 16 to 18; big car parks, full of cars in rows,
@@ -422,7 +422,7 @@ export function austinScenery(ctx) {
 
     // =================================================================
     //  THE TREES AND THE CACTUS: live oaks, alone and in clumps, mesquite and low scrub over the open grass, and
-    //  prickly pear and yucca on the dry, stony ground
+    //  prickly pear, column cactus and yucca on the dry, stony ground
     // =================================================================
     {
         const oaks = [], brush = [], cactus = [], want = Math.round(2500 * dens / 0.75), nearLane = (x, z) => { for (let i = 0; i < whole.length; i += 4) if ((whole[i] - x) ** 2 + (whole[i + 1] - z) ** 2 < 14 * 14) return true; return false; };
@@ -480,7 +480,7 @@ export function austinScenery(ctx) {
         // faces alike (a single card seen from behind would be black)
         const q = new Quads();
         for (const [x, y, z] of cactus) {
-            const kind = Math.floor(Math.random() * 4), tall = kind === 3 ? R(2.2, 3.1) : R(1.0, 1.7), wide = tall * (kind === 3 ? 0.62 : 1.5), turn = R(0, 3.14), u0 = kind / 4, u1 = u0 + 0.25;
+            const kind = Math.floor(Math.random() * 4), tall = kind === 3 ? R(2.2, 3.1) : kind === 2 ? R(1.9, 2.8) : R(1.2, 1.9), wide = tall * (kind === 3 ? 0.62 : 1), turn = R(0, 3.14), u0 = kind / 4, u1 = u0 + 0.25;
             for (const a of [turn, turn + 1.571]) { const dx = Math.cos(a) * wide / 2, dz = Math.sin(a) * wide / 2; q.add([x - dx, y - 0.12, z - dz], [x + dx, y - 0.12, z + dz], [x - dx, y + tall, z - dz], [x + dx, y + tall, z + dz], [u0, 0, u1, 0, u0, 1, u1, 1]); q.add([x + dx, y - 0.12, z + dz], [x - dx, y - 0.12, z - dz], [x + dx, y + tall, z + dz], [x - dx, y + tall, z - dz], [u1, 0, u0, 0, u1, 1, u0, 1]); }
         }
         if (!q.empty) {
@@ -493,10 +493,12 @@ export function austinScenery(ctx) {
     return { update() {} };
 }
 
-// The cactus picture: four plants side by side, each seen from the side. Three clumps of prickly pear (flat oval pads
-// growing out of each other, some with red fruit along the top edge) and one yucca (a ball of sword-shaped leaves
-// with a tall stalk of pale flowers). Where the picture is see-through it is given the plants' own green (a canvas
-// would leave black there), so that a clump seen from far away, where the picture is shrunk, stays green.
+// The cactus picture: four plants side by side, each seen from the side. Two clumps of prickly pear (a few flat oval
+// pads standing upright, more growing out of their tops, with clear gaps between them and red fruit on some), a
+// column cactus with two arms, and one yucca (a ball of sword-shaped leaves with a tall stalk of pale flowers). Every
+// pad and column has a darker rim, so the plants keep their shapes from far off. Where the picture is see-through it
+// is given the plants' own green (a canvas would leave black there), so that a clump seen from far away, where the
+// picture is shrunk, stays green.
 function cactusTex() {
     const W = 512, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = c.getContext('2d'); paintCactus(x, W, H);
@@ -512,28 +514,47 @@ function cactusTex() {
 function paintCactus(x, W, H) {
     let seed = 20261213; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     x.clearRect(0, 0, W, H);
-    const cell = W / 4, foot = H * 0.93;
-    const pad = (cx, cy, rx, ry, turn, tone) => {
+    const cell = W / 4, foot = H * 0.97, green = tone => `rgb(${Math.round(80 * tone)},${Math.round(130 * tone)},${Math.round(66 * tone)})`;
+    // one pad of prickly pear, standing up from its foot at (cx, cy) and leaning by turn: a tall oval with a dark rim,
+    // a pale shine down one side and a few specks of spines. It gives back the spot at the top of the pad.
+    const paddle = (cx, cy, w, h, turn, tone) => {
         x.save(); x.translate(cx, cy); x.rotate(turn);
-        x.fillStyle = `rgb(${Math.round(84 * tone)},${Math.round(128 * tone)},${Math.round(70 * tone)})`; x.beginPath(); x.ellipse(0, 0, rx, ry, 0, 0, 7); x.fill();
-        x.fillStyle = `rgba(150,186,110,0.55)`; x.beginPath(); x.ellipse(-rx * 0.2, -ry * 0.2, rx * 0.55, ry * 0.6, 0, 0, 7); x.fill();
+        x.fillStyle = green(tone * 0.5); x.beginPath(); x.ellipse(0, -h / 2, w / 2 + 1.8, h / 2 + 1.8, 0, 0, 7); x.fill();
+        x.fillStyle = green(tone); x.beginPath(); x.ellipse(0, -h / 2, w / 2, h / 2, 0, 0, 7); x.fill();
+        x.fillStyle = 'rgba(176,210,124,0.5)'; x.beginPath(); x.ellipse(-w * 0.17, -h * 0.55, w * 0.16, h * 0.3, 0, 0, 7); x.fill();
+        x.fillStyle = 'rgba(240,236,200,0.9)'; for (let i = 0; i < 6; i++) x.fillRect((rnd() - 0.5) * w * 0.6, -h * (0.15 + rnd() * 0.7), 1.5, 1.5);
         x.restore();
+        return [cx + Math.sin(turn) * h * 0.92, cy - Math.cos(turn) * h * 0.92];
     };
-    for (let k = 0; k < 3; k++) {
-        // a clump of prickly pear: pads at the bottom, more growing from their top edges, smaller as they go up
-        const mx = cell * (k + 0.5); let tips = [];
-        for (let i = 0, n = 3 + k; i < n; i++) { const cx = mx + (i - (n - 1) / 2) * cell * 0.19 + (rnd() - 0.5) * 6, ry = 17 + rnd() * 6, cy = foot - ry * 0.8; pad(cx, cy, 11 + rnd() * 3, ry, (rnd() - 0.5) * 0.5, 0.78 + rnd() * 0.14); tips.push([cx, cy - ry * 0.8, ry]); }
-        for (let level = 0; level < 3; level++) {
-            const next = [];
-            for (const [tx, ty, r] of tips) for (let b = 0, n = rnd() < 0.55 ? 2 : 1; b < n; b++) {
-                if (ty < H * 0.2 || rnd() < 0.2 * level) continue;
-                const turn = (b ? 1 : -1) * (0.25 + rnd() * 0.5) * (n > 1 ? 1 : rnd() - 0.5), ry = r * (0.8 + rnd() * 0.12), cx = tx + Math.sin(turn) * ry * 0.9, cy = ty - Math.cos(turn) * ry * 0.75;
-                pad(cx, cy, ry * 0.62, ry, turn, 0.86 + rnd() * 0.16 + level * 0.03);
-                const ex = cx + Math.sin(turn) * ry * 0.8, ey = cy - Math.cos(turn) * ry * 0.8; next.push([ex, ey, ry]);
-                if (rnd() < 0.5) { x.fillStyle = rnd() < 0.7 ? '#b02a4a' : '#e8c83c'; for (let f = -1; f <= 1; f++) { x.beginPath(); x.ellipse(ex + f * 5, ey + Math.abs(f) * 2 - 1, 2.6, 3.4, 0, 0, 7); x.fill(); } }
-            }
-            tips = next;
+    const fruit = (fx, fy) => { x.fillStyle = '#b02a4a'; for (let f = -1; f <= 1; f++) { x.beginPath(); x.ellipse(fx + f * 5, fy + Math.abs(f) * 2, 2.8, 3.6, 0, 0, 7); x.fill(); } };
+    // a clump of prickly pear: big pads standing upright from the ground with gaps between them, a smaller one or two
+    // growing from the top of each and leaning out, and fruit on some of the top pads. [where, height, width, lean]
+    const clump = (mx, base) => {
+        for (const [dx, h, w, turn] of base) {
+            const tone = 0.85 + rnd() * 0.15, [tx, ty] = paddle(mx + dx, foot, w, h, turn, tone);
+            const lean = turn + (dx < 0 ? -1 : dx > 0 ? 1 : rnd() < 0.5 ? -1 : 1) * (0.25 + rnd() * 0.2), up = h * (0.62 + rnd() * 0.12);
+            const [ux, uy] = paddle(tx, ty + 3, w * 0.8, up, lean, tone + 0.08);
+            if (rnd() < 0.6) fruit(ux, uy + 2);
         }
+    };
+    clump(cell * 0.5, [[-36, 46, 28, -0.22], [0, 56, 33, 0.04], [35, 42, 27, 0.28]]);
+    clump(cell * 1.5, [[-24, 58, 34, -0.12], [26, 50, 30, 0.18]]);
+    // the column cactus: a tall upright stem with a rounded top, an arm out to each side that turns up, darker ribs
+    // down every part and a dark rim round it all
+    {
+        const mx = cell * 2.5, capsule = (l, t, w, b) => { x.beginPath(); x.moveTo(l, b); x.lineTo(l, t + w / 2); x.arc(l + w / 2, t + w / 2, w / 2, Math.PI, 0); x.lineTo(l + w, b); x.closePath(); x.fill(); };
+        const parts = [[mx - 11, foot - 116, 22, foot], [mx - 40, foot - 84, 16, foot - 44], [mx + 22, foot - 98, 15, foot - 62]];
+        const elbows = [[mx - 40, foot - 60, 40, 16], [mx + 4, foot - 77, 33, 15]];
+        x.fillStyle = green(0.45);
+        for (const [l, t, w, b] of parts) capsule(l - 1.8, t - 1.8, w + 3.6, b + (b < foot ? 1.8 : 0));
+        for (const [l, t, w, h] of elbows) x.fillRect(l - 1.8, t - 1.8, w + 3.6, h + 3.6);
+        x.fillStyle = green(0.92);
+        for (const [l, t, w, b] of parts) capsule(l, t, w, b);
+        for (const [l, t, w, h] of elbows) x.fillRect(l, t, w, h);
+        x.strokeStyle = green(0.66); x.lineWidth = 1.3;
+        for (const [l, t, w, b] of parts) for (const f of [0.3, 0.55, 0.8]) { x.beginPath(); x.moveTo(l + w * f, t + w * 0.4); x.lineTo(l + w * f, b); x.stroke(); }
+        x.fillStyle = 'rgba(176,210,124,0.45)';
+        for (const [l, t, w, b] of parts) x.fillRect(l + w * 0.12, t + w * 0.5, w * 0.12, b - t - w * 0.6);
     }
     // the yucca
     const mx = cell * 3.5, cy = H * 0.66;
