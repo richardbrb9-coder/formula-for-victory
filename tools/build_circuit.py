@@ -267,6 +267,21 @@ CIRCUITS = {
         # the pit lane: it leaves the track between Turns 19 and 20 and joins it again after Turn 1
         'extras': {'pitlane': [[514836373]]},
     },
+    'mexico': {
+        'file': 'mexico.json', 'relation': 16251935, 'real_length': 4304,
+        # the Grand Prix lap of the circuit in a big city park, more than two kilometres above the sea: the nine
+        # members of the 'circuit' relation with no role, in the order it lists them, clockwise. East along the very
+        # long main straight to the tight right-left-right of Turns 1 to 3, round the far end of the park, back
+        # through the fast esses, into the round stadium and out of it, and on to the main straight by the last part
+        # of the big final right-hander. (The whole of the old final curve, the short layouts' links and the dirt
+        # track, whose ways are in the same file, are not in the relation. Its two 'pit_lane' members are the pit
+        # lane.)
+        'lap': 'members', 'lap_roles': ('',),
+        'start_role': 'start',        # the relation marks the grid with a node, in front of the pit building
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (the map's ways carry people's names, which this game never shows: the corners go by their numbers)
+        'extras': {'pitlane': [[638504647, 772763791]]},
+    },
 }
 
 def metres(lat0):

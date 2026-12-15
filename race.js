@@ -1854,7 +1854,7 @@ function buildPodium() {
 // put the three cars on their steps, and everyone else out of sight
 function podiumScene() {
     if (!podium) podium = buildPodium();
-    const P = race.podium, at = pathAt(PODIUM_D, 0, 0), c = Math.cos(at.heading), sn = Math.sin(at.heading);
+    const P = race.podium, at = pathAt(TRACK.podiumAt ?? PODIUM_D, 0, 0), c = Math.cos(at.heading), sn = Math.sin(at.heading);   // (a circuit may hold its ceremony somewhere else on the lap: podiumAt, metres from the line)
     podium.group.position.set(at.x, at.y, at.z); podium.group.rotation.y = at.heading; podium.group.visible = true;
     P.x = at.x; P.y = at.y; P.z = at.z; P.heading = at.heading;
     for (const r of field) { r.holder.visible = false; r.v = 0; showDetail(r, true); r.boostOn = false; if (r.trail) { r.trail.visible = false; r.trailK = 0; } if (r.flapK) { r.flapK = 0; setDrsFlap(r.model.group, 0); } }   // (and the DRS flap shut: the podium has no frames of driving to close it)

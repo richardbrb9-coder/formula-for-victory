@@ -37,7 +37,9 @@ export const CIRCUITS = [
     { id: 'china', name: 'China', country: 'China', flag: '🇨🇳', km: 5.451, blurb: 'A giant modern circuit on flat green marshland: The Snail, a first corner that winds in tighter and tighter, a back straight more than a kilometre long into a hairpin, two great wing-shaped bridges over the road, and little houses on stilts over a lake.',
       load: () => import('./china.js').then(m => m.CHINA) },
     { id: 'austin', name: 'Austin', country: 'USA', flag: '🇺🇸', km: 5.513, blurb: 'Up a giant hill to a tight first corner with a view for miles, then down through fast, snaking bends: golden ranch land, red, white and blue stripes beside the road, a very long back straight, and a tall white tower with a red tail.',
-      load: () => import('./austin.js').then(m => m.AUSTIN) }
+      load: () => import('./austin.js').then(m => m.AUSTIN) },
+    { id: 'mexico', name: 'Mexico City', country: 'Mexico', flag: '🇲🇽', km: 4.304, blurb: 'The highest track in the game, in a leafy park in a giant city more than two kilometres above the sea: a straight so long it seems to go on for ever, a rowing lake beside the road, snowy volcanoes far away, and a huge round stadium full of people that you drive right through.',
+      load: () => import('./mexico.js').then(m => m.MEXICO) }
 ];
 // a small picture of a circuit's shape for the menus (only for circuits that are ready)
 export const OUTLINES = {};
