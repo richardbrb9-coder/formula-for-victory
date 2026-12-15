@@ -294,6 +294,18 @@ export function mexicoScenery(ctx) {
             props.add(P(a1, h1, B.top), P(a0, h1, B.top), P(a1, B.back, B.top), P(a0, B.back, B.top), NO, dim(conc, 0.95));
             props.add(P(a0, B.back, -1), P(a1, B.back, -1), P(a0, B.back, B.top - 4.5), P(a1, B.back, B.top - 4.5), NO, [dim(wall, 0.72 * lit), dim(wall, 0.72 * lit), dim(wall, lit), dim(wall, lit)]);
             props.add(P(a0, B.back, B.top - 4.5), P(a1, B.back, B.top - 4.5), P(a0, B.back, B.top), P(a1, B.back, B.top), NO, dim(hue, lit));
+            // on the outside of that wall: a dark plinth with the gates, two dark bands of openings where the
+            // walkways are, and a pale concrete pillar at the edge of every piece (all in the same mesh, so nothing
+            // more to draw)
+            const skin = B.back + 0.06, shade = c => [dim(c, 0.8 * lit), dim(c, 0.8 * lit), dim(c, lit), dim(c, lit)];
+            props.add(P(a0, skin, -1), P(a1, skin, -1), P(a0, skin, 2.8), P(a1, skin, 2.8), NO, shade(dim(conc, 0.55)));
+            for (const [b0, b1] of [[y1 - 1.2, y1 + 1.4], [y2 + 2.4, y2 + 5]]) props.add(P(a0, skin, b0), P(a1, skin, b0), P(a0, skin, b1), P(a1, skin, b1), NO, shade(dim(wall, 0.42)));
+            for (const a of keep[(k + 1) % B.seg] ? [a0] : [a0, a1]) {
+                const w = 0.7 / (B.r + B.back), out = B.back + 0.9, col = dim(pale, 0.95 * lit);
+                props.add(P(a - w, out, -1), P(a + w, out, -1), P(a - w, out, B.top - 4.5), P(a + w, out, B.top - 4.5), NO, col);
+                props.add(P(a - w, B.back, -1), P(a - w, out, -1), P(a - w, B.back, B.top - 4.5), P(a - w, out, B.top - 4.5), NO, dim(col, 0.8));
+                props.add(P(a + w, out, -1), P(a + w, B.back, -1), P(a + w, out, B.top - 4.5), P(a + w, B.back, B.top - 4.5), NO, dim(col, 0.8));
+            }
             // the crowd: one block of people on each tier, with an aisle between it and the next piece's
             const e = 0.045 * da;
             for (const [ra, ya, rb, yb, slope, tint] of [[l0 + 0.4, y0 + 0.1, l1 - 0.5, y1 - 0.1, slopeLow, hue], [h0 + 0.5, y2 + 0.1, h1 - 0.5, y3 - 0.1, slopeHigh, hue2]]) {
