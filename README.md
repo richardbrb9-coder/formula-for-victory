@@ -2129,7 +2129,8 @@ TV or a phone, only in the test browser (the code they run is the same).
   is left out wherever the road, its run-off or the pit lane comes within a metre or so of where it would stand
   (worked out from the track itself), which opens the gaps the road drives in and out through. Each piece has a
   front wall, the lower tier, a walkway, the upper tier and a tall wall round the back with a band of colour along
-  its top, and a flag on every third. All of that is in the one mesh of built things. **The crowd** is one more
+  its top (and, on its outside, a dark plinth, two dark bands of openings and a pale pillar at every piece's edge),
+  and a flag on every third. All of that is in the one mesh of built things. **The crowd** is one more
   mesh for the whole bowl: a block of people on each tier of each piece, all showing parts of one small picture of
   rows of heads and shoulders drawn in code, each block tinted its own bright colour. That is two things to draw
   for a bowl of about a hundred blocks of crowd. On the lawn inside are a football pitch and a winners' stage.
@@ -2160,15 +2161,16 @@ TV or a phone, only in the test browser (the code they run is the same).
 - **Shared files:** besides the lists (`circuits/index.js`, `sponsors.js`, `sw.js`, `tools/build_circuit.py`) only
   the `podiumAt` line in `race.js` described above.
 - **Cost:** no more than the heaviest day circuits (`drawn.mjs` with `PERF=1`: the first 85 seconds of a race, 11
-  cars, the processor slowed four times, all on the same day). The lap folds back on itself, so the circuit sets
+  cars, the processor slowed four times, all on the same day; Mexico City's two rows measured again after the last
+  changes to its sky, lake and Stadium). The lap folds back on itself, so the circuit sets
   `roadFar: 1000` as Suzuka, Spa, Barcelona, China and Austin do.
 
   | Circuit, graphics | Work each frame, ms | 95th | 99th | Things drawn each frame, average | Most in any frame | Triangles, average |
   | --- | --- | --- | --- | --- | --- | --- |
-  | Mexico City, Medium | 2.68 | 5.2 | 6.7 | 153.8 | 250 | 416,000 |
+  | Mexico City, Medium | 2.70 | 5.1 | 6.6 | 153.2 | 249 | 417,000 |
   | Canada, Medium | 2.77 | 5.2 | 6.5 | 154.3 | 275 | 345,000 |
   | Suzuka, Medium | 2.85 | 5.4 | 6.9 | 168.8 | 348 | 400,000 |
-  | Mexico City, High | 4.65 | 8.8 | 10.4 | 270.9 | 539 | 757,000 |
+  | Mexico City, High | 4.48 | 8.4 | 10.0 | 265.9 | 539 | 755,000 |
   | Suzuka, High | 5.07 | 8.7 | 10.4 | 311.7 | 556 | 749,000 |
   | Canada, High | 5.12 | 8.9 | 10.2 | 305.7 | 578 | 611,000 |
 
