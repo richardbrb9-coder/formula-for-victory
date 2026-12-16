@@ -282,6 +282,24 @@ CIRCUITS = {
         'keep_names': False,          # (the map's ways carry people's names, which this game never shows: the corners go by their numbers)
         'extras': {'pitlane': [[638504647, 772763791]]},
     },
+    'miami': {
+        'file': 'miami.json', 'real_length': 5412,
+        # the Grand Prix lap of the temporary circuit laid out round a big stadium and its car parks, on flat ground
+        # in the north of Miami, in Florida: seven ways, anticlockwise. Along the main straight to the right of
+        # Turn 1, round the stadium and the long loop of Turns 2 to 8 to the western end, back east along a curving
+        # straight to the slow Turns 11 to 13, under the raised road, through the very slow chicane of Turns 14 and 15, along the back
+        # straight, more than a kilometre of it, to the hairpin at Turn 17, and round Turns 18 and 19 on to the main
+        # straight. (The three short links that cut parts of the lap off, whose ways are in the same file, are left
+        # out, and so is the pit lane.)
+        'lap': [1485453197, 1017340351, 1485453204, 1472684485, 1485453202, 1485453200, 1472686141],
+        # the line: in front of the pit building, about 290 m before Turn 1 (the lap's first way starts where the
+        # last corner opens on to the main straight)
+        'start': 220,
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (one of the map's ways carries the venue's name, which this game never shows: the corners go by their numbers)
+        # the pit lane: it leaves the track on the way out of Turn 18 and joins it again at Turn 2
+        'extras': {'pitlane': [[1017340352]]},
+    },
 }
 
 def metres(lat0):

@@ -47,7 +47,8 @@ export const CIRCUIT_SPONSORS = {
     barcelona:   { title: 'zoomane',   with: ['pixlark', 'molehill', 'cumuloo'] },
     china:       { title: 'skywhisk',  with: ['bounda', 'otterline', 'treadnaut'] },
     austin:      { title: 'quillon',   with: ['kazooba', 'froska', 'dashadoo'] },
-    mexico:      { title: 'pixlark',   with: ['molehill', 'bounda', 'skywhisk'] }
+    mexico:      { title: 'pixlark',   with: ['molehill', 'bounda', 'skywhisk'] },
+    miami:       { title: 'froska',    with: ['otterline', 'kazooba', 'cumuloo'] }
 };
 const byId = id => SPONSORS.find(s => s.id === id) || SPONSORS[0];
 // this circuit's sponsors: its title partner, and the order the boards come round in (the title partner every third
