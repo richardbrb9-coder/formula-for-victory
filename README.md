@@ -2234,8 +2234,10 @@ TV or a phone, only in the test browser (the code they run is the same).
 - **The beach club** is inside the eastern end of the lap: a rectangle of sand with a swimming pool, rows of beach
   huts with striped roofs, and sunshades with sunbeds. The two big stands at the stop for Turn 11 look over it.
 - **The raised motorway** runs north to south across the eastern end: a concrete deck 17 m wide with a dark top,
-  a low wall along each edge, cars and lorries on it, and a leg every 34 m. Its underside is 8.4 m above the
-  ground, well above every camera (`heliHeight: 34` keeps the helicopter view above its top). The lap passes
+  a low wall along each edge, cars and lorries on it, and a leg every 34 m. Its underside is 10.4 m above the
+  ground, well above every camera (`heliHeight: 34` keeps the helicopter view above its top). It was 8.4 m at
+  first, but a replay's trackside camera at the start of the Back Straight stands 8.2 m up, right under the deck,
+  and looked out from inside it; now it is 2.2 m below. The lap passes
   under it twice, between Turns 13 and 14 and at the start of the Back Straight; a leg is left out wherever the
   road, its run-off or the pit lane is close, worked out from the track itself.
 - **Palms** are the game's own painted palm (`SC.plantTrees`, type `palm`, as Bahrain and Qatar use): about 3,400 of

@@ -45,7 +45,7 @@ const BASINS = [[-710, -578, 110, 170], [-438, -302, 134, 190]], WALK = 5;
 const BEACH = { x0: 452, x1: 556, z0: -76, z1: 36, pool: [480, 528, -34, -6] };
 // the raised motorway: it runs north to south along this line on the map, this wide; the underside and the top of its
 // deck (metres above the ground); the gap between its legs; and how far north and south it goes on
-const ROAD = { x: 688, wide: 17, under: 8.4, top: 9.9, span: 34, reach: 1700 };
+const ROAD = { x: 688, wide: 17, under: 10.4, top: 11.9, span: 34, reach: 1700 };
 // The town's streets: blocks of BX by BZ metres (each a whole number of the ground's squares), with a street between
 // each and the next. The stadium's site is a rectangle of SITE blocks by SITE blocks, with its north-west corner near
 // this spot on the map (moved to the nearest lines of the ground's grid): so the streets meet the site's edge
