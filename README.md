@@ -22,7 +22,13 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**A new circuit, Miami (this version, v47):** the twentieth circuit is laid out round a giant stadium and its
+**Simpler menus (this version, v48):** the track picker's cards are smaller (each circuit's shape, country, name,
+your best lap and the medals you have won there), so all twenty fit on a tablet with little scrolling; what a circuit
+is like is on its set-up screen. On the set-up screen, pit stops, qualifying, time of day, weather and graphics fold
+away under "More options" (a line on the button says what is chosen), and the Race button sits in a bar at the foot of
+the screen while the options scroll, so it can always be reached.
+
+**A new circuit, Miami (v47):** the twentieth circuit is laid out round a giant stadium and its
 enormous car parks in Florida, under a hot, bright sun and a vivid blue sky with a few puffy white clouds: 5.4 km,
 nineteen corners, raced anticlockwise. There are concrete walls with tall fences all the way round and palm trees
 everywhere. The stadium is a big oval bowl with a white canopy roof, right beside the pits. Past it is The Marina:
@@ -389,10 +395,8 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
 - **Ten races on a tablet.** The season's table has a column for every race. From nine races up its screens are marked
   `long` (`longSeason` in `championship.js`): on a screen up to 1180 px wide the table gets more of the width, so the
   driver's name and the YOU tag always fit, and under 900 px the list of races goes above the table. The circuit
-  picker (`.circuit-grid` in `style.css`) shows the circuits five across on a laptop. With twenty circuits (since v47)
-  that is four full rows; four across is five full rows; three across is six full rows and two cards over, which
-  start from the left. (The older rules that move a single card left over to the middle are still there for a
-  different number of circuits.)
+  picker (`.circuit-grid` in `style.css`) has small cards (since v48): six across on a tablet, four on a phone on its
+  side, two on a phone held upright. A last row that is not full lines up from the left.
 - It looks different so nobody mixes the two up: a purple-to-pink 🔥 EXTREME badge on its screens, on the racing
   screen (under the lap count) and on the results; its own gold trophy in the cabinet, **Extreme champion**
   (`extreme_champion`; winning it also gives **Champion** if you have not got it); your best finish at each level

@@ -129,18 +129,20 @@ function drawOutline(canvas, geo, size, lineWidth = 4, crossover = null) {
     x.beginPath(); x.moveTo(lineWidth * 5, 0); x.lineTo(lineWidth * 2, -lineWidth * 1.6); x.lineTo(lineWidth * 2, lineWidth * 1.6); x.fill(); x.restore();
 }
 // a circuit card's line of records: your best lap there, and your best race if you have one
+// the foot of a circuit card: your best lap here, and the medals won here (gold, silver, bronze for easy, medium, hard)
 function bestLine(id) {
-    const r = FFV.records.get(id), race = [r.race3 && `3 laps ${fmtTime(r.race3.t)}`, r.race5s && `5 laps ${fmtTime(r.race5s.t)}`, r.race10s && `10 laps ${fmtTime(r.race10s.t)}`].filter(Boolean).join(' · ');
-    return `<span class="cc-best">${r.lap ? `⏱ Best lap <b>${fmtTime(r.lap.t)}</b>` : '⏱ No lap time yet'}${race ? `<small>Best race: ${race}</small>` : ''}</span>`;
+    const r = FFV.records.get(id), medals = store('medals', {});
+    const won = ['easy', 'medium', 'hard'].map(k => ({ 1: '🥇', 2: '🥈', 3: '🥉' }[medals[id + '_' + k]] || '')).join('');
+    return `<span class="cc-best">${r.lap ? `<span>⏱ <b>${fmtTime(r.lap.t)}</b></span>` : '<span class="cc-none">No lap yet</span>'}${won ? `<span class="cc-medals">${won}</span>` : ''}</span>`;
 }
 function renderCircuits() {
     const grid = document.getElementById('circuit-grid'), trial = intent === 'trial';
     document.getElementById('circuits-kicker').textContent = trial ? 'Time trial' : 'Quick race';
     loadCircuits().then(list => {
         grid.innerHTML = list.map(c => c.soon
-            ? `<div class="circuit-card soon"><span class="cc-soon">COMING SOON</span><div class="cc-map"><span>🔒</span></div><span class="cc-where">${c.flag} ${escapeHtml(c.country)}</span><b>${escapeHtml(c.name)}</b><span class="cc-blurb">${escapeHtml(c.blurb)}</span></div>`
-            : `<button class="circuit-card" data-circuit="${c.id}"><div class="cc-map"><canvas></canvas></div><span class="cc-where">${c.flag} ${escapeHtml(c.country)} · ${c.km.toFixed(3)} km</span><b>${escapeHtml(c.name)}</b><span class="cc-blurb">${escapeHtml(c.blurb)}</span>${bestLine(c.id)}<span class="act-btn cc-go">${trial ? 'Drive here' : 'Race here'}</span></button>`).join('');
-        for (const c of list) if (!c.soon) loadCircuit(c).then(data => { const cv = grid.querySelector(`[data-circuit="${c.id}"] canvas`); if (cv) drawOutline(cv, data.geo, 120, 3, data.crossover); }).catch(() => { /* its little map is left blank; choosing it tries again */ });
+            ? `<div class="circuit-card soon"><span class="cc-soon">SOON</span><div class="cc-map"><span>🔒</span></div><span class="cc-where">${c.flag} ${escapeHtml(c.country)}</span><b>${escapeHtml(c.name)}</b></div>`
+            : `<button class="circuit-card" data-circuit="${c.id}"><div class="cc-map"><canvas></canvas></div><span class="cc-where">${c.flag} ${escapeHtml(c.country)}</span><b>${escapeHtml(c.name)}</b>${bestLine(c.id)}</button>`).join('');
+        for (const c of list) if (!c.soon) loadCircuit(c).then(data => { const cv = grid.querySelector(`[data-circuit="${c.id}"] canvas`); if (cv) drawOutline(cv, data.geo, 100, 3, data.crossover); }).catch(() => { /* its little map is left blank; choosing it tries again */ });
     }).catch(() => { grid.innerHTML = '<p class="small">The circuits could not load. Check your connection and try again.</p>'; });
 }
 document.getElementById('circuit-grid').addEventListener('click', e => {
@@ -168,6 +170,7 @@ const teamLine = i => `${escapeHtml(TEAMS[i].team)} <small>car ${TEAMS[i].number
 // TWO PLAYERS: a quick race or a time trial on a split screen, each with a game controller (or sharing a keyboard).
 // Player 2 can't have player 1's team: if player 1 takes it, player 2 moves along to the next one.
 const twoUp = () => opts.players === 2;
+let moreOpen = false;   // the set-up screen's "More options" (pit stops, qualifying, weather, graphics): folded away until tapped
 function keepTeamsApart() { if (opts.team2 === opts.team) { opts.team2 = (opts.team + 1) % TEAMS.length; storeSet('team2', opts.team2); } }
 // the line under "Pit stops: On / Off": what that means for a race of this many laps (the rule itself is FFV.pitLaps, in season.js)
 function pitNote(laps, on) {
@@ -187,6 +190,10 @@ function renderSetup() {
     // a night race (Las Vegas, Jeddah, Singapore) is always at night: the other times of day are shown, but can't be chosen
     const night = c.time === 'night';
     const timeRow = night ? `<p class="b-label">Time of day</p><div class="opts"><button class="opt" disabled aria-disabled="true">☀️ Day</button><button class="opt" disabled aria-disabled="true">🌇 Sunset</button><button class="opt active locked" disabled aria-pressed="true">🌙 Night</button></div><p class="small opt-note">This race is always at night, under the floodlights.</p>` : '';
+    // the line on the "More options" button saying what is chosen inside it, and the line beside the Race button
+    const moreSum = [trial ? '' : opts.pits ? 'Pit stops on' : 'Pit stops off', trial || two ? '' : opts.quali ? 'Qualifying on' : 'Qualifying off',
+        { sunny: night ? 'Clear night' : 'Sunny', cloudy: night ? 'Cloudy night' : 'Grey skies', rain: 'Rain' }[opts.weather], 'Graphics ' + opts.quality].filter(Boolean).join(' · ');
+    const goSum = [c.name, trial ? 'Time trial' : `${opts.laps} laps`, trial ? '' : `${opts.difficulty[0].toUpperCase()}${opts.difficulty.slice(1)} rivals`].filter(Boolean).join(' · ');
     document.getElementById('setup').innerHTML = `
         <div class="screen-head"><h1><span class="kicker">${trial ? 'Time trial' : 'Quick race'} · ${chosen.info.flag} ${escapeHtml(c.country)}</span>${escapeHtml(c.title || c.name)}</h1></div>
         <div class="setup-grid">
@@ -209,11 +216,13 @@ function renderSetup() {
                 <p class="team-name">${teamLine(opts.team2)}</p>` : ''}
                 ${trial ? '' : `<p class="b-label">Race length</p>
                 ${row('laps', [[3, '3 laps'], [5, '5 laps'], [10, '10 laps']])}
-                <p class="b-label">Pit stops</p>
-                ${row('pits', [[true, '🔧 On'], [false, 'Off']])}
-                <p class="small opt-note">${pitNote(opts.laps, opts.pits)}</p>
                 <p class="b-label">Rivals</p>
                 ${row('difficulty', [['easy', 'Easy ' + medalFor('easy')], ['medium', 'Medium ' + medalFor('medium')], ['hard', 'Hard ' + medalFor('hard')]])}`}
+                <button class="more-btn" data-more="1" aria-expanded="${moreOpen}"><span>${moreOpen ? '▴ Fewer options' : '▾ More options'}</span><small>${escapeHtml(moreSum)}</small></button>
+                ${moreOpen ? `<div class="more-opts">
+                ${trial ? '' : `<p class="b-label">Pit stops</p>
+                ${row('pits', [[true, '🔧 On'], [false, 'Off']])}
+                <p class="small opt-note">${pitNote(opts.laps, opts.pits)}</p>`}
                 ${trial || two ? '' : `<p class="b-label">Qualifying</p>
                 ${row('quali', [[false, 'Off'], [true, '⏱ On']])}
                 <p class="small opt-note">${opts.quali ? 'On: before the race you drive one flying lap on your own. The quicker your lap, the nearer the front you start.' : 'Off: you start the race at the back of the grid.'}</p>`}
@@ -222,7 +231,8 @@ function renderSetup() {
                 ${row('weather', night ? [['sunny', '✨ Clear night'], ['cloudy', '☁️ Cloudy night'], ['rain', '🌧️ Rain']] : [['sunny', '☀️ Sunny'], ['cloudy', '☁️ Grey skies'], ['rain', '🌧️ Rain']])}
                 <p class="b-label">Graphics</p>
                 ${row('quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])}
-                <div class="mode-btns">${trial ? '<button class="big-btn" data-go="trial">⏱ Start the time trial</button>' : '<button class="big-btn" data-go="race">🏁 Race</button>'}</div>
+                </div>` : ''}
+                <div class="go-bar"><div class="mode-btns">${trial ? '<button class="big-btn" data-go="trial">⏱ Start the time trial</button>' : '<button class="big-btn" data-go="race">🏁 Race</button>'}</div><span class="go-sum">${escapeHtml(goSum)}</span></div>
                 <p class="small" style="margin-top:10px">${two ? (trial ? 'Time trial for two: the track to yourselves, side by side from the line. Who can set the quicker lap?' : 'Race: the two of you and nine rivals. You both start at the back, and take turns at who starts in front.')
                     : trial ? 'Time trial: the track to yourself, chasing your own best lap. Beat it and a see-through ghost of your best lap races you.' : opts.quali ? 'Race: eleven cars. First, one flying lap to decide where you start. Can you take pole position?' : 'Race: eleven cars, and you start at the back. How many can you pass?'}
                     <button class="link-btn inline" data-intent="${trial ? 'race' : 'trial'}">${trial ? 'Race here instead' : 'Do a time trial here instead'}</button></p>
@@ -239,6 +249,7 @@ document.getElementById('setup').addEventListener('click', e => {
         opts[k] = v; if (k !== 'weather' && k !== 'players') storeSet(k === 'quality' ? 'raceQuality' : k, v);
         renderSetup(); return;
     }
+    if (b.dataset.more) { moreOpen = !moreOpen; renderSetup(); if (moreOpen) document.querySelector('#setup .more-opts')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
     if (b.dataset.intent) { intent = b.dataset.intent === 'trial' ? 'trial' : 'race'; renderSetup(); return; }
     if (b.dataset.go) startRace(b.dataset.go);
 });

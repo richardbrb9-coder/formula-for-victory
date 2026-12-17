@@ -268,35 +268,20 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 22px 40px; padding-left:
 .big-btn:active, .act-btn:active, .circuit-card:not(.soon):active { transform: scale(.97); }
 .big-btn.gold { background: linear-gradient(180deg, #ffd75e, #f0a90b); color: #15171b; }
 
-/* circuit cards */
-/* Thirteen circuits: five across on a laptop, so two full rows and a last row of three, which line up from the left.
-   Four across and three across each leave one card over: with three across the rule below moves it to the middle;
-   with four across it stays at the left, as a single card cannot sit in the middle of four columns. (The other two
-   rules are from when there were eleven and ten: a single card left over when five across, or a last row of two
-   when four across, is moved to the middle. They do nothing now, and wake up again if the count changes.) The widths
-   below are the ones at which a 212px card with a 14px gap fits five across, four, and three. An older browser simply
-   leaves them at the left. Eighteen circuits (since v45): five across leaves a last row of three, from the left; four
-   across leaves a last row of two, which the second rule below moves to the middle; three across fills every row.
-   Nineteen circuits (since v46): five across leaves a last row of four and four across a last row of three, both from
-   the left; three across leaves one card over, which the third rule below moves to the middle.
-   Twenty circuits (since v47): five across and four across fill every row; three across leaves a last row of two,
-   from the left. */
-.circuit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 14px; container-type: inline-size; }
-@container (min-width: 1116px) and (max-width: 1341.9px) { .circuit-card:last-child:nth-child(5n+1) { grid-column-start: 3; } }
-@container (min-width: 890px) and (max-width: 1115.9px) { .circuit-card:nth-last-child(2):nth-child(4n+1) { grid-column-start: 2; } }
-@container (min-width: 664px) and (max-width: 889.9px) { .circuit-card:last-child:nth-child(3n+1) { grid-column-start: 2; } }
-.circuit-card { position: relative; text-align: left; background: linear-gradient(180deg, var(--panel), var(--bg-2)); border: 1px solid var(--line); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; min-height: 250px;
+/* circuit cards: small and simple (the track's shape, its country and name, your best lap and medals), so all twenty
+   fit on a tablet with little scrolling. What a circuit is like is told on its set-up screen. A last row that is not
+   full lines up from the left. */
+.circuit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 12px; }
+.circuit-card { position: relative; text-align: left; background: linear-gradient(180deg, var(--panel), var(--bg-2)); border: 1px solid var(--line); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 3px; min-height: 0;
                 clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
 .circuit-card:not(.soon):hover { border-color: var(--red-2); }
-.circuit-card .cc-map { height: 120px; display: grid; place-items: center; }
-.circuit-card .cc-map canvas { max-height: 120px; max-width: 100%; }
-.circuit-card .cc-map span { font-size: 3rem; opacity: .35; }
-.circuit-card b { font-family: var(--head); font-weight: 400; font-size: 1.35rem; }
-.circuit-card .cc-where { color: var(--amber); font-family: var(--display); font-weight: 700; font-size: .7rem; letter-spacing: .2em; text-transform: uppercase; }
-.circuit-card .cc-blurb { color: var(--muted); font-size: .86rem; line-height: 1.4; }
+.circuit-card .cc-map { height: 100px; display: grid; place-items: center; margin-bottom: 4px; }
+.circuit-card .cc-map canvas { max-height: 100px; max-width: 100%; }
+.circuit-card .cc-map span { font-size: 2.5rem; opacity: .35; }
+.circuit-card b { font-family: var(--head); font-weight: 400; font-size: 1.15rem; line-height: 1.15; }
+.circuit-card .cc-where { color: var(--amber); font-family: var(--display); font-weight: 700; font-size: .62rem; letter-spacing: .16em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .circuit-card.soon { opacity: .6; cursor: default; }
-.circuit-card .cc-soon { position: absolute; top: 12px; right: 12px; background: var(--panel-2); border: 1px solid var(--line-2); color: var(--cyan); font-family: var(--display); font-weight: 700; font-size: .62rem; letter-spacing: .15em; padding: 5px 8px; }
-.circuit-card .cc-go { margin-top: auto; align-self: flex-start; }
+.circuit-card .cc-soon { position: absolute; top: 10px; right: 10px; background: var(--panel-2); border: 1px solid var(--line-2); color: var(--cyan); font-family: var(--display); font-weight: 700; font-size: .58rem; letter-spacing: .15em; padding: 4px 6px; }
 
 /* race set-up */
 .setup-grid { display: grid; grid-template-columns: minmax(260px, 1fr) 1.5fr; gap: 14px; }
@@ -312,6 +297,21 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 22px 40px; padding-left:
 .team-name { margin: 8px 0 0; font-family: var(--head); }
 .mode-btns { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 .mode-btns .big-btn { font-size: 1.1rem; padding: 16px 30px; }
+/* the set-up screen's "More options" button, and the Race button's bar, which stays at the foot of the screen while the
+   options are scrolled, so the Race button can always be reached */
+.more-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; margin-top: 18px; padding: 12px 14px; min-height: 48px; background: var(--panel-2); border: 1px solid var(--line-2); color: var(--cyan); font-family: var(--display); font-weight: 700; font-size: .85rem; letter-spacing: .06em; text-align: left; }
+.more-btn small { font-family: var(--body); font-weight: 600; font-size: .78rem; letter-spacing: 0; color: var(--muted); }
+.more-btn:hover { border-color: var(--cyan); }
+.more-opts { border-left: 2px solid var(--line-2); padding-left: 14px; margin-top: 4px; }
+.go-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; margin: 18px -18px 0; padding: 12px 18px; background: linear-gradient(180deg, rgba(17,19,23,.82), rgba(17,19,23,.97)); border-top: 1px solid var(--line); backdrop-filter: blur(6px); }
+.go-bar .mode-btns { margin-top: 0; }
+.go-sum { color: var(--muted); font-size: .88rem; font-weight: 600; }
+/* short screens (a phone on its side): a slimmer bar, so the options above it keep most of the screen */
+@media (max-height: 520px) {
+    .go-bar { flex-wrap: nowrap; padding: 8px 14px; margin-top: 14px; }
+    .go-bar .mode-btns .big-btn { font-size: 1rem; padding: 11px 24px; }
+    .go-sum { font-size: .8rem; }
+}
 .mode-btns .big-btn.alt { background: var(--panel-2); color: var(--cyan); border: 1px solid var(--line-2); }
 .loading-veil { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: rgba(8,9,12,.92); font-family: var(--display); font-weight: 900; font-size: clamp(1.1rem, 4vw, 1.8rem); letter-spacing: .12em; color: #fff; text-align: center; padding: 20px; }
 .loading-veil[hidden] { display: none; }
@@ -945,8 +945,10 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
 .rec-t { font-family: var(--display); font-weight: 900; font-size: 1.05rem; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; } .rec-d { font-size: .78rem; color: var(--amber); white-space: nowrap; }
 .rec-table tr.none .rec-t, .rec-table tr.none .rec-d { color: var(--dim); font-family: var(--body); font-weight: 400; }
 .rec-note { margin-top: 14px; max-width: 760px; line-height: 1.5; }
-.circuit-card .cc-best { display: flex; flex-direction: column; gap: 1px; font-size: .84rem; color: var(--amber); font-weight: 700; } .circuit-card .cc-best b { font-family: var(--display); font-weight: 900; font-size: .95rem; color: #fff; }
-.circuit-card .cc-best small { font-weight: 400; font-size: .76rem; color: var(--muted); }
+.circuit-card .cc-best { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 4px; font-size: .82rem; color: var(--amber); font-weight: 700; min-height: 22px; }
+.circuit-card .cc-best b { font-family: var(--display); font-weight: 900; font-size: .9rem; color: #fff; }
+.circuit-card .cc-none { color: var(--muted); font-weight: 600; font-size: .78rem; }
+.circuit-card .cc-medals { font-size: .95rem; letter-spacing: 1px; }
 /* (the records links sit in a line of text, but a finger still gets 44 px to hit: the extra is padding, taken back by the margin) */
 .setup-facts .link-btn.inline, .screen-head .link-btn.inline { min-height: 0; padding: 11px 6px; margin: -11px -6px; }
 @media (max-width: 640px) { .trophy-grid { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 8px; } .trophy-card .trophy-art { width: 72px; height: 72px; } .rec-grid { grid-template-columns: 1fr; } }
