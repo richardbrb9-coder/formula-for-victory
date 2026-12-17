@@ -105,7 +105,7 @@
     window.renderTrophies = function () {
         const el = document.getElementById('trophies'); if (!el) return;
         const LIST = list(), won = read(), n = LIST.filter(t => won[t.id]).length, when = at => { if (!(at > 1)) return ''; try { return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
-        el.innerHTML = `<p class="trophy-count"><b>${n}</b> of ${LIST.length} won${n === LIST.length ? ': the cabinet is full!' : ''}</p>
+        el.innerHTML = `<div class="trophy-count"><p>🏆 <b>${n}</b> of ${LIST.length} won${n === LIST.length ? ': the cabinet is full!' : ''}</p><span class="trophy-bar" aria-hidden="true"><i style="width:${LIST.length ? Math.round(100 * n / LIST.length) : 0}%"></i></span></div>
             <div class="trophy-grid">${LIST.map(t => { const got = won[t.id];
                 return `<div class="trophy-card ${got ? 'won' : 'locked'}">${art(t, !got)}<b>${escapeHtml(t.name)}</b><span class="trophy-how">${got ? '' : '<i>How to win it:</i> '}${escapeHtml(t.how)}</span>${got ? `<small>${when(got) ? 'Won ' + escapeHtml(when(got)) : 'Won'}</small>` : ''}</div>`; }).join('')}</div>`;
     };

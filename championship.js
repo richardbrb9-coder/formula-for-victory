@@ -75,6 +75,16 @@ function calendar(s) {
         return `<li class="${r ? 'done' : i === next ? 'next' : ''}"><span class="cal-n">${i + 1}</span><span class="cal-name"><b>${c.flag} ${escapeHtml(c.name)}</b><small>${sub}</small></span>${right}</li>`;
     }).join('')}</ol>`;
 }
+// the season as a road: a stop for each race, with your finishing place on the ones done, the next one lit up, and the rest still to come
+function seasonPath(s) {
+    const next = s.results.length;
+    return `<ol class="season-path${s.rounds.length > 8 ? ' long' : ''}" aria-label="The season so far">${s.rounds.map((id, i) => {
+        const c = circuitOf(id), r = s.results[i], mine = r ? r.order.indexOf(s.team) + 1 : 0;
+        const dot = r ? `<b class="${placeClass(mine)}">${mine === 1 ? '🏆' : mine}</b>` : i === next ? '<b>🏁</b>' : `<b>${i + 1}</b>`;
+        const tip = r ? `Race ${i + 1}, ${c.name}: you finished ${ordinalWord(mine)}` : i === next ? `Race ${i + 1}, ${c.name}: next` : `Race ${i + 1}, ${c.name}`;
+        return `<li class="${r ? 'done' : i === next ? 'next' : ''}" title="${escapeHtml(tip)}">${dot}<span>${c.flag}</span></li>`;
+    }).join('')}</ol>`;
+}
 const pointsKey = () => `<div class="points-row">${S.POINTS.map((p, i) => `<span class="pt ${i < 3 ? 'p' + (i + 1) : ''}"><small>${ordinalWord(i + 1)}</small><b>${p}</b></span>`).join('')}</div>`;
 // one line about where you stand
 function standingLine(s) {
@@ -172,6 +182,7 @@ function renderChampHub(el, s) {
         <div class="champ-head"><div><h1><span class="kicker">${isX() ? X_BADGE + ' ' : ''}${champKicker()} · the season so far</span>Race ${n + 1} of ${s.rounds.length}: ${c.flag} ${escapeHtml(c.name)}</h1>
             <p class="subtitle">${standingLine(s)} ${s.laps} laps a race, ${s.difficulty} rivals, driving for ${escapeHtml(FFV.teamById(s.team).team)}.${qnote}</p></div>
             <div class="champ-go"><button class="big-btn" data-champ="race">${go}</button></div></div>
+        ${seasonPath(s)}
         <div class="champ-grid${longSeason(s)}">
             <div class="panel"><h2>The ${numWord(s.rounds.length)} races</h2>${calendar(s)}<h2 class="gap">Points for each race</h2>${pointsKey()}</div>
             ${tablesPanel(s, { moves: false })}
@@ -186,6 +197,7 @@ function renderChampAfter(el, s) {
         <div class="champ-head"><div><h1><span class="kicker">${isX() ? X_BADGE + ' ' : ''}Race ${n} of ${s.rounds.length} · ${c.flag} ${escapeHtml(c.name)}</span>${mine === 1 ? 'You won the race!' : `You finished ${ordinalWord(mine)}`} <span class="gain-badge">${pts ? '+' + pts : '0'} point${pts === 1 ? '' : 's'}</span></h1>
             <p class="subtitle">${standingLine(s)}</p></div>
             <div class="champ-go">${done ? '<button class="big-btn gold" data-champ="final">🏆 See the champion</button>' : `<button class="big-btn" data-champ="race">${s.quali ? 'Next: qualifying at' : 'Next race:'} ${escapeHtml(nextC.name)} ›</button><button class="act-btn ghost" data-champ="hub">Season so far</button>`}</div></div>
+        ${seasonPath(s)}
         <div class="champ-grid${longSeason(s)}">
             <div class="panel"><h2>Race result</h2><table class="champ-table season-table"><thead><tr><th></th><th>Driver</th><th class="pt">Points</th></tr></thead><tbody>${result}</tbody></table></div>
             ${tablesPanel(s, { moves: true })}

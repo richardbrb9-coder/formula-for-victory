@@ -421,6 +421,21 @@ kbd { display: inline-grid; place-items: center; min-width: 32px; height: 34px; 
 .cal li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; background: rgba(35,40,49,.6); border: 1px solid var(--line); border-left: 4px solid var(--line-2); }
 .cal li.done { border-left-color: var(--lime); }
 .cal li.next { border-color: var(--red-2); border-left-color: var(--red); background: rgba(225,6,0,.14); }
+/* the season as a road: a stop for each race (see seasonPath in championship.js) */
+.season-path { list-style: none; display: flex; align-items: flex-start; margin: 0 0 16px; padding: 4px 2px 8px; overflow-x: auto; scrollbar-width: thin; }
+.season-path li { position: relative; flex: 1 0 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.season-path li::before { content: ''; position: absolute; top: 21px; left: -50%; width: 100%; height: 4px; background: var(--line); z-index: 0; }
+.season-path li:first-child::before { display: none; }
+.season-path li.done::before, .season-path li.next::before { background: var(--red); }
+.season-path li b { position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-family: var(--head); font-weight: 400; font-size: 1.15rem; color: var(--dim); background: var(--bg-2); border: 3px solid var(--line); }
+.season-path li.done b { color: #fff; background: var(--panel); border-color: var(--red); }
+.season-path li.done b.pl1 { color: var(--amber); border-color: var(--amber); } .season-path li.done b.pl2 { color: #C9CED6; border-color: #C9CED6; } .season-path li.done b.pl3 { color: #D9955A; border-color: #D9955A; }
+.season-path li.next b { background: var(--red); border-color: #fff; color: #fff; animation: path-pulse 1.6s ease-in-out infinite; }
+.season-path li span { font-size: 1.1rem; line-height: 1; }
+.season-path.long li { flex-basis: 46px; } .season-path.long li b { width: 34px; height: 34px; font-size: .95rem; border-width: 2px; } .season-path.long li::before { top: 16px; height: 3px; }
+@keyframes path-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(225,6,0,.6); } 50% { box-shadow: 0 0 0 8px rgba(225,6,0,0); } }
+@media (prefers-reduced-motion: reduce) { .season-path li.next b { animation: none; } }
+#champ.extreme .season-path li.done::before, #champ.extreme .season-path li.next::before { background: var(--xt); } #champ.extreme .season-path li.next b { background: var(--xt); }
 .cal-n { font-family: var(--display); font-weight: 900; font-size: 1.1rem; color: var(--dim); width: 1.2em; text-align: center; }
 .cal-name { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .cal-name b { font-family: var(--head); font-weight: 400; font-size: 1.02rem; }
@@ -927,7 +942,12 @@ button.dc-stat:not(:disabled):active { transform: scale(.97); }
 .racing .trophy-toast { top: max(4px, env(safe-area-inset-top)); gap: 8px; padding: 4px 16px 4px 6px; border-radius: 12px; }
 .racing .trophy-toast .trophy-art { width: 44px; height: 44px; } .racing .tt-text b { font-size: 1.05rem; } .racing .tt-text span { display: none; }
 /* the trophy cabinet */
-.trophy-count { margin: 0 0 14px; font-family: var(--head); font-size: 1.05rem; color: var(--muted); } .trophy-count b { font-family: var(--display); font-weight: 900; font-size: 1.6rem; color: #ffd75e; margin-right: 2px; }
+/* the count of trophies won, in the plainer heading font (the display font's 0 looked like a box), with a bar that fills up */
+.trophy-count { margin: 0 0 14px; max-width: 420px; }
+.trophy-count p { margin: 0 0 6px; font-family: var(--head); font-size: 1.05rem; color: var(--muted); }
+.trophy-count b { font-family: var(--head); font-weight: 400; font-size: 1.5rem; color: #ffd75e; margin: 0 2px; }
+.trophy-bar { display: block; height: 10px; border-radius: 5px; background: rgba(255,255,255,.08); border: 1px solid var(--line); overflow: hidden; }
+.trophy-bar i { display: block; height: 100%; min-width: 0; background: linear-gradient(90deg, #f0a90b, #ffd75e); border-radius: 5px; }
 .trophy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
 .trophy-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px 12px; text-align: center; background: linear-gradient(180deg, var(--panel), var(--bg-2)); border: 1px solid var(--line); border-radius: 12px; }
 .trophy-card .trophy-art { width: 92px; height: 92px; }
@@ -1159,3 +1179,14 @@ html.tv .menu-card.net { min-height: clamp(84px, 11vh, 160px); }
     .net-circuits .opt { flex-basis: 45%; }
 }
 @media (max-height: 500px) and (min-width: 641px) { .menu-card.net { min-height: 0; justify-content: flex-start; } .net-word { min-height: 48px; } }
+/* a phone on its side: the five menu buttons were too tall to fit, so Championship goes across the top and the other four sit two by two */
+@media (max-height: 500px) and (min-width: 641px) {
+    .title-wrap .menu-cards { grid-template-columns: 1fr 1fr; align-content: center; gap: 8px; }
+    .title-wrap .menu-card.champ { grid-column: 1 / -1; }
+    .title-wrap .menu-card.net { grid-column: auto; padding: 10px 12px; gap: 10px; }
+    .title-wrap .menu-card:not(.champ) { padding: 10px 12px; gap: 10px; min-height: 64px; }
+    .title-wrap .menu-card:not(.champ) .mc-text small { display: none; }
+    .title-wrap .menu-card:not(.champ) .mc-icon { font-size: 1.5rem; }
+    .title-wrap .menu-card:not(.champ) .mc-text b { font-size: .92rem; line-height: 1.15; }
+    .title-wrap .menu-small { gap: 6px; } .title-wrap .chip-btn { padding: 7px 10px; font-size: .78rem; }
+}
