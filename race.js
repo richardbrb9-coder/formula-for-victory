@@ -2448,7 +2448,24 @@ function startGridCam() {
     veil.style.transition = 'none'; veil.style.opacity = 0;
     document.getElementById('race-stage').classList.add('grid-cam');
     placeGridCam(0);
+    showWelcome();
 }
+// "Welcome to ...": while the camera sweeps over the grid, a card slides in at the bottom left with where in the world
+// the circuit is; its little map starts wide and zooms in on the place. It slides away before the lights (see worldmap.js
+// and .race-welcome in style.css). A tap that skips the flyover takes it away at once.
+function showWelcome() {
+    hideWelcome();
+    const W = window.FFV && window.FFV.worldMap; if (!W || !W.has(TRACK.id)) return;
+    const [x, y] = W.at(TRACK.id), vb = W.around(TRACK.id, 200, 140), Z = 2.2;
+    const el = document.createElement('div'); el.id = 'race-welcome'; el.className = 'race-welcome';
+    el.style.setProperty('--wx', x.toFixed(1) + 'px'); el.style.setProperty('--wy', y.toFixed(1) + 'px'); el.style.setProperty('--wz', Z);
+    const kick = champ ? `${champ.extreme ? '🔥 Extreme · ' : ''}Welcome to round ${champ.round} of ${champ.of}` : 'Welcome to';
+    const facts = [timeOfDay === 'night' ? 'A night race' : '', `${lapsChosen} lap${lapsChosen === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+    el.innerHTML = `<svg class="wm" viewBox="${vb.map(v => v.toFixed(1)).join(' ')}" aria-hidden="true"><g class="rw-zoom">${W.svg([0, 0, 800, 533]).replace(/^<svg[^>]*>|<\/svg>$/g, '')}<circle class="wm-pin" cx="${x}" cy="${y}" r="${(3.6 / Z).toFixed(2)}" stroke-width="${(1.2 / Z).toFixed(2)}"/></g><circle class="wm-ring" cx="${x}" cy="${y}" r="9"/></svg>`
+        + `<div><span class="rw-kick">${kick}</span><h2>${TRACK.flag || ''} ${escapeHtml(TRACK.name)}</h2><p>${escapeHtml(W.where(TRACK.id))}<br>${facts}</p></div>`;
+    document.getElementById('race-stage').appendChild(el);
+}
+function hideWelcome() { const el = document.getElementById('race-welcome'); if (el) el.remove(); }
 // a point on the road's own map (along, across, up) as a place in the world; never through a wall, a roof or the ground
 function gridPoint(v, out) {
     const f = ((v[0] / trackLen * N) % N + N) % N, i = Math.floor(f) % N, k = f - Math.floor(f), s = samples[i], s2 = samples[(i + 1) % N];   // (smoothly between the road's 2 m points)
@@ -2476,6 +2493,7 @@ function placeGridCam(dt) {
 function endGridCam(leaving = false) {
     if (!race || !race.grid) return;
     const G = race.grid; race.grid = null; camMode = G.saveCam;
+    hideWelcome();
     document.getElementById('race-stage').classList.remove('grid-cam');
     const veil = document.getElementById('race-veil');
     if (veil) { veil.style.transition = leaving || +veil.style.opacity === 0 ? 'none' : 'opacity .4s'; void veil.offsetWidth; veil.style.opacity = 0; }

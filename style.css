@@ -1190,3 +1190,42 @@ html.tv .menu-card.net { min-height: clamp(84px, 11vh, 160px); }
     .title-wrap .menu-card:not(.champ) .mc-text b { font-size: .92rem; line-height: 1.15; }
     .title-wrap .menu-small { gap: 6px; } .title-wrap .chip-btn { padding: 7px 10px; font-size: .78rem; }
 }
+/* ---------- the world map (see worldmap.js): "Where in the world", the season map and the race's welcome card ---------- */
+.wm { display: block; background: radial-gradient(ellipse at 50% 40%, #151a22, #0d1015); }
+.wm-land { fill: #2a303a; stroke: #3a414d; stroke-width: .5; }
+.wm-lines line { stroke: rgba(255,255,255,.045); stroke-width: .5; }
+.wm-pin { fill: var(--red); stroke: #fff; stroke-width: .5; }
+.wm-ring { fill: none; stroke: var(--red); stroke-width: 1; transform-box: fill-box; transform-origin: center; animation: wm-ring 1.8s ease-out infinite; }
+@keyframes wm-ring { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wm-ring, .sm-route.nextleg { animation: none !important; } }
+.where-world { display: flex; gap: 14px; align-items: center; margin-top: 14px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: #12151b; }
+.where-world .wm { flex: 0 0 auto; width: 120px; height: 88px; border-radius: 6px; }
+.where-world .b-label { margin: 0 0 4px; color: var(--cyan); }
+.where-world p { margin: 0; font-size: .92rem; line-height: 1.35; color: var(--muted); } .where-world p b { color: var(--text); font-weight: 700; }
+.season-map { margin-top: 14px; }
+.sm-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.sm-trip { margin: 0; color: var(--muted); font-size: .95rem; } .sm-trip b { font-family: var(--head); font-weight: 400; font-size: 1.4rem; color: var(--amber); }
+.sm-box { margin-top: 10px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.sm-box .wm { width: 100%; height: auto; aspect-ratio: 800 / 345; }
+.sm-route { fill: none; stroke-width: 2; stroke-linecap: round; }
+.sm-route.done { stroke: var(--red); } .sm-route.todo { stroke: #6b7280; stroke-dasharray: 3 4; }
+.sm-route.nextleg { stroke: #fff; stroke-dasharray: 4 4; animation: sm-dash 1s linear infinite; } @keyframes sm-dash { to { stroke-dashoffset: -16; } }
+.sm-leader { stroke: #fff; stroke-width: .6; }
+.sm-stop text { font-family: var(--head); text-anchor: middle; dominant-baseline: central; }
+.sm-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0 0; }
+.sm-key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #fff; margin-right: 5px; vertical-align: -1px; }
+.sm-key .sm-line { display: inline-block; width: 22px; height: 3px; background: var(--red); margin-right: -8px; }
+#champ.extreme .sm-route.done { stroke: var(--xt); } #champ.extreme .sm-key .sm-line { background: var(--xt); }
+.race-welcome { position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: 22px; z-index: 6; width: min(460px, calc(100% - 44px)); display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: 14px; pointer-events: none;
+    background: rgba(11,12,15,.8); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.12); border-left: 5px solid var(--red);
+    animation: rw-in .6s .4s ease-out both, rw-out .5s 5s ease-in forwards; }
+@keyframes rw-in { from { transform: translateX(-120%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes rw-out { to { transform: translateX(-120%); opacity: 0; } }
+.race-welcome .wm { flex: 0 0 auto; width: 160px; height: 112px; border-radius: 8px; }
+.rw-zoom { transform-box: view-box; animation: rw-zoom 2.2s 1s ease-in-out both; }
+@keyframes rw-zoom { from { transform: none; } to { transform: translate(var(--wx), var(--wy)) scale(var(--wz)) translate(calc(-1 * var(--wx)), calc(-1 * var(--wy))); } }
+.rw-kick { display: block; font-family: var(--display); font-weight: 700; font-size: .68rem; letter-spacing: .28em; text-transform: uppercase; color: var(--red); margin-bottom: 2px; }
+.race-welcome h2 { font-family: var(--display); font-weight: 900; font-size: 1.6rem; margin: 0; letter-spacing: .03em; text-transform: uppercase; }
+.race-welcome p { margin: 4px 0 0; color: #cfd3da; font-size: .9rem; line-height: 1.4; }
+@media (max-height: 500px) { .race-welcome { bottom: 10px; padding: 7px; gap: 9px; width: min(320px, calc(50% - 90px)); } .race-welcome .wm { width: 92px; height: 66px; } .race-welcome h2 { font-size: 1.1rem; } .race-welcome p { font-size: .72rem; line-height: 1.3; } .rw-kick { font-size: .58rem; letter-spacing: .2em; } }
+body.shots .race-welcome { display: none; }

@@ -179,6 +179,13 @@ function pitNote(laps, on) {
     if (!words) return `${laps} laps: too short for a pit stop. A 5-lap race has one, a 10-lap race has two.`;
     return `${laps} laps: ${words}. Your team call you in, and the rivals must stop too. Miss ${FFV.pitLaps(laps).length > 1 ? 'one' : 'it'} and your tyres wear out: you get slower and slower until you do stop.`;
 }
+// the set-up screen's "Where in the world": a small map of the country round the circuit, with a pin on it (see worldmap.js)
+function whereInTheWorld(info) {
+    const W = FFV.worldMap; if (!W || !W.has(info.id)) return '';
+    const [x, y] = W.at(info.id);
+    return `<div class="where-world">${W.svg(W.around(info.id, 60, 44), `<circle class="wm-ring" cx="${x}" cy="${y}" r="2.6"/><circle class="wm-pin" cx="${x}" cy="${y}" r="1.6"/>`)}
+        <div><span class="b-label">Where in the world</span><p><b>${info.flag} ${escapeHtml(info.name === info.country ? info.name : info.name + ', ' + info.country)}</b><br>${escapeHtml(W.where(info.id))}</p></div></div>`;
+}
 function renderSetup() {
     if (!chosen) { show('circuits'); return; }
     const c = chosen.data, rec = FFV.records.get(c.id), best = rec.lap ? rec.lap.t : null, medals = store('medals', {}), trial = intent === 'trial', two = twoUp();
@@ -201,6 +208,7 @@ function renderSetup() {
                 <div class="setup-map"><canvas id="setup-map"></canvas></div>
                 <p class="small">${escapeHtml(c.about)}</p>
                 <div class="setup-facts"><span>Lap <b>${len}</b></span><span>Your best lap <b>${fmtTime(best)}</b></span>${trial ? '' : `<span>Best ${opts.laps}-lap race <b>${fmtTime(raceRec ? raceRec.t : null)}</b></span>`}${rec.quali && !trial ? `<span>Best qualifying lap <b>${fmtTime(rec.quali.t)}</b></span>` : ''}<button class="link-btn inline" data-screen="records">All records</button></div>
+                ${whereInTheWorld(chosen.info)}
             </div>
             <div class="panel">
                 <p class="b-label" style="margin-top:0">Players</p>

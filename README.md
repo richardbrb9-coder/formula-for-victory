@@ -22,7 +22,14 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Simpler menus (this version, v48):** the track picker's cards are smaller (each circuit's shape, country, name,
+**The world map (this version, v50):** the race set-up screen has a small "Where in the world" map of the country
+round the circuit, with a sentence on where it is; the championship's season screen has a "Season map", the races
+joined up in order like a trip round the world, with your place at each stop and the kilometres travelled; and while
+the camera sweeps over the grid at the start of a race, a "Welcome to ..." card slides in with a little map that zooms
+in on the country. Everything is in worldmap.js: the continents come from the Deadly Animals app's world map, and each
+circuit has a line there with its latitude, longitude and where it is (a new circuit needs one, or it has no map).
+
+**Simpler menus (v48):** the track picker's cards are smaller (each circuit's shape, country, name,
 your best lap and the medals you have won there), so all twenty fit on a tablet with little scrolling; what a circuit
 is like is on its set-up screen. On the set-up screen, pit stops, qualifying, time of day, weather and graphics fold
 away under "More options" (a line on the button says what is chosen), and the Race button sits in a bar at the foot of

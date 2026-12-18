@@ -85,6 +85,41 @@ function seasonPath(s) {
         return `<li class="${r ? 'done' : i === next ? 'next' : ''}" title="${escapeHtml(tip)}">${dot}<span>${c.flag}</span></li>`;
     }).join('')}</ol>`;
 }
+// the season as a trip round the world (see worldmap.js): the races joined up in order. Red lines are the trips made,
+// the moving white one is the next, grey dashes are still to come; each stop shows where you finished; and the
+// kilometres travelled are added up.
+function seasonMap(s) {
+    const W = FFV.worldMap; if (!W) return '';
+    const ids = s.rounds.filter(id => W.has(id)); if (ids.length < 2 || ids.length !== s.rounds.length) return '';
+    const next = s.results.length, long = s.rounds.length > 8, r = long ? 5 : 8;
+    const col = p => ({ 1: '#ffd75e', 2: '#C9CED6', 3: '#D9955A' }[p] || '#fff');
+    let routes = '', stops = '', done = 0, total = 0;
+    for (let i = 1; i < ids.length; i++) {
+        const [x1, y1] = W.at(ids[i - 1]), [x2, y2] = W.at(ids[i]), d = Math.hypot(x2 - x1, y2 - y1), bow = Math.min(60, d * 0.25), k = W.km(ids[i - 1], ids[i]);
+        total += k; if (i < next) done += k;
+        routes += `<path class="sm-route ${i < next ? 'done' : i === next ? 'nextleg' : 'todo'}" d="M${x1.toFixed(1)},${y1.toFixed(1)} Q${((x1 + x2) / 2).toFixed(1)},${(Math.min(y1, y2) - bow).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}"/>`;
+    }
+    // stops that would sit on top of each other are moved a little way off, with a thin line back to the real place
+    const placed = [];
+    ids.forEach((id, i) => {
+        const [x, y] = W.at(id); let sx = x, sy = y;
+        for (let tries = 0; tries < 12 && placed.some(p => Math.hypot(p[0] - sx, p[1] - sy) < r * 2.1); tries++) {
+            const a = -Math.PI / 2 + tries * Math.PI / 3, dist = r * 2.3 * (1 + Math.floor(tries / 6));
+            sx = x + Math.cos(a) * dist; sy = y + Math.sin(a) * dist;
+        }
+        placed.push([sx, sy]);
+        const res = s.results[i], mine = res ? res.order.indexOf(s.team) + 1 : 0, isNext = i === next;
+        const ring = mine ? col(mine) : isNext ? '#fff' : '#4b5260', fill = isNext ? 'var(--red)' : '#1a1d23';
+        const txt = mine === 1 ? '🏆' : mine || (isNext ? '🏁' : i + 1);
+        if (sx !== x || sy !== y) stops += `<line class="sm-leader" x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.2" fill="#fff"/>`;
+        stops += `<g class="sm-stop${isNext ? ' next' : ''}">${isNext ? `<circle class="wm-ring" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r * 1.3}"/>` : ''}<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r}" fill="${fill}" stroke="${ring}" stroke-width="${long ? 1.1 : 1.6}"/>`
+            + `<text x="${sx.toFixed(1)}" y="${(sy + 0.5).toFixed(1)}" font-size="${long ? 5 : 8}" fill="${mine ? col(mine) : isNext ? '#fff' : '#8a919c'}"><title>${escapeHtml(circuitOf(id).name)}</title>${txt}</text></g>`;
+    });
+    const f = n => (Math.round(n / 10) * 10).toLocaleString('en-GB');
+    return `<div class="panel season-map"><div class="sm-head"><h2>Season map</h2><p class="sm-trip"><b>${f(done)} km</b> travelled so far, out of ${f(total)} km this season</p></div>
+        <div class="sm-box">${W.svg([0, 100, 800, 345], routes + stops)}</div>
+        <p class="small sm-key"><span><i style="background:#ffd75e"></i>1st</span><span><i style="background:#C9CED6"></i>2nd</span><span><i style="background:#D9955A"></i>3rd</span><span><i style="background:var(--red)"></i>Next race</span><span class="sm-line"></span>Trips made</p></div>`;
+}
 const pointsKey = () => `<div class="points-row">${S.POINTS.map((p, i) => `<span class="pt ${i < 3 ? 'p' + (i + 1) : ''}"><small>${ordinalWord(i + 1)}</small><b>${p}</b></span>`).join('')}</div>`;
 // one line about where you stand
 function standingLine(s) {
@@ -187,6 +222,7 @@ function renderChampHub(el, s) {
             <div class="panel"><h2>The ${numWord(s.rounds.length)} races</h2>${calendar(s)}<h2 class="gap">Points for each race</h2>${pointsKey()}</div>
             ${tablesPanel(s, { moves: false })}
         </div>
+        ${seasonMap(s)}
         <div class="champ-foot">${champSure ? sureBox('new-yes', 'new-no') : '<button class="link-btn" data-champ="new">Start again with a new season</button>'}</div>`;
 }
 function renderChampAfter(el, s) {
