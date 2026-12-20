@@ -41,7 +41,9 @@ export const CIRCUITS = [
     { id: 'mexico', name: 'Mexico City', country: 'Mexico', flag: '🇲🇽', km: 4.304, blurb: 'The highest track in the game, in a leafy park in a giant city more than two kilometres above the sea: a straight so long it seems to go on for ever, a rowing lake beside the road, snowy volcanoes far away, and a huge round stadium full of people that you drive right through.',
       load: () => import('./mexico.js').then(m => m.MEXICO) },
     { id: 'miami', name: 'Miami', country: 'USA', flag: '🇺🇸', km: 5.412, blurb: 'Round a giant stadium and its car parks in the hot Florida sun: palm trees everywhere, concrete walls all the way round, a pretend harbour of blue paint with real boats standing on it, a motorway on legs to drive under, a very slow chicane, and a back straight more than a kilometre long.',
-      load: () => import('./miami.js').then(m => m.MIAMI) }
+      load: () => import('./miami.js').then(m => m.MIAMI) },
+    { id: 'abudhabi', name: 'Abu Dhabi', country: 'UAE', flag: '🇦🇪', km: 5.281, time: 'night', blurb: 'A race that starts as the sun goes down and ends under the floodlights, on a sandy island beside the sea: a very long straight with a big stop at the end of it, a harbour full of white yachts, and a giant hotel that stands right over the track with a glowing roof that keeps changing colour. You drive underneath it!',
+      load: () => import('./abudhabi.js').then(m => m.ABUDHABI) }
 ];
 // a small picture of a circuit's shape for the menus (only for circuits that are ready)
 export const OUTLINES = {};

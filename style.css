@@ -268,7 +268,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 22px 40px; padding-left:
 .big-btn:active, .act-btn:active, .circuit-card:not(.soon):active { transform: scale(.97); }
 .big-btn.gold { background: linear-gradient(180deg, #ffd75e, #f0a90b); color: #15171b; }
 
-/* circuit cards: small and simple (the track's shape, its country and name, your best lap and medals), so all twenty
+/* circuit cards: small and simple (the track's shape, its country and name, your best lap and medals), so all twenty-one
    fit on a tablet with little scrolling. What a circuit is like is told on its set-up screen. A last row that is not
    full lines up from the left. */
 .circuit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 12px; }

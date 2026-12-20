@@ -300,6 +300,25 @@ CIRCUITS = {
         # the pit lane: it leaves the track on the way out of Turn 18 and joins it again at Turn 2
         'extras': {'pitlane': [[1017340352]]},
     },
+    'abudhabi': {
+        'file': 'abudhabi.json', 'real_length': 5281,
+        # the Grand Prix lap of the circuit on a flat, sandy island beside Abu Dhabi: six ways, anticlockwise. Along
+        # the main straight to the left of Turn 1, through the fast sweeps of Turns 2 to 4 to the hairpin at Turn 5,
+        # down the back straight, more than a kilometre of it, to the hard stop for Turns 6 and 7, along a second
+        # long straight to the long banked left of Turn 9, under the hotel and round the marina through the slow
+        # Turns 10 to 15, and left at Turn 16 on to the main straight. (Today's lap: the old chicanes and hairpin,
+        # the links of the shorter layouts, the two pit lanes and the kart track, whose ways are in the same file,
+        # are left out.)
+        'lap': [168477013, 1469184731, 1469184732, 188337196, 1255169703, 1255169704],
+        # the line: in front of the pit building, about 250 m before Turn 1 (the lap's first way starts in the
+        # marina section, so the line is a long way along it)
+        'start': 860,
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (the map's ways carry the venue's name, which this game never shows: the corners go by their numbers)
+        # the pit lane: the lane that runs beside the main straight (on the map it then dives under Turn 1 in a
+        # tunnel, which is left out)
+        'extras': {'pitlane': [[176695254]]},
+    },
 }
 
 def metres(lat0):
