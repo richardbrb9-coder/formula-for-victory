@@ -22,7 +22,18 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**The world map (this version, v50):** the race set-up screen has a small "Where in the world" map of the country
+**A new circuit, Baku (this version, v52):** the twenty-first circuit is a race through the streets of the capital
+of Azerbaijan, on the shore of a sea so big it looks like an ocean, in warm, golden late-afternoon sun: 6.0 km,
+twenty corners, raced anticlockwise. There are concrete walls and tall fences right at the edge of the road all the
+way round. The Boulevard runs between grand old stone buildings; then comes The Castle Section, where the road
+squeezes between the tall stone wall of an old castle town (with square towers and battlements) and the houses
+opposite, only about eight metres wide, and climbs the hill. Three giant glass towers shaped like flames stand on
+the hill above the city. Then it is down to the seafront, past a big round stone tower, for the longest flat-out
+run in the game: about two kilometres past a park, a promenade and rows of palm trees to the hard stop at Turn 1.
+It joins every new Extreme championship, and has its own trophy, records and place on the world map. See "Baku:
+the old town, The Castle Section and the seafront" below.
+
+**The world map (v50):** the race set-up screen has a small "Where in the world" map of the country
 round the circuit, with a sentence on where it is; the championship's season screen has a "Season map", the races
 joined up in order like a trip round the world, with your place at each stop and the kilometres travelled; and while
 the camera sweeps over the grid at the start of a race, a "Welcome to ..." card slides in with a little map that zooms
@@ -30,7 +41,7 @@ in on the country. Everything is in worldmap.js: the continents come from the De
 circuit has a line there with its latitude, longitude and where it is (a new circuit needs one, or it has no map).
 
 **Simpler menus (v48):** the track picker's cards are smaller (each circuit's shape, country, name,
-your best lap and the medals you have won there), so all twenty fit on a tablet with little scrolling; what a circuit
+your best lap and the medals you have won there), so all twenty-one fit on a tablet with little scrolling; what a circuit
 is like is on its set-up screen. On the set-up screen, pit stops, qualifying, time of day, weather and graphics fold
 away under "More options" (a line on the button says what is chosen), and the Race button sits in a bar at the foot of
 the screen while the options scroll, so it can always be reached.
@@ -181,7 +192,7 @@ trophy cabinet, a records board for every circuit, and a marshal waving the cheq
 its team's colours, a race can begin with optional qualifying, and there is a new card game, Driver Cards.
 **Phase 4:** a championship season across all the circuits, a main menu with Championship, Quick
 race and Time trial, a How to play screen, Settings (with a volume control), and a crowd, countdown and fanfare made in
-code. The twenty circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
+code. The twenty-one circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
 bridge), Las Vegas (a street circuit, always raced at night), Jeddah (the fastest street circuit, by the sea, also
 always at night), Singapore (a night race through the city), Spa (seven kilometres through the hills), São Paulo (a
 short, hilly lap in a bowl, raced anticlockwise), Australia (flat and fast round a lake in a park), Austria (a
@@ -192,9 +203,11 @@ between concrete walls, round an island park in a wide river), Barcelona (a bit 
 hillsides, among umbrella pines, olive groves and vineyards), China (a big modern circuit on flat marshland,
 with a lake, canals and two wing-shaped roofs over the track), Austin (a wide circuit over the hills of Texas
 ranch land, with a very steep climb to Turn 1, striped run-off and a tall tower), Mexico City (high up in a big
-city park, with a very long straight, a rowing lake and a round stadium the road drives through) and Miami (round a
+city park, with a very long straight, a rowing lake and a round stadium the road drives through), Miami (round a
 giant stadium and its car parks in the hot sun, with palm trees, a pretend harbour, a motorway to drive under and a
-very slow chicane). The normal championship is still six races; the Extreme championship has all twenty.
+very slow chicane) and Baku (city streets by a huge sea, with a very narrow climb beside the walls of an old castle
+town and a flat-out run two kilometres long). The normal championship is still six races; the Extreme championship
+has all twenty-one.
 
 ## How it fits together
 
@@ -240,6 +253,7 @@ very slow chicane). The normal championship is still six races; the Extreme cham
 | `circuits/austin*.js` | Austin: the same three files. Rolling Texas ranch land on a bright autumn day: a real hill with a very steep climb to Turn 1, dry golden grass, limestone, live oaks, mesquite and cactus, cattle fences, a red barn, grandstands, a tall white observation tower with a red canopy over an open-air theatre, big car parks in clean rectangles, and asphalt run-off painted in red, white and blue stripes |
 | `circuits/mexico*.js` | Mexico City: the same three files. A leafy city park high in a mountain valley on a bright, clear day: a very long main straight, a long straight rowing lake with buoys and racing boats, football pitches, gum trees and trees in purple blossom, The Stadium (a round bowl of grandstands in two tiers, its crowd in blocks of bright colours, which the road drives through), a winners' stage, grandstands, the pit building, and all round the park a city of flat-roofed houses in warm colours in square blocks; two snowy volcanoes on the horizon |
 | `circuits/miami*.js` | Miami: the same three files. A temporary circuit round a giant stadium on flat ground in the hot Florida sun: concrete walls and catch fences all the way round, palm trees everywhere, the stadium (an oval bowl in two tiers with a white canopy roof ring hung from four masts), The Marina (two basins of painted blue "water" with white motor yachts, jetties and a boardwalk), a beach club (sand, a swimming pool, beach huts, sunshades), a motorway on concrete legs with traffic on it, which the lap passes under twice, big car parks in clean rectangles with painted bays and parked cars, grandstands with aqua, coral and yellow roofs, the pit building, and all round the site a low, flat town; a skyline of towers on the horizon |
+| `circuits/baku*.js` | Baku: the same three files. City streets by a huge inland sea in late-afternoon sun: concrete walls and catch fences all the way round, grand stone buildings, an old walled town on a hill (a tall stone wall with square towers and battlements, a round corner tower and a big round keep), three glass towers shaped like flames on a hill, a seafront park and promenade with palms, and the sea |
 | `circuits/common.js` | Scenery parts the newer circuits share: grandstand lists, boards, a pit lane ribbon, the podium stand, what each block of a row of pit buildings is given (`pitRowOptions`) |
 | `sponsors.js`, `circuits/dressing.js` | The twelve made-up trackside sponsors (names, colours, marks, who sponsors which race, the one picture they share), and where their banners, boards and painted logos go round a circuit |
 | `backdrop.js` | The far distance: each circuit's photographed sky, painted horizon, haze, light and colour grade |
@@ -905,7 +919,7 @@ only place for a family's own names and logos.)
   MONZA GRAND PRIX") and has the most boards, and three partners seen next most; everyone else fills the gaps.
   Monza: Quillon. Silverstone: Molehill. Monaco: Otterline. Suzuka: Dashadoo. Las Vegas: Zoomane. Jeddah: Skywhisk.
   Singapore: Pixlark. Spa: Cumuloo. São Paulo: Kazooba. Australia: Treadnaut. Austria: Bounda. Bahrain: Froska. Qatar: Otterline
-  again. Hungary: Kazooba again. Canada: Dashadoo again. Barcelona: Zoomane again. China: Skywhisk again. Austin: Quillon again. Mexico City: Pixlark again. Miami: Froska again (there are twelve sponsors and twenty races, so eight of them
+  again. Hungary: Kazooba again. Canada: Dashadoo again. Barcelona: Zoomane again. China: Skywhisk again. Austin: Quillon again. Mexico City: Pixlark again. Miami: Froska again. Baku: Treadnaut again (there are twelve sponsors and twenty-one races, so nine of them
   have two).
 - **One picture for all of it:** `atlasFor` draws sixteen boards (the twelve sponsors, the game's own, and three for
   the circuit's title partner) into one canvas, 2048 px square on High and 1024 on Medium and Low, with mipmaps and
@@ -1418,7 +1432,7 @@ TV or a phone, only in the test browser (the code they run is the same).
    rounded off). A street circuit also sets `tightWalls` (keeps the camera between the walls) and lists its `tunnels`.
 4. Write its scenery file, switch it on in `circuits/index.js` (with `time: 'night'` if it is a night race), and add its files to `sw.js` (both lists). That
    is enough for it to join every NEW Extreme championship. (The normal season stays the six in `ROUNDS` in `season.js`:
-   Singapore, Spa, São Paulo, Australia, Austria, Bahrain, Qatar, Hungary, Canada, Barcelona, China, Austin, Mexico City and Miami were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
+   Singapore, Spa, São Paulo, Australia, Austria, Bahrain, Qatar, Hungary, Canada, Barcelona, China, Austin, Mexico City, Miami and Baku were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
    the list. Say where its pit box goes with `pit: { side, at }` (see Pit stops), and check it is on a straight.
    The marshal with the chequered flag places itself from the start line and the pit's side (see The chequered flag).
 5. Give it a `backdrop` (see `monaco.js` and the notes at the top of `backdrop.js`): which sky photo, the colour of the
@@ -2282,6 +2296,78 @@ TV or a phone, only in the test browser (the code they run is the same).
   | Suzuka, High | 5.18 | 9.0 | 10.5 | 312.1 | 556 | 749,000 |
   | Canada, High | 5.29 | 9.0 | 10.7 | 307.8 | 578 | 612,000 |
 
+## Baku: the old town, The Castle Section and the seafront (`baku-scenery.js`)
+
+- **The lap** comes from OpenStreetMap (`tools/build_circuit.py baku`): 5,968 m in the game against 6,003 m for the
+  real lap, **anticlockwise**, twenty corners. The map file has the circuit as a relation; its ways are joined up
+  in the order the cars drive them and the mapped pit lane is kept as an `extra`. The start line is on the long
+  seafront straight, about 190 m before Turn 1. `window.__mapView = true` in a race lays the OpenStreetMap outline
+  over the game's track from above: they agree all the way round.
+- **The shape:** the hard stop for the left of Turn 1; Turn 2 on to The Boulevard, about 800 m between grand stone
+  buildings; Turns 3 and 4; Turns 5 and 6; a wide avenue to the tight right of Turn 7; The Castle Section, Turns 8
+  to 11, left, right, left, right between the old town's wall and the houses, climbing all the way; Turn 12 and
+  the long run up the hill beside the wall; Turns 13 and 14 at the top; down through Turn 15 and the left of Turn
+  16 on to the seafront; the kinks of Turns 17 to 20, taken flat out; and the Seafront Straight back to the line.
+  From Turn 16 to Turn 1 is about 2.1 km with no braking.
+- **The avenue used twice.** Between Turn 6 and Turn 7 the lap goes up one side of a wide avenue, and the flat-out
+  run after Turn 19 comes back down the other side, only ten to twelve metres away. The two roads share the wall
+  down the middle, so both are narrower there (7.8 m and 9.2 m against 13 m elsewhere) and there is no escape road
+  on the outside of Turn 7. The pavement, the trees and the buildings all keep out of the gap (`room()` in the
+  scenery file measures it).
+- **The Castle Section** is 8.4 m wide at its narrowest (the real road is about 7.5 m), with the walls 0.6 m from
+  the edge of the road. `tightWalls` is on, so the chase camera stays between the walls and the rivals queue
+  instead of barging. The old town's wall is real geometry on the driver's left from Turn 7 to Turn 14: straight
+  lengths of stone with battlements, a square tower every so often, and a round tower at the apex of Turn 8.
+- **Heights** are set by hand in `elevation` (the map carries none): the seafront and the modern city are level at
+  4 m above the sea; the road climbs to 26 m at the top of the old town and comes down again to Turn 16. The land
+  is a grid of 12 m squares that slopes between the roads' heights, rises a little more inside the old town and
+  climbs to 56 m in the west for the hill of the three glass towers. It is always at least 0.35 m below the road
+  (`tools/test`'s land check: no spot above the road anywhere).
+- **The sea** is one flat sheet to the horizon, with the haze's colour at the far edge. The shore is two straight
+  lines that meet at a corner (no steps): a promenade 24 m wide with a sea wall and a row of palms, then the
+  park's lawns and plane trees up to the road. Cars never drive on water: the nearest water is more than 40 m
+  from any wall.
+- **The buildings** are all drawn in code from one painted sheet of fronts (arcades, arched windows, tall windows,
+  attics, glass, plain stone): grand stone blocks along the streets in pieces of 500 m of lap, the old town's
+  houses, a paler city behind them, and a long palace-like block behind the paddock. The three glass towers are
+  lofted rings of glass, each a different height and leaning a different way. Nothing has a name or a logo on it.
+  Everything is merged: the old town's stone is one mesh, its houses another, the towers one, the trees a few
+  instanced meshes.
+- **The pits** are on the driver's left on the Seafront Straight, with the paddock and the podium behind them;
+  the pit box for 5-lap and 10-lap races is 36 m past the line. The mapped pit lane lies inside the game's road
+  width, so it is drawn as paddock apron.
+- **Names:** the corners go by their numbers, with plain words for the rest (The Boulevard, The Castle Section,
+  The Old Town, Seafront Straight). No name from the map is kept (`keep_names: False`). The circuit's id is
+  `baku`; its title is "Baku City Streets".
+- **Shared files:** only the lists (`circuits/index.js`, `sponsors.js`, `sw.js`, `worldmap.js`,
+  `tools/build_circuit.py`), two lines of the Credits screen in `app.js` and a comment in `season.js`. No shared
+  scenery, track or race code was touched, so every other circuit is drawn exactly as before (`build_circuit.py`
+  gives byte-for-byte the same files for Monaco, Singapore and Miami as before). The podium is the usual one by
+  the pits.
+- **Cost:** no more than the heaviest street circuit, Singapore (`drawn.mjs` with `PERF=1`: the first 85 seconds
+  of a race, 11 cars, the processor slowed four times, all measured one after another in the same run, after the
+  last change to how Baku looks). Baku has more triangles than the other street circuits (the city is a few big
+  meshes) but fewer things to draw than Singapore, and the work each frame is less.
+
+  | Circuit, graphics | Work each frame, ms | 95th | 99th | Things drawn each frame, average | Most in any frame | Triangles, average |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Baku, Medium | 2.98 | 5.5 | 6.8 | 162.2 | 282 | 362,000 |
+  | Las Vegas, Medium | 2.93 | 5.5 | 6.9 | 160.2 | 280 | 212,000 |
+  | Monaco, Medium | 2.90 | 5.5 | 7.0 | 170.5 | 289 | 347,000 |
+  | Singapore, Medium | 3.29 | 5.9 | 7.3 | 184.7 | 338 | 250,000 |
+  | Baku, High | 5.40 | 8.9 | 10.2 | 326.4 | 546 | 704,000 |
+  | Las Vegas, High | 5.33 | 8.9 | 10.8 | 306.9 | 569 | 373,000 |
+  | Monaco, High | 5.21 | 8.8 | 10.8 | 323.1 | 582 | 590,000 |
+  | Singapore, High | 5.67 | 9.5 | 11.1 | 336.9 | 628 | 443,000 |
+
+  Over a whole lap of Baku (the first 130 seconds, so that the seafront is counted too) against the same 130
+  seconds at Singapore: High 5.20 ms and 305 things a frame against 5.20 ms and 300; Medium 2.93 ms and 164
+  against 3.18 ms and 176. The busiest frame is the same as above.
+- **Checked:** a race, a time trial, qualifying and a 5-lap race with a pit stop all finish; in seeded races of 3,
+  5 and 10 laps every rival finishes and nobody is left behind in The Castle Section; a driver who only steers
+  (with the driving help) and one who never lifts both lap without getting stuck; memory is flat over twelve
+  races alternating Baku and Monaco; it plays offline.
+
 ## The trackside buildings (`trackside.js`, `models/trackside.bin`, `tools/blender/`)
 
 - **Made in Blender, by scripts only**, the same way as the car: the grandstands, the pit building with its
@@ -2311,7 +2397,7 @@ TV or a phone, only in the test browser (the code they run is the same).
     Silverstone; two stair towers and a walkway in sections stretched to fit).
   - Silverstone's and Monaco's pit buildings are their own (the Wing; a block of the town) and were left alone; those
     two circuits have no tower. Nor has Qatar: its long wave roof goes over the whole pit building. Everything else
-    above is on all twenty circuits.
+    above is on all twenty-one circuits.
 - **To rebuild them** (Blender 5.2, never in a window):
   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_trackside.py`
   (add `-- --render "/some/folder"` for Blender's own pictures of each building). It takes a few seconds, prints
@@ -2423,4 +2509,4 @@ TV or a phone, only in the test browser (the code they run is the same).
 
 Circuit maps © OpenStreetMap contributors (ODbL). three.js (MIT). Fonts under the SIL Open Font Licence. Textures, skies
 and tree models from Poly Haven (CC0). Skies: Kloofendal 43d Clear, Farm Field, Qwantani Late Afternoon and Kloofendal
-Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa, Australia and Austria share Farm Field; São Paulo, Hungary, Canada, Barcelona, China, Austin, Mexico City and Miami share Monaco's Kloofendal; Las Vegas, Jeddah, Singapore, Bahrain and Qatar use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, Austria's village, farms and terraces, Bahrain's desert, tower and tent-roofed stands, Qatar's wave roofs, flags and city, Hungary's village, terraces, sunflowers and maize, Canada's river, rowing boats, dome and city, Barcelona's umbrella pines, vines, olive groves and hilltop town, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one). Every other sound is made in code: Stage 13's sound upgrade added no recordings, samples or downloads of any kind.
+Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa, Australia and Austria share Farm Field; São Paulo, Hungary, Canada, Barcelona, China, Austin, Mexico City and Miami share Monaco's Kloofendal; Baku shares Monza's Qwantani Late Afternoon; Las Vegas, Jeddah, Singapore, Bahrain and Qatar use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, Austria's village, farms and terraces, Bahrain's desert, tower and tent-roofed stands, Qatar's wave roofs, flags and city, Hungary's village, terraces, sunflowers and maize, Canada's river, rowing boats, dome and city, Barcelona's umbrella pines, vines, olive groves and hilltop town, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one). Every other sound is made in code: Stage 13's sound upgrade added no recordings, samples or downloads of any kind.
