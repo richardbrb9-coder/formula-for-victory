@@ -45,7 +45,9 @@ export const CIRCUITS = [
     { id: 'abudhabi', name: 'Abu Dhabi', country: 'UAE', flag: '🇦🇪', km: 5.281, time: 'night', blurb: 'A race that starts as the sun goes down and ends under the floodlights, on a sandy island beside the sea: a very long straight with a big stop at the end of it, a harbour full of white yachts, and a giant hotel that stands right over the track with a glowing roof that keeps changing colour. You drive underneath it!',
       load: () => import('./abudhabi.js').then(m => m.ABUDHABI) },
     { id: 'baku', name: 'Baku', country: 'Azerbaijan', flag: '🇦🇿', km: 6.003, blurb: 'Through the streets of a city beside a giant sea, on a golden afternoon: a tight squeeze past the stone walls and towers of an old castle town, three glass towers shaped like flames on the hill, and then the longest flat-out blast of all, two kilometres along the seafront.',
-      load: () => import('./baku.js').then(m => m.BAKU) }
+      load: () => import('./baku.js').then(m => m.BAKU) },
+    { id: 'netherlands', name: 'Netherlands', country: 'Netherlands', flag: '🇳🇱', km: 4.259, blurb: 'Up and down the sand dunes right beside the sea: a short, narrow, twisty lap with hardly a level metre in it, a wide beach and grey-green waves over the dunes, a huge crowd all in orange, and two famous steep corners (flat in this game, but just as much fun).',
+      load: () => import('./netherlands.js').then(m => m.NETHERLANDS) }
 ];
 // a small picture of a circuit's shape for the menus (only for circuits that are ready)
 export const OUTLINES = {};

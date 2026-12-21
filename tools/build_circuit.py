@@ -333,6 +333,22 @@ CIRCUITS = {
         'keep_names': False,          # (the relation carries the venue's name, which this game never shows: the corners go by their numbers)
         'extras': {'pitlane': [[1513267145]]},
     },
+    'netherlands': {
+        'file': 'netherlands.json', 'real_length': 4259,
+        # the Grand Prix lap in the sand dunes beside the North Sea, way by way, in racing order (clockwise): the main
+        # straight, the wide right of Turn 1, the left and the banked hairpin of Turns 2 and 3 (flat in this game),
+        # over the dunes and down through the fast bends to the far end, back by the long right of Turns 9 and 10
+        # and the chicane, and the long final right on to the straight. (The file's other ways are the pit lane and
+        # three short service links, which are left out.)
+        'lap': [1311522211, 1311522212, 1313671989, 1311522213, 1313671990, 1311522214, 1311522215, 1311522216,
+                1311522217, 1311522218, 1311566938, 1311566937, 1313671991, 1311566939, 1313671992, 1311566940,
+                1311710253, 24626850, 1311765615, 1311802779, 1311822339, 1311822340, 1311822341, 1311879069],
+        # the start/finish line: metres along the first way (the main straight, from the exit of the last corner)
+        'start': 470,
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (the ways carry the venue's own names, which this game never shows: the corners go by their numbers)
+        'extras': {'pitlane': [[38144527]]},
+    },
 }
 
 def metres(lat0):
