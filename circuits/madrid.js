@@ -58,11 +58,12 @@ export const MADRID = {
         { from: 420, to: 540, side: 'L', w: 7, blend: 26 },
         // Turn 4: the hard stop at the end of The Avenue, with an escape road straight ahead across the roundabout
         { from: 1296, to: 1384, side: 'R', w: 14, tyres: true, blend: 36 },
-        // Turns 5 and 6: right, then left, round the roundabout
+        // Turns 5 and 6: right, then left, round the roundabout (the run-off on the right of Turn 6 runs on to the edge
+        // of the motorway, so a car that runs wide on the way out has room before the walls close in)
         { from: 1388, to: 1436, side: 'L', w: 8, blend: 16 },
-        { from: 1438, to: 1476, side: 'R', w: 7, blend: 14 },
+        { from: 1438, to: 1488, side: 'R', w: 7, blend: 14 },
         // under the motorway: the walls stand between its legs
-        { from: 1486, to: 1585, side: 'B', w: 3, blend: 16 },
+        { from: 1498, to: 1585, side: 'B', w: 3, blend: 12 },
         // Turn 8: the tight right at the next roundabout
         { from: 1712, to: 1796, side: 'L', w: 10, tyres: true, blend: 26 },
         // Turn 9: the left that follows
