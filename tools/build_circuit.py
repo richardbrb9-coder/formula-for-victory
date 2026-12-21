@@ -319,6 +319,20 @@ CIRCUITS = {
         # tunnel, which is left out)
         'extras': {'pitlane': [[176695254]]},
     },
+    'baku': {
+        'file': 'baku.json', 'relation': 11266687, 'real_length': 6003,
+        # the lap of the street circuit in Baku, on the shore of the Caspian Sea: every member of the 'circuit'
+        # relation with no role (51 short pieces of city street), joined end to end by position from the seafront
+        # straight, anticlockwise. East along the seafront to the square left of Turn 1, round the blocks of the
+        # modern city, west to the old walled town, up the very narrow climb beside its walls, round the top of the
+        # hill, down again and back along the seafront, about two kilometres flat out. (The relation's 'pit_lane'
+        # member is the pit lane.)
+        'lap': 'members', 'lap_roles': ('',), 'lap_joined': 766787796,
+        'start_role': 'start',        # the relation marks the grid with a node, on the seafront straight
+        'step': 4, 'smooth': 2.5,
+        'keep_names': False,          # (the relation carries the venue's name, which this game never shows: the corners go by their numbers)
+        'extras': {'pitlane': [[1513267145]]},
+    },
 }
 
 def metres(lat0):

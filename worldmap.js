@@ -27,7 +27,8 @@
         austin: [30.13, -97.64, 'In the Texas hills, just outside the city of Austin.'],
         mexico: [19.40, -99.09, 'In a park in Mexico City, more than two kilometres above the sea.'],
         miami: [25.96, -80.24, 'In the hot, sunny south of Florida, at the bottom of the USA.'],
-        abudhabi: [24.467, 54.603, 'On an island of hotels and marinas beside Abu Dhabi, the capital of the United Arab Emirates.']
+        abudhabi: [24.467, 54.603, 'On an island of hotels and marinas beside Abu Dhabi, the capital of the United Arab Emirates.'],
+        baku: [40.37, 49.84, 'In the capital city of Azerbaijan, on the shore of the Caspian Sea, the biggest lake in the world.']
     };
     const X = lon => 384.2 + 2.07 * lon;
     const Y = lat => 317.7 - 170 * Math.log(Math.tan(Math.PI / 4 + 0.4 * lat * Math.PI / 180));
