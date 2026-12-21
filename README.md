@@ -33,6 +33,11 @@ Once it's installed, open the game while online now and then to pick up new vers
   changed, and the rivals lap exactly as fast as before. And a rival that is stopped against another car (yours,
   parked across a hairpin, say) now edges away from it sideways at walking pace until it can drive on: it used to
   push, be stopped again, and sit there. See "Bumps between cars" below.
+- **A rival no longer waits for ever behind your stopped car.** If your car stops on the road at a street circuit's
+  hairpin, a rival that has been waiting nearly still behind it for half a second now edges sideways, at the same
+  walking pace, to the side it would go round you on, then drives on. And if your car has stood still for three seconds
+  with a rival pinned against it and the wall (it can't edge away: the wall is in the way), that rival passes through
+  your car after two and a half seconds, as a stuck rival already passes through other rivals. Not in a Wi-Fi race.
 - **The replay's cameras stay on the track side of the walls.** The low "on-board" camera that follows your car in a
   replay (and the front and tracking cameras, which work the same way) could swing out through the wall on a tight
   corner and show the back of it, or the inside of a grandstand. They are now kept between the walls on every circuit,
@@ -1349,7 +1354,12 @@ Settings says, and takes the Bumps line out of Settings.
   out exactly as before.
 - **Held** (since v55): a rival can only move across the road as fast as it is going along it, so one stopped against
   a car could not steer round it. A rival that has been nearly still against a car for half a second edges away from
-  it sideways, at walking pace, as far as the road allows, until it is clear. It never happens to a moving car.
+  it sideways, at walking pace, as far as the road allows, until it is clear. It never happens to a moving car. The
+  same goes for a rival waiting nearly still behind your car stopped on a street circuit (`waitYouT`): after half a
+  second it edges to the side it would go round you on.
+- **Through your stopped car** (since v55): a rival held still against your car for 2.5 seconds (`held`), while your
+  car has stood nearly still on the road for 3 (`parked`), passes through your car until it is going again (`thru`),
+  so a car stopped across a hairpin cannot pin a rival against the wall for good. Never in a Wi-Fi race.
 - A rival held nearly still against other cars for 2.5 seconds (`SHUNT.stuck`) passes through the other rivals until
   it is going again, so a knot of cars at a square corner can never hold each other still for good. (A last resort:
   since v55 the tests only find it used in a pile of cars behind a car that has stopped across the road.)
