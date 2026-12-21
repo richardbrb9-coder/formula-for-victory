@@ -29,7 +29,8 @@
         miami: [25.96, -80.24, 'In the hot, sunny south of Florida, at the bottom of the USA.'],
         abudhabi: [24.467, 54.603, 'On an island of hotels and marinas beside Abu Dhabi, the capital of the United Arab Emirates.'],
         baku: [40.37, 49.84, 'In the capital city of Azerbaijan, on the shore of the Caspian Sea, the biggest lake in the world.'],
-        netherlands: [52.388, 4.545, 'In the sand dunes beside the North Sea, a short drive west of Amsterdam in the Netherlands.']
+        netherlands: [52.388, 4.545, 'In the sand dunes beside the North Sea, a short drive west of Amsterdam in the Netherlands.'],
+        madrid: [40.468, -3.617, 'Beside the giant exhibition halls of Madrid, the capital city of Spain, right in the middle of the country.']
     };
     const X = lon => 384.2 + 2.07 * lon;
     const Y = lat => 317.7 - 170 * Math.log(Math.tan(Math.PI / 4 + 0.4 * lat * Math.PI / 180));

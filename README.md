@@ -22,7 +22,20 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**A new circuit, the Netherlands (this version, v53):** the twenty-third circuit is a short, narrow, twisty lap up
+**A new circuit, Madrid (this version, v54):** the twenty-fourth circuit is a brand-new lap round a set of giant
+exhibition halls on the edge of Spain's capital city, on a hot, bright, clear day under a deep blue sky: 5.4 km,
+twenty-two corners, raced clockwise. Half of it is city streets between concrete walls and catch fences, and half
+is new race track. It goes twice under a motorway on concrete legs, climbs a hill beside a new park with young
+trees, green lawns and a lake, and comes back between the long, low, pale halls with their big glass doors. All
+around is a dry, golden-brown plain; blue-grey mountains stand on the northern horizon and four very tall towers
+on the western one; and plain white aeroplanes cross the sky on their way to the airport next door. The
+grandstands are in Spain's red and yellow. Its famous corner, Turn 12 (The Banked Bowl), a huge long right-hander
+more than half a circle round, keeps its real shape and its real climb, but in the game the road is flat from side
+to side: the cars do not tip over on their sides. A tall red and yellow wall and a great curved bank of
+grandstands, three storeys high, go round the outside of it instead. It joins every new Extreme championship, and
+has its own trophy, records and place on the world map. See "Madrid: the halls, the park and the flat bowl" below.
+
+**A new circuit, the Netherlands (v53):** the twenty-third circuit is a short, narrow, twisty lap up
 and down the sand dunes beside the North Sea, on a bright, breezy day with big white clouds: 4.3 km, fourteen
 corners, raced clockwise. Pale marram grass and low scrub grow on the dunes, a wide beach with rows of little
 coloured huts and a grey-green sea with lines of surf lie to the west, and a small seaside town with a red and
@@ -214,7 +227,7 @@ trophy cabinet, a records board for every circuit, and a marshal waving the cheq
 its team's colours, a race can begin with optional qualifying, and there is a new card game, Driver Cards.
 **Phase 4:** a championship season across all the circuits, a main menu with Championship, Quick
 race and Time trial, a How to play screen, Settings (with a volume control), and a crowd, countdown and fanfare made in
-code. The twenty-three circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
+code. The twenty-four circuits: Monza, Silverstone, Monaco, Suzuka (a figure of eight: the track crosses over itself on a
 bridge), Las Vegas (a street circuit, always raced at night), Jeddah (the fastest street circuit, by the sea, also
 always at night), Singapore (a night race through the city), Spa (seven kilometres through the hills), São Paulo (a
 short, hilly lap in a bowl, raced anticlockwise), Australia (flat and fast round a lake in a park), Austria (a
@@ -229,9 +242,10 @@ city park, with a very long straight, a rowing lake and a round stadium the road
 giant stadium and its car parks in the hot sun, with palm trees, a pretend harbour, a motorway to drive under and a
 very slow chicane), Baku (city streets by a huge sea, with a very narrow climb beside the walls of an old
 castle town and a flat-out run two kilometres long), the Netherlands (a narrow, twisty lap over sand dunes beside
-the sea, with crowds in orange) and Abu Dhabi (as night falls on a sandy island, under floodlights, past a harbour of yachts
+the sea, with crowds in orange), Madrid (round giant exhibition halls on the edge of a city, with one enormous long
+corner inside a bowl of red and yellow grandstands) and Abu Dhabi (as night falls on a sandy island, under floodlights, past a harbour of yachts
 and underneath a hotel with a glowing roof). The normal championship is still six races; the Extreme championship
-has all twenty-three.
+has all twenty-four.
 
 ## How it fits together
 
@@ -280,6 +294,7 @@ has all twenty-three.
 | `circuits/abudhabi*.js` | Abu Dhabi: the same three files. A modern circuit on a flat, sandy island at nightfall, lit by floodlight masts in facing pairs (the desert, the masts and the palms come from `desert.js`): The Hotel (two long rounded halves joined by a bridge over the road, under one flowing roof of glowing diamonds whose colour slowly goes round), The Marina (a harbour cut into the island, with a walkway, lamps, pontoons and white motor yachts), the sea to the east and the south, grandstands under white canopies, the pit building under a white wave roof, a huge low dome to the north, towers with lit windows and a long bridge across the water to the south |
 | `circuits/baku*.js` | Baku: the same three files. City streets by a huge inland sea in late-afternoon sun: concrete walls and catch fences all the way round, grand stone buildings, an old walled town on a hill (a tall stone wall with square towers and battlements, a round corner tower and a big round keep), three glass towers shaped like flames on a hill, a seafront park and promenade with palms, and the sea |
 | `circuits/netherlands*.js` | The Netherlands: the same three files. A narrow, twisty lap over rolling sand dunes on a bright, breezy day: one grid of land with marram grass, bare sand and scrub, a straight beach with huts and a grey-green sea with lines of surf, a seaside town of brick houses, flats and hotels with a red and white lighthouse, grandstands full of people in orange built up the dunes (some of them two stands, one above the other), and a tall orange and white wall round the outside of Turn 3 and Turn 14 (which are flat from side to side in the game) |
+| `circuits/madrid*.js` | Madrid: the same three files. A lap round giant exhibition halls on a hot, clear day: one grid of land (a dry golden plain, grey yards round the halls, green lawns in the park), every building pushed up from its real outline on the map (the outlines are in `madrid.geo.js`), a motorway on legs that the lap passes under twice, a park with young trees and a lake, two white aeroplanes that slide across the sky, four far-off towers, grandstands in red and yellow, and a tall red and yellow wall with three storeys of stands round the outside of Turn 12, The Banked Bowl (which is flat from side to side in the game) |
 | `circuits/common.js` | Scenery parts the newer circuits share: grandstand lists, boards, a pit lane ribbon, the podium stand, what each block of a row of pit buildings is given (`pitRowOptions`) |
 | `sponsors.js`, `circuits/dressing.js` | The twelve made-up trackside sponsors (names, colours, marks, who sponsors which race, the one picture they share), and where their banners, boards and painted logos go round a circuit |
 | `backdrop.js` | The far distance: each circuit's photographed sky, painted horizon, haze, light and colour grade |
@@ -945,8 +960,8 @@ only place for a family's own names and logos.)
   MONZA GRAND PRIX") and has the most boards, and three partners seen next most; everyone else fills the gaps.
   Monza: Quillon. Silverstone: Molehill. Monaco: Otterline. Suzuka: Dashadoo. Las Vegas: Zoomane. Jeddah: Skywhisk.
   Singapore: Pixlark. Spa: Cumuloo. São Paulo: Kazooba. Australia: Treadnaut. Austria: Bounda. Bahrain: Froska. Qatar: Otterline
-  again. Hungary: Kazooba again. Canada: Dashadoo again. Barcelona: Zoomane again. China: Skywhisk again. Austin: Quillon again. Mexico City: Pixlark again. Miami: Froska again. Abu Dhabi: Cumuloo again. Baku: Treadnaut again. The Netherlands: Bounda again (there are twelve sponsors and twenty-three races, so eleven of them
-  have two).
+  again. Hungary: Kazooba again. Canada: Dashadoo again. Barcelona: Zoomane again. China: Skywhisk again. Austin: Quillon again. Mexico City: Pixlark again. Miami: Froska again. Abu Dhabi: Cumuloo again. Baku: Treadnaut again. The Netherlands: Bounda again. Madrid: Molehill again (there are twelve sponsors and twenty-four races, so every one of them
+  has two).
 - **One picture for all of it:** `atlasFor` draws sixteen boards (the twelve sponsors, the game's own, and three for
   the circuit's title partner) into one canvas, 2048 px square on High and 1024 on Medium and Low, with mipmaps and
   anisotropic filtering so they read from far off. It is drawn once and kept; only the title partner's three boards
@@ -1452,13 +1467,20 @@ TV or a phone, only in the test browser (the code they run is the same).
    lane, which are not in the list, and the pit lane is one more way, kept as an `extra`. Mexico City's lap is the
    nine members of the map's 'circuit' relation that have no role, joined in the order the relation lists them
    (`'lap': 'members'`); the old full final curve, the short layouts' links and a dirt track are in
-   the same file and are left out, and the relation's two pit lane members are joined into one `extra`.)
+   the same file and are left out, and the relation's two pit lane members are joined into one `extra`.
+   Madrid's lap is twenty-two ways joined end to end: seven are mapped as race track and the rest are the public
+   streets between them, so its `file` is the map file that holds every road; the pit lane is one more way, kept
+   as an `extra`. A circuit can also ask for `shapes`: outlines from the same map file, such as
+   `'shapes': {'buildings': {'tag': 'building', 'within': 560, 'min_area': 110, 'simplify': 1.5}}` (every building
+   within 560 m of the lap and bigger than 110 square metres, its outline tidied to within 1.5 m). They are saved in
+   the `.geo.js` file as `shapes.buildings`: each is `[floors (0 if the map does not say), x, z, x, z, ...]`, the
+   biggest first, with no names. Only a circuit that asks gets them; every other circuit's file is unchanged.)
 3. Write `circuits/<id>.js` (copy `monza.js`): widths, run-off zones, corner names, and `elevation` if the circuit has
    hills or crosses itself on a bridge (see `monaco.js`: heights in metres at points round the lap, joined by slopes and
    rounded off). A street circuit also sets `tightWalls` (keeps the camera between the walls) and lists its `tunnels`.
 4. Write its scenery file, switch it on in `circuits/index.js` (with `time: 'night'` if it is a night race), and add its files to `sw.js` (both lists). That
    is enough for it to join every NEW Extreme championship. (The normal season stays the six in `ROUNDS` in `season.js`:
-   Singapore, Spa, São Paulo, Australia, Austria, Bahrain, Qatar, Hungary, Canada, Barcelona, China, Austin, Mexico City, Miami, Abu Dhabi, Baku and the Netherlands were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
+   Singapore, Spa, São Paulo, Australia, Austria, Bahrain, Qatar, Hungary, Canada, Barcelona, China, Austin, Mexico City, Miami, Abu Dhabi, Baku, the Netherlands and Madrid were added without touching it.) Its trophy, its place in "World tour" and its records come by themselves from
    the list. Say where its pit box goes with `pit: { side, at }` (see Pit stops), and check it is on a straight.
    The marshal with the chequered flag places itself from the start line and the pit's side (see The chequered flag).
 5. Give it a `backdrop` (see `monaco.js` and the notes at the top of `backdrop.js`): which sky photo, the colour of the
@@ -2522,6 +2544,100 @@ TV or a phone, only in the test browser (the code they run is the same).
   who only steers (with the driving help) and one who never lifts both lap without touching a wall or the grass;
   geometries and textures stay the same over twelve races alternating the Netherlands and Monaco; it plays offline.
 
+## Madrid: the halls, the park and the flat bowl (`madrid-scenery.js`)
+
+- **The lap** comes from OpenStreetMap (`tools/build_circuit.py madrid`): 5,428 m in the game against 5,470 m for
+  the real lap (the mapped centre line is 5,443 m: the rest is the smoothing), **clockwise**, twenty-two corners.
+  The circuit is new, and the map has it in pieces: seven ways mapped as race track (about 3.0 km) and the public
+  streets and service roads that join them (about 2.4 km). All twenty-two ways meet end to end, so nothing had to
+  be bridged by hand (0 m). The mapped pit lane is kept as an `extra`. The direction was worked out from the data:
+  every piece of race track is drawn the same way round (clockwise); the pit lane leaves the track before the last
+  corners and rejoins after Turn 2, which only works clockwise; and the one-way streets agree, all but one short
+  piece of avenue. The start line is on the main straight beside the pits, about 285 m before Turn 1.
+  `window.__mapView = true` in a race lays the OpenStreetMap outline over the game's track from above: they agree
+  all the way round.
+- **The shape:** a left and a right at Turns 1 and 2 and the long right of Turn 3; The Avenue, flat out for the
+  best part of a kilometre; left, right, left round a roundabout at Turns 4, 5 and 6 and under the motorway through
+  the kinks of Turn 7; the tight right of Turn 8 and the climb through Turns 9, 10 and 11; Turn 12, The Banked
+  Bowl, 235 degrees round to the right at the top of the hill; down beside The Park to the tight left of Turn 13,
+  then Turns 14, 15, 16 and 17 and under the motorway again; Turns 18 and 19 between The Halls; the hairpin, Turn
+  20; and Turns 21 and 22 on to the Main Straight.
+- **The banked corner is flat in the game.** At the real place Turn 12 is steeply banked. Here it keeps its real
+  shape and its real climb, but the road is level from side to side like every other road in the game: no
+  road-building, grip or physics code was changed. Scenery marks it out instead: a tall concrete wall with Spain's
+  red, yellow and red along its top goes right round the outside, just behind the barrier, and ten grandstands
+  stand above it shoulder to shoulder, each three stands deep, one behind and above the other, in red and yellow
+  turn by turn. Rivals and child-like drivers (steering only with the driving help, flat out all the way) take it
+  without leaving the road.
+- **Heights** are set by hand in `elevation` (the map carries none): about 5 m at the two dips under the motorway,
+  6 m on the Main Straight and 23 m at the top of the bowl. The land is ONE grid of 12 m squares (`land()` in the
+  scenery file): between the roads it slopes from one road's height to the next; far from them it becomes a gently
+  rolling plain; under the motorway it is kept low; round the lake it is level. Beside a road it is level with
+  that road and 0.2 m below it; and where two roads run close together the lower one wins. The colours are painted
+  on the grid's corners and fade over several squares, so no edge shows steps: dry golden grass with paler and
+  redder patches, grey tarmac round the halls, pale paving between the blocks of flats, and watered green lawns in
+  The Park and beside the new race track. Beyond the grid long flat strips of the same mesh carry the plain out
+  into the haze. The land is never above the road (`tools/test`'s land check: no spot above the road anywhere).
+- **The buildings are the real outlines.** `madrid.geo.js` carries 204 outlines from the map (see "Adding a
+  circuit"), and each is pushed straight up into a plain shape with a flat roof, all in one mesh. An outline bigger
+  than 2,500 square metres is an exhibition hall: 13 to 18 m high, pale, with a dark band along the top, a dark
+  plinth, joints between its panels and a wide glass entrance under a flat canopy on every long wall. A smaller one
+  is a block of flats or offices: as many floors as the map says (or a likely number), with a band of windows along
+  each. Any outline that would touch the road, its run-off, the pits, a grandstand, the motorway or the lake is
+  left out (none had to be). Nothing is written on any of them.
+- **The motorway** is a concrete deck on pairs of legs, traced from the map, with low walls, and cars and lorries
+  standing on it. It runs right across the place and out into the haze. A pair of legs is left out wherever the
+  road or its run-off is within 3.5 m, so the lap passes cleanly underneath, twice; the helicopter camera flies
+  46 m up, well above the deck.
+- **The Park and its lake.** East of the run down from the bowl: lawns, some 500 young trees, and a lake. The lake
+  is one flat sheet of water with a smooth curved edge of sixty-four pieces, a pale stone kerb and a sandy path
+  round it, and a ring of trees. Cars never drive on water: it is more than 30 m from any wall.
+- **The aeroplanes** are two plain white airliners, 3.4 km apart, made of boxes in ONE mesh with nothing written
+  on them. They slide along a straight, gently sinking line over the halls (`update` moves the one mesh), and when
+  the first has gone into the haze the pair jump back so the second is where the first was.
+- **Far away:** the four towers are plain tall boxes 2.4 km to the west, drawn in the colour of the haze (a little
+  bluer and darker) whatever the weather; the mountains, their foothills, the plain and the low pale city are
+  painted on the horizon (`backdrop` in `madrid.js`).
+- **The grandstands** are the usual ones (`SC.grandstand`), every seat taken, with roofs and seats in red and in
+  yellow turn by turn. They are baked into three lots (the halls' side of the lap, the bowl and the climb to it,
+  and the rest). No faces, no names.
+- **The pits** are on the driver's right on the main straight, in front of the halls: four blocks under a red
+  canopy with the podium beside them (baked in with the building); the main grandstand, six stands long, is
+  opposite. The pit box for 5-lap and 10-lap races is 36.5 m past the line. The pit lane is drawn beside the
+  game's road.
+- **Names:** the corners go by their numbers, with plain words for the rest (Main Straight, The Avenue, The Banked
+  Bowl, The Park, The Halls). No name from the map is kept (`keep_names: False`). The circuit's id is `madrid`; its
+  title is "Madrid Expo Circuit".
+- **Shared files:** only the lists (`circuits/index.js`, `sponsors.js`, `sw.js`, `worldmap.js`), one line of the
+  Credits screen in `app.js`, a comment in `season.js`, and `tools/build_circuit.py` (the new entry, and `shapes`,
+  which only a circuit that asks for it gets). No shared scenery, track or race code was touched, so every other
+  circuit is drawn exactly as before (`build_circuit.py` gives byte-for-byte the same files for Baku, the
+  Netherlands, Monaco, Miami, Singapore and Monza as before).
+- **Cost:** no more than the heaviest day circuits (`drawn.mjs` with `PERF=1`: the first 85 seconds of a race, 11
+  cars, the processor slowed four times, measured one after another in the same run, after the last change to how
+  Madrid looks). The things drawn are exactly the same every time; the times move by about 0.3 ms from one run to
+  the next.
+
+  | Circuit, graphics | Work each frame, ms | 95th | 99th | Things drawn each frame, average | Most in any frame | Triangles, average |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Madrid, Medium | 3.39 | 6.0 | 7.8 | 160.1 | 261 | 610,000 |
+  | Singapore, Medium | 3.64 | 6.4 | 8.1 | 184.7 | 338 | 250,000 |
+  | Baku, Medium | 3.41 | 6.0 | 7.7 | 162.2 | 282 | 362,000 |
+  | Barcelona, Medium | 3.24 | 6.0 | 8.1 | 162.6 | 287 | 414,000 |
+  | Madrid, High | 5.65 | 9.4 | 10.9 | 286.1 | 486 | 1,097,000 |
+  | Singapore, High | 6.71 | 11.1 | 12.8 | 336.9 | 628 | 443,000 |
+  | Baku, High | 6.40 | 10.4 | 12.0 | 326.4 | 546 | 704,000 |
+  | Barcelona, High | 5.98 | 9.9 | 11.5 | 321.4 | 573 | 769,000 |
+
+  Madrid draws the fewest things of the four, and the most triangles (the halls, the stands round the bowl and the
+  parked cars are a few big meshes).
+- **Checked:** a race, a time trial, qualifying and a 5-lap race with a pit stop all finish; in seeded races of 3,
+  5 and 10 laps every rival finishes, stops in the pits when it should and touches no wall; a driver who only steers
+  (with the driving help) laps without touching a wall or the grass, and one who never lifts (with the driving help)
+  brushes the wall at Turn 8 and nowhere else, never leaves the road and is never stuck; the land is never above
+  the road; no stand or building overlaps another or the road; geometries and textures stay the same over twelve
+  races alternating Madrid and Monaco; it plays offline.
+
 ## The trackside buildings (`trackside.js`, `models/trackside.bin`, `tools/blender/`)
 
 - **Made in Blender, by scripts only**, the same way as the car: the grandstands, the pit building with its
@@ -2551,7 +2667,7 @@ TV or a phone, only in the test browser (the code they run is the same).
     Silverstone; two stair towers and a walkway in sections stretched to fit).
   - Silverstone's and Monaco's pit buildings are their own (the Wing; a block of the town) and were left alone; those
     two circuits have no tower. Nor have Qatar and Abu Dhabi: a long wave roof goes over the whole pit building at each. Everything else
-    above is on all twenty-three circuits.
+    above is on all twenty-four circuits.
 - **To rebuild them** (Blender 5.2, never in a window):
   `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_trackside.py`
   (add `-- --render "/some/folder"` for Blender's own pictures of each building). It takes a few seconds, prints
@@ -2663,4 +2779,4 @@ TV or a phone, only in the test browser (the code they run is the same).
 
 Circuit maps © OpenStreetMap contributors (ODbL). three.js (MIT). Fonts under the SIL Open Font Licence. Textures, skies
 and tree models from Poly Haven (CC0). Skies: Kloofendal 43d Clear, Farm Field, Qwantani Late Afternoon and Kloofendal
-Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa, Australia, Austria and the Netherlands share Farm Field; São Paulo, Hungary, Canada, Barcelona, China, Austin, Mexico City and Miami share Monaco's Kloofendal; Baku shares Monza's Qwantani Late Afternoon; Las Vegas, Jeddah, Singapore, Bahrain, Qatar and Abu Dhabi use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, Austria's village, farms and terraces, Bahrain's desert, tower and tent-roofed stands, Qatar's wave roofs, flags and city, Hungary's village, terraces, sunflowers and maize, Canada's river, rowing boats, dome and city, Barcelona's umbrella pines, vines, olive groves and hilltop town, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one). Every other sound is made in code: Stage 13's sound upgrade added no recordings, samples or downloads of any kind.
+Overcast (all Pure Sky versions) by Greg Zaal, Jarod Guest and Dimitrios Savva (Suzuka, Spa, Australia, Austria and the Netherlands share Farm Field; São Paulo, Hungary, Canada, Barcelona, China, Austin, Mexico City, Miami and Madrid share Monaco's Kloofendal; Baku shares Monza's Qwantani Late Afternoon; Las Vegas, Jeddah, Singapore, Bahrain, Qatar and Abu Dhabi use the older night sky). Spa's spruce trees, Singapore's trees and buildings, São Paulo's city and houses, Australia's towers and boats, Austria's village, farms and terraces, Bahrain's desert, tower and tent-roofed stands, Qatar's wave roofs, flags and city, Hungary's village, terraces, sunflowers and maize, Canada's river, rowing boats, dome and city, Barcelona's umbrella pines, vines, olive groves and hilltop town, the palms and gum trees, and the steering wheel and gloves are drawn in code. Engine recordings from Wikimedia Commons (see the Credits screen for each one). Every other sound is made in code: Stage 13's sound upgrade added no recordings, samples or downloads of any kind.

@@ -349,6 +349,35 @@ CIRCUITS = {
         'keep_names': False,          # (the ways carry the venue's own names, which this game never shows: the corners go by their numbers)
         'extras': {'pitlane': [[38144527]]},
     },
+    'madrid': {
+        # (this map file is every road in the district, not only the circuit: the lap is picked out of it way by way)
+        'file': 'madrid-streets.json', 'real_length': 5470,
+        # the lap of the new street circuit round the exhibition halls on the north-east edge of Madrid, way by way,
+        # in racing order (clockwise). Only seven short stretches are mapped as race track (about three kilometres in
+        # all); the roads between them are the public and service roads the lap uses, so every metre comes from the
+        # map and nothing is made up. West along the main straight, on the service road south of the halls, to the
+        # left and right of Turns 1 and 2; north-west up the avenue on the halls' western side, cutting across two
+        # roundabouts, and under the motorway; up the valley and round The Banked Bowl at the northern end (flat in
+        # this game); back down through the sweeps and the hairpin, under the motorway again in a short tunnel; east
+        # along the halls' northern side, south between the car parks, round the outside of the eastern hall and
+        # right on to the main straight.
+        'lap': [517956353, 517956351, 140749278, 517956352, 518393514,            # the main straight (service roads)
+                1366550171,                                                       # Turns 1 and 2 (race track)
+                1366550169, 1366550168, 23289136, 1378267450, 335668169, 1378267451, 1378267452, 34049751, 1366550166, 87096580,   # the avenue, the two roundabouts and the way under the motorway
+                1366550177,                                                       # the valley, The Banked Bowl and the way back (race track)
+                827423914, 1366550176,                                            # the tunnel under the motorway, and the halls' northern side
+                1552313288, 1366550173, 140749280],                               # south between the car parks, and round the eastern hall
+        # the start/finish line: metres along the first way (the main straight, about 300 m after the last corner and
+        # 260 m before Turn 1)
+        'start': 150,
+        'step': 4, 'smooth': 4,       # (street corners are mapped as sharp angles where two roads meet: rounded a little more, as at Las Vegas)
+        'keep_names': False,          # (the ways carry street names and the venue's own name, which this game never shows: the corners go by their numbers)
+        # the pit lane: it leaves the track on the halls' eastern side and joins it again after Turn 2
+        'extras': {'pitlane': [[1552567031]]},
+        # the outlines of the buildings near the lap (the exhibition halls, the blocks of the new district), for the
+        # scenery to stand plain shapes on: every 'building' way within this many metres of the lap and at least this big
+        'shapes': {'buildings': {'tag': 'building', 'within': 560, 'min_area': 110, 'simplify': 1.5}},
+    },
 }
 
 def metres(lat0):
@@ -424,6 +453,33 @@ def joined(ways, ids, first, backwards=False):
         order.append(wid); left.remove(wid); cur = far
     return order
 
+def simplify(pts, tol):
+    """fewer corners on an outline: a corner is dropped if it is less than 'tol' metres off the line between its neighbours' ends"""
+    if len(pts) < 3: return pts
+    a, b = pts[0], pts[-1]; L = math.dist(a, b) or 1e-9; worst = 0; at = 0
+    for i in range(1, len(pts) - 1):
+        d = abs((b[0] - a[0]) * (a[1] - pts[i][1]) - (a[0] - pts[i][0]) * (b[1] - a[1])) / L if L > 1e-6 else math.dist(pts[i], a)
+        if d > worst: worst = d; at = i
+    return [a, b] if worst <= tol else simplify(pts[:at + 1], tol)[:-1] + simplify(pts[at:], tol)
+
+def outlines(data, rule, proj, lap):
+    """closed ways with a tag (buildings) near the lap: each [floors (0 if the map does not say), x, z, x, z, ...], biggest first"""
+    out = []
+    for e in data['elements']:
+        t = e.get('tags', {}); g = e.get('geometry')
+        if e['type'] != 'way' or rule['tag'] not in t or not g or len(g) < 4 or e['nodes'][0] != e['nodes'][-1]: continue
+        q = [proj((p['lon'], p['lat'])) for p in g[:-1]]
+        area = abs(sum(q[i][0] * q[(i + 1) % len(q)][1] - q[(i + 1) % len(q)][0] * q[i][1] for i in range(len(q)))) / 2
+        if area < rule['min_area'] or min(math.dist(v, p) for v in q for p in lap[::3]) > rule['within']: continue
+        k = max(range(len(q)), key=lambda i: math.dist(q[i], q[0]))   # (cut the ring in two at its far corner, so both halves can be thinned)
+        q = simplify(q[:k + 1], rule['simplify'])[:-1] + simplify(q[k:] + [q[0]], rule['simplify'])[:-1]
+        if len(q) < 3: continue
+        try: floors = int(float(t.get('building:levels', 0)))
+        except ValueError: floors = 0
+        out.append((area, [floors] + [round(v, 1) for p in q for v in p]))
+    out.sort(key=lambda o: -o[0])
+    return [o[1] for o in out]
+
 def main(cid):
     C = CIRCUITS[cid]
     data = json.load(open(os.path.join(OSM, C['file'])))
@@ -489,6 +545,8 @@ def main(cid):
     geo = {'id': cid, 'source': 'OpenStreetMap contributors (ODbL), ' + data.get('osm3s', {}).get('timestamp_osm_base', ''),
            'realLength': C['real_length'], 'mappedLength': round(raw_len, 1), 'length': round(final_len, 1), 'step': C['step'],
            'origin': [round(lon0, 6), round(lat0, 6)], 'pts': flat, 'names': names, 'extras': extras, 'outline': outline}
+    for key, rule in C.get('shapes', {}).items():   # (only a circuit that asks for them has any: the others' files are unchanged)
+        geo.setdefault('shapes', {})[key] = outlines(data, rule, proj, pts); print(f'   {key}: {len(geo["shapes"][key])} outlines')
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, cid + '.geo.js'), 'w') as f:
         f.write(f'// Made by tools/build_circuit.py from OpenStreetMap data. (c) OpenStreetMap contributors, Open Database Licence (ODbL).\n')

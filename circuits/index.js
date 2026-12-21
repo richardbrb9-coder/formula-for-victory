@@ -47,7 +47,9 @@ export const CIRCUITS = [
     { id: 'baku', name: 'Baku', country: 'Azerbaijan', flag: '🇦🇿', km: 6.003, blurb: 'Through the streets of a city beside a giant sea, on a golden afternoon: a tight squeeze past the stone walls and towers of an old castle town, three glass towers shaped like flames on the hill, and then the longest flat-out blast of all, two kilometres along the seafront.',
       load: () => import('./baku.js').then(m => m.BAKU) },
     { id: 'netherlands', name: 'Netherlands', country: 'Netherlands', flag: '🇳🇱', km: 4.259, blurb: 'Up and down the sand dunes right beside the sea: a short, narrow, twisty lap with hardly a level metre in it, a wide beach and grey-green waves over the dunes, a huge crowd all in orange, and two famous steep corners (flat in this game, but just as much fun).',
-      load: () => import('./netherlands.js').then(m => m.NETHERLANDS) }
+      load: () => import('./netherlands.js').then(m => m.NETHERLANDS) },
+    { id: 'madrid', name: 'Madrid', country: 'Spain', flag: '🇪🇸', km: 5.428, blurb: 'A brand-new lap round giant exhibition halls on the edge of Spain\'s capital city: wide avenues between concrete walls, two dips under a motorway, a climb to a park with a lake, and one enormous long corner inside a bowl of red and yellow grandstands (steeply banked in real life, flat in this game, but just as much fun).',
+      load: () => import('./madrid.js').then(m => m.MADRID) }
 ];
 // a small picture of a circuit's shape for the menus (only for circuits that are ready)
 export const OUTLINES = {};
