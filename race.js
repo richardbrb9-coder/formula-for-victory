@@ -1246,7 +1246,7 @@ function driveRival(r, dt) {
     const pitting = pitLat != null;
     // On a street circuit there is no room to barge through: a rival slows for the car in front of it, and when it comes
     // up behind you it waits its turn, then goes round you on whichever side has room.
-    let dodge = null;
+    let dodge = null, waitYou = false;
     if (TRACK.tightWalls && !stopped) {
         for (const o of rivals) {
             if (o === r) continue;
@@ -1257,10 +1257,14 @@ function driveRival(r, dt) {
             const gap = (((samples[h.idx].d - r.d) % trackLen) + trackLen) % trackLen;
             if (gap < 22 && h.v < r.v + 4) {
                 dodge = h.lastLat;
-                if (gap > 0.5 && Math.abs(h.lastLat - r.lat) < 2.6) target = Math.min(target, Math.max(0, h.v) + Math.max(-5, (gap - 8) * 1.2));
+                if (gap > 0.5 && Math.abs(h.lastLat - r.lat) < 2.6) { target = Math.min(target, Math.max(0, h.v) + Math.max(-5, (gap - 8) * 1.2)); waitYou = true; }
             }
         }
     }
+    // (waitYouT: seconds this rival has been waiting nearly at a standstill behind your car. If your car has stopped on
+    // the road, it edges round it after half a second, as a held rival does (see "held" below), instead of waiting there
+    // for as long as you stay put.)
+    r.waitYouT = waitYou && r.v < 2.5 ? (r.waitYouT || 0) + dt : 0;
     // SHUNT bumps (see BUMPS BETWEEN CARS): now that cars push each other about, a rival looks where it is going on every
     // circuit. A slower car ahead in its way: it goes round, and if there is no time for that it lifts until there is.
     // A car right alongside: it leaves that car its room (see "room" below) instead of turning in on it.
@@ -1323,8 +1327,11 @@ function driveRival(r, dt) {
     // and can drive on. (It never happens to a car that is moving, so nothing about a normal race changes.)
     const held = !stopped && !pitting && go && r.sh && r.sh.held > 0.5 && r.sh.away ? Math.sign(r.sh.away) : 0;
     if (held) latTarget = Math.max(-hwR + 1, Math.min(hwR - 1, r.lat + held * 2));
+    // (and one waiting nearly still behind your car stopped on the road edges, the same way, to the side it would go round
+    // you on: see waitYouT above. Once it is clear of your car's line it stops waiting and drives on round you.)
+    const edging = held || (!stopped && !pitting && go && r.waitYouT > 0.5);
     // (a car coming into or out of its bay may move across a little more briskly than its speed would normally allow)
-    const maxLatV = stopped ? 0 : Math.max(pitting && r.v > 2 ? 2.2 : held ? 1.3 : 0, Math.min(4.5, r.v * 0.09)), wantV = Math.max(-maxLatV, Math.min(maxLatV, (latTarget - r.lat) * 1.2));
+    const maxLatV = stopped ? 0 : Math.max(pitting && r.v > 2 ? 2.2 : edging ? 1.3 : 0, Math.min(4.5, r.v * 0.09)), wantV = Math.max(-maxLatV, Math.min(maxLatV, (latTarget - r.lat) * 1.2));
     r.latV += Math.max(-5 * dt, Math.min(5 * dt, wantV - r.latV));
     r.lat += r.latV * dt;
     const here = pathAt(r.d, r.lat, 0), ahead = pathAt(r.d + 3, r.lat + r.latV * 3 / Math.max(4, r.v), 0);
@@ -1420,6 +1427,14 @@ function shuntBumps(h) {
         // and passes through them until it is going again: at a street circuit's square corners a knot of rivals could
         // otherwise hold each other still for good. A car parked on the road must not hold the whole field up.)
         if (!c.isPlayer) { if (S.touch > SHUNT.stuck && c.v < 4) S.ghost = true; else if (S.ghost && c.v > 9) S.ghost = false; }
+        // (parked: seconds your car has been standing nearly still on the road. pinned: seconds a rival has been nearly
+        // still while touching your car now and then (youT: seconds since it last did; jammed cars touch and part many
+        // times a second). thru: your car, which this rival is passing through, until it is going again. See below.)
+        if (c.isPlayer) S.parked = go && !c.pit && Math.abs(c.v) < 1.5 ? (S.parked || 0) + h : 0;
+        else {
+            S.youT = (S.youT ?? 9) + h; S.pinned = go && c.v < 2.5 && S.youT < 0.5 ? (S.pinned || 0) + h : 0;
+            if (S.thru && (c.v > 9 || !go)) S.thru = null;
+        }
     }
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < all.length; i++) for (let k = i + 1; k < all.length; k++) {
         const a = all[i], b = all[k], dx = b.x - a.x, dz = b.z - a.z;
@@ -1435,6 +1450,15 @@ function shuntBumps(h) {
         let fx = A.fx + B.fx, fz = A.fz + B.fz; const fl = Math.hypot(fx, fz); if (fl < 0.5) { fx = A.fx; fz = A.fz; } else { fx /= fl; fz /= fl; }
         const along = dx * fx + dz * fz, across = dz * fx - dx * fz, pl = SHUNT.len - Math.abs(along), pw = SHUNT.wid - Math.abs(across);
         if (pl <= 0 || pw <= 0) continue;
+        // (your car stopped across the road at a hairpin, for a long while, can pin a rival against the wall: it cannot edge
+        // away (see "held" in driveRival) because the wall is there, and it never passes through your car. So a rival held
+        // still against your car for 2.5 seconds, while your car has stood still for 3, passes through it, as through a
+        // stuck rival, until it is going again. Never in a Wi-Fi race, where the host decides every bump.)
+        if (a.isPlayer !== b.isPlayer && !net) {
+            const rv = a.isPlayer ? b : a, you = a.isPlayer ? a : b, R = rv.sh; R.youT = 0;
+            if (R.thru !== you && R.pinned >= 2.5 && you.sh.parked > 3) R.thru = you;
+            if (R.thru === you) continue;
+        }
         // nose to tail, or side to side? Whichever overlap is the smaller is the way out. (nx, nz): from a towards b.
         const nose = pl < pw, sg = (nose ? along : across) >= 0 ? 1 : -1, nx = (nose ? fx : -fz) * sg, nz = (nose ? fz : fx) * sg, pen = nose ? pl : pw;
         const wa = A.still ? 0 : 1, wb = B.still ? 0 : 1, w = wa + wb; if (!w) continue;
@@ -3353,7 +3377,7 @@ export function rivalSetForTest(k, d, v, pace, lat, line) { const r = rivals[k];
 // testing only: the bumps. Which way is on, every car's place and speed, how many pairs of cars overlap just now (as boxes, by more than 20 cm), and what the shunts have counted
 export function shuntForTest(reset, tune) { if (reset && race) race.shunt = null; if (tune) Object.assign(SHUNT, tune); let over = 0; for (let i = 0; i < field.length; i++) for (let k = i + 1; k < field.length; k++) { const a = field[i], b = field[k], dx = b.x - a.x, dz = b.z - a.z; let fx = Math.cos(a.heading) + Math.cos(b.heading), fz = -Math.sin(a.heading) - Math.sin(b.heading); const fl = Math.hypot(fx, fz); if (fl < 0.5) { fx = Math.cos(a.heading); fz = -Math.sin(a.heading); } else { fx /= fl; fz /= fl; } if (Math.abs(a.y - b.y) < 2 && SHUNT.len - Math.abs(dx * fx + dz * fz) > 0.2 && SHUNT.wid - Math.abs(dz * fx - dx * fz) > 0.2) over++; }
     return { mode: shunting() ? 'shunt' : 'classic', t: race && +race.raceTime.toFixed(2), over, stat: race && race.shunt ? { n: race.shunt.n, deep: +race.shunt.deep.toFixed(3), hold: +race.shunt.hold.toFixed(2), hardest: +race.shunt.hardest.toFixed(1) } : null,
-        cars: field.map(c => ({ d: +(c.isPlayer ? samples[c.idx].d : ((c.d % trackLen) + trackLen) % trackLen).toFixed(1), lat: +(c.isPlayer ? c.lastLat : c.lat).toFixed(2), v: +c.v.toFixed(2), h: +c.heading.toFixed(3), wob: c.sh ? +(c.sh.wob * 57.3).toFixed(2) : 0, latV: c.isPlayer ? (c.sh ? +Math.hypot(c.sh.pvx, c.sh.pvz).toFixed(2) : 0) : +c.latV.toFixed(2), touch: c.sh ? +c.sh.touch.toFixed(2) : 0, ghost: !!(c.sh && c.sh.ghost) })) }; }
+        cars: field.map(c => ({ d: +(c.isPlayer ? samples[c.idx].d : ((c.d % trackLen) + trackLen) % trackLen).toFixed(1), lat: +(c.isPlayer ? c.lastLat : c.lat).toFixed(2), v: +c.v.toFixed(2), h: +c.heading.toFixed(3), wob: c.sh ? +(c.sh.wob * 57.3).toFixed(2) : 0, latV: c.isPlayer ? (c.sh ? +Math.hypot(c.sh.pvx, c.sh.pvz).toFixed(2) : 0) : +c.latV.toFixed(2), touch: c.sh ? +c.sh.touch.toFixed(2) : 0, ghost: !!(c.sh && c.sh.ghost), thru: !!(c.sh && c.sh.thru) })) }; }
 export function bumpsForTest(v) { if (v) bumps = v === 'classic' ? 'classic' : 'shunt'; return bumps; }   // testing only
 // testing only: a pass seen from outside: how far you are ahead of rival k along the lap (metres, negative while behind), both speeds, and what your car is getting
 export function passForTest(k = 0) { const r = rivals[k], d = samples[player.idx].d; let g = (((d - r.d) % trackLen) + trackLen) % trackLen; if (g > trackLen / 2) g -= trackLen; return { gap: +g.toFixed(1), d: Math.round(d), v: +player.v.toFixed(2), rv: +r.v.toFixed(2), slip: !!player.slip, on: !!player.boostOn, left: player.boosts, top: +player.perf.vmax.toFixed(2), rtop: +r.perf.vmax.toFixed(2) }; }
