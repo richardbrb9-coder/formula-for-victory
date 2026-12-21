@@ -110,10 +110,13 @@ export function netherlandsScenery(ctx) {
         const dist = Math.sqrt(bd), sd = inland(x, z), town = townAt(x, z), du = dune(x, z);
         const base = sy / sw + (5 - sy / sw) * smooth(120, 420, dist);                                          // (far from the road the land settles at about five metres above the sea)
         const way = smooth(26, 80, offWay(x, z));                                                             // (the ways through to the beach: the dunes are low along them)
-        const inside = infield(x, z), amp = (inside ? 6 : 13) * (1 - 0.9 * town) * (0.1 + 0.9 * way);
+        // (inland, beyond the far end of the lap, the dunes are higher: nothing there is between the track and the sea.
+        // Near the edge of the grid they settle again, so the land beyond it carries on at its old height)
+        const high = smooth(1060, 1260, sd) * smooth(20, 140, fromEdge(x, z));
+        const inside = infield(x, z), amp = (inside ? 6 : 13) * (1 + 0.7 * high) * (1 - 0.9 * town) * (0.1 + 0.9 * way);
         let y = base + amp * du - 1.2 * town;
         // (between the main straight and the beach the dunes are kept lower, so that the sea shows over them from the high parts of the lap)
-        const cap = 8.5 + 6 * smooth(SHORE - 40, SHORE + 150, sd); if (y > cap - 2) y = cap - 2 + 2 * (1 - Math.exp(-(y - cap + 2) / 2));
+        const cap = 8.5 + 6 * smooth(SHORE - 40, SHORE + 150, sd) + 10 * high; if (y > cap - 2) y = cap - 2 + 2 * (1 - Math.exp(-(y - cap + 2) / 2));
         y = beach(sd) + (y - beach(sd)) * smooth(92, 160, sd);
         let near = null, nd = Infinity, lowest = Infinity;
         roadsNear(x, z, r => {
@@ -170,11 +173,11 @@ export function netherlandsScenery(ctx) {
     // dark scrub in the hollows, clean pale sand on the beach, and trodden ground in the town ---
     {
         const pos = gridPos = new Float32Array((nx + 1) * (nz + 1) * 3), col = new Float32Array((nx + 1) * (nz + 1) * 3), uv = new Float32Array((nx + 1) * (nz + 1) * 2), info = {};
-        const c = new THREE.Color(), sand = new THREE.Color(1.42, 1.32, 1.1), marram = new THREE.Color(0.74, 0.8, 0.46), lush = new THREE.Color(0.56, 0.72, 0.36), scrub = new THREE.Color(0.42, 0.5, 0.3), strand = new THREE.Color(1.22, 1.16, 1.0), wet = new THREE.Color(0.8, 0.77, 0.66), bed = new THREE.Color(0.42, 0.52, 0.48), street = new THREE.Color(0.66, 0.66, 0.62);
+        const c = new THREE.Color(), sand = new THREE.Color(1.42, 1.32, 1.1), marram = new THREE.Color(0.8, 0.82, 0.5), lush = new THREE.Color(0.56, 0.72, 0.36), scrub = new THREE.Color(0.42, 0.5, 0.3), strand = new THREE.Color(1.22, 1.16, 1.0), wet = new THREE.Color(0.8, 0.77, 0.66), bed = new THREE.Color(0.42, 0.52, 0.48), street = new THREE.Color(0.66, 0.66, 0.62);
         for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
             const x = x0 + i * CELL, z = z0 + j * CELL, y = land(x, z, info), k = j * (nx + 1) + i, du = info.dune;
             // (bare sand along the crests and in wind-blown patches; marram grass over the rest; darker in the hollows)
-            const blown = smooth(0.5, 0.78, 0.5 + 0.5 * Math.sin(x * 0.047 + 2 * Math.sin(z * 0.021)) * Math.sin(z * 0.043 + 1.5 * Math.sin(x * 0.019 + 1))), bare = Math.max(smooth(0.46, 0.7, du), 0.9 * blown) * smooth(3, 16, info.road);
+            const blown = smooth(0.38, 0.7, 0.5 + 0.5 * Math.sin(x * 0.047 + 2 * Math.sin(z * 0.021)) * Math.sin(z * 0.043 + 1.5 * Math.sin(x * 0.019 + 1))), bare = Math.max(smooth(0.3, 0.62, du), 0.95 * blown) * smooth(3, 16, info.road);
             const hollow = smooth(0.26, 0.08, du) * smooth(12, 40, info.road);
             c.copy(marram).lerp(sand, bare).lerp(lush, 0.55 * smooth(13, 3, info.road)).lerp(scrub, 0.6 * hollow);
             c.lerp(street, 0.75 * info.town);
@@ -344,13 +347,13 @@ export function netherlandsScenery(ctx) {
         // the hotels: a row of them along the seafront, facing the sea
         for (let k = 0; k < 5; k++) { const a = along(-470, TOWN_Z + 70) - 30 - k * 78, [x, z] = shorePt(a, 185 + (k % 2) * 14); if (townAt(x, z) > 0.9 && clearOf(x, z, 60)) block(x, z, hd0, R(40, 56), 15, 6 + Math.floor(R(0, 4)), pick(FLATS.slice(0, 2).concat([FLATS[3]])), true); }
         // blocks of flats, here and there through the town
-        for (let tries = 0, made = 0; made < 22 && tries < 900; tries++) {
+        for (let tries = 0, made = 0; made < 30 && tries < 1200; tries++) {
             const x = R(x0 + 120, x1 - 60), z = R(TOWN_Z + 50, z1 - 60);
             if (townAt(x, z) < 0.95 || !clearOf(x, z, 70, 14)) continue;
             block(x, z, street(), R(26, 44), R(12, 15), 3 + Math.floor(R(0, 5)), pick(FLATS), false); made++;
         }
         // the houses: brick, under steep tiled roofs, in streets
-        for (let tries = 0, made = 0, want = low ? 170 : 300; made < want && tries < 9000; tries++) {
+        for (let tries = 0, made = 0, want = low ? 230 : 420; made < want && tries < 12000; tries++) {
             const x = R(x0 + 60, x1 - 40), z = R(TOWN_Z + 12, z1 - 40);
             if (townAt(x, z) < 0.8 || !clearOf(x, z, 50, 3)) continue;
             house(x, z, street(), R(8, 15), R(7, 8.5), R(5.4, 7.6), R(3.2, 4.4), pick(BRICK), pick(TILES)); made++;

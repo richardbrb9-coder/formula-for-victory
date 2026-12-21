@@ -2468,7 +2468,9 @@ TV or a phone, only in the test browser (the code they run is the same).
   the top of the dunes after Turn 3, and 14.5 m at Turn 10. The land is ONE grid of 12 m squares
   (`land()` in the scenery file): between the roads it slopes from one road's height to the next with the dunes
   heaped on top (long crossing ridges; lower inside the lap, in the town, along the two sandy ways to the beach and
-  between the main straight and the sea, so that the sea shows from the high parts); beside a road it is level
+  between the main straight and the sea, so that the sea shows from the high parts; higher inland, beyond the far
+  end of the lap, where nothing stands between the track and the sea, settling again towards the edge of the grid).
+  The crests and wind-blown patches are bare pale sand, with marram grass between them. Beside a road it is level
   with that road and 0.2 m below it; and where two roads run close together the lower one wins. Beyond the grid
   long flat strips of the same mesh carry the land out into the haze. The land is never above the road
   (`tools/test`'s land check: no spot above the road anywhere; the helicopter camera, 44 m up here, is never less
@@ -2483,7 +2485,7 @@ TV or a phone, only in the test browser (the code they run is the same).
   built up the side of the dune. All the stands are baked into two lots (the main straight, Turn 1, Turn 3 and
   Turn 14, which lie side by side; and the rest), three or four things to draw each. No faces, no names.
 - **The town, the lighthouse and the huts** are drawn in code and merged into one mesh: a row of hotels along the
-  seafront, blocks of flats, up to 300 brick houses with pitched roofs, a red and white lighthouse, and the beach
+  seafront, blocks of flats, up to 420 brick houses with pitched roofs, a red and white lighthouse, and the beach
   huts. Marram grass and scrub are one instanced mesh of tinted bushes (thousands of tufts); a few round trees
   stand in the town and inland. Nothing has a name or a logo on it.
 - **The pits** are on the driver's right on the main straight, four blocks under an orange canopy with the podium
@@ -2498,19 +2500,20 @@ TV or a phone, only in the test browser (the code they run is the same).
   scenery, track or race code was touched, so every other circuit is drawn exactly as before (`build_circuit.py`
   gives byte-for-byte the same files for Baku, Monaco, Austria and Miami as before).
 - **Cost:** no more than the heaviest day circuits with big grandstands (`drawn.mjs` with `PERF=1`: the first 85
-  seconds of a race, 11 cars, the processor slowed four times, all measured one after another in the same run,
-  after the last change to how the Netherlands looks).
+  seconds of a race, 11 cars, the processor slowed four times, measured one after another, after the last change
+  to how the Netherlands looks: the Netherlands, Monaco and Barcelona twice over, averaged, then Miami). The
+  things drawn are exactly the same every time; the times move by about 0.3 ms from one run to the next.
 
   | Circuit, graphics | Work each frame, ms | 95th | 99th | Things drawn each frame, average | Most in any frame | Triangles, average |
   | --- | --- | --- | --- | --- | --- | --- |
-  | The Netherlands, Medium | 2.60 | 5.2 | 6.5 | 150.5 | 288 | 521,000 |
-  | Monaco, Medium | 2.83 | 5.4 | 7.0 | 170.5 | 289 | 347,000 |
-  | Barcelona, Medium | 2.72 | 5.3 | 6.8 | 162.6 | 287 | 414,000 |
-  | Miami, Medium | 2.51 | 5.0 | 6.7 | 140.0 | 285 | 561,000 |
-  | The Netherlands, High | 4.40 | 8.5 | 10.1 | 258.7 | 533 | 1,025,000 |
-  | Monaco, High | 5.19 | 8.7 | 10.7 | 323.1 | 582 | 590,000 |
-  | Barcelona, High | 5.11 | 8.6 | 10.4 | 321.4 | 573 | 769,000 |
-  | Miami, High | 4.36 | 7.9 | 10.0 | 246.2 | 581 | 1,146,000 |
+  | The Netherlands, Medium | 2.62 | 5.2 | 6.6 | 150.5 | 288 | 531,000 |
+  | Monaco, Medium | 2.86 | 5.4 | 7.0 | 170.5 | 289 | 347,000 |
+  | Barcelona, Medium | 2.78 | 5.4 | 7.0 | 162.6 | 287 | 414,000 |
+  | Miami, Medium | 2.48 | 4.9 | 6.5 | 140.0 | 285 | 561,000 |
+  | The Netherlands, High | 4.54 | 8.6 | 10.5 | 258.7 | 533 | 1,041,000 |
+  | Monaco, High | 5.23 | 8.8 | 10.9 | 323.1 | 582 | 590,000 |
+  | Barcelona, High | 5.13 | 8.7 | 10.3 | 321.4 | 573 | 769,000 |
+  | Miami, High | 4.40 | 8.0 | 9.8 | 246.2 | 581 | 1,146,000 |
 
   The busiest frame at the Netherlands is in the Turn 1 hairpin on the first lap, with three cars close to the
   camera; Monaco's is on the grid.
