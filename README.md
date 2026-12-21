@@ -22,7 +22,27 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**A new circuit, Madrid (this version, v54):** the twenty-fourth circuit is a brand-new lap round a set of giant
+**Two small fixes (this version, v55):** nothing new to see, two things that went wrong now and then put right.
+
+- **Rivals no longer get wedged in the tightest hairpins.** Now and then two rivals touched while braking for a very
+  tight hairpin (the last hairpin at Madrid was the worst), both stopped dead, slid across to the wall on the inside
+  and sat there against each other for about four seconds before driving off. The game was working out their bump
+  from the way their noses pointed, and round a hairpin two cars nose to tail point very different ways, so a light
+  touch counted as a crash into the side of a car. Now a bump between two rivals is worked out along the road they are
+  both following, so a touch in a hairpin is just a touch. Nothing about your own car, its grip or its bumps has
+  changed, and the rivals lap exactly as fast as before. And a rival that is stopped against another car (yours,
+  parked across a hairpin, say) now edges away from it sideways at walking pace until it can drive on: it used to
+  push, be stopped again, and sit there. See "Bumps between cars" below.
+- **The replay's cameras stay on the track side of the walls.** The low "on-board" camera that follows your car in a
+  replay (and the front and tracking cameras, which work the same way) could swing out through the wall on a tight
+  corner and show the back of it, or the inside of a grandstand. They are now kept between the walls on every circuit,
+  as the driving camera already was on the street circuits. The tracking camera, which runs beside the car, now
+  picks the side with more room as its shot begins, and where the wall is close it comes in and rises to look down
+  on the car, so it is never inside the car either. The cameras on poles beside the track and the helicopter
+  are as they were. And when a replay starts again from the beginning the camera now cuts back to the start with the
+  cars: it used to fly back across the scenery.
+
+**A new circuit, Madrid (v54):** the twenty-fourth circuit is a brand-new lap round a set of giant
 exhibition halls on the edge of Spain's capital city, on a hot, bright, clear day under a deep blue sky: 5.4 km,
 twenty-two corners, raced clockwise. Half of it is city streets between concrete walls and catch fences, and half
 is new race track. It goes twice under a motorway on concrete legs, climbs a hill beside a new park with young
@@ -1320,8 +1340,19 @@ Settings says, and takes the Bumps line out of Settings.
   Cars stay on the ground; a pushed rival is kept inside the walls, and your own car meets the barrier as it always has.
 - A car standing at its pit stop is not moved. On a street circuit (`tightWalls`) a rival passes through a rival
   slowing for its bay, standing in it or pulling out, as with Classic (your own car never does).
+- **Two rivals** (since v55): a rival runs on its own line round the lap, and where its nose points is only how it is
+  drawn. So for a bump between two rivals the closing speed is worked out along and across the road the pair is
+  following (from each one's speed along the lap and its sideways speed), not from where the noses point, and the bump
+  changes those two speeds and nothing else. Going by the noses went wrong round a very tight hairpin, where two cars
+  nose to tail point very different ways: a light touch counted as a crash into the side of a car, both stopped dead
+  and were thrown to the inside wall, and they sat wedged for about four seconds. A bump with your own car is worked
+  out exactly as before.
+- **Held** (since v55): a rival can only move across the road as fast as it is going along it, so one stopped against
+  a car could not steer round it. A rival that has been nearly still against a car for half a second edges away from
+  it sideways, at walking pace, as far as the road allows, until it is clear. It never happens to a moving car.
 - A rival held nearly still against other cars for 2.5 seconds (`SHUNT.stuck`) passes through the other rivals until
-  it is going again, so a knot of cars at a square corner can never hold each other still for good.
+  it is going again, so a knot of cars at a square corner can never hold each other still for good. (A last resort:
+  since v55 the tests only find it used in a pile of cars behind a car that has stopped across the road.)
 - The rivals look where they are going (`driveRival`): on every circuit they go round a slower car ahead (between a street circuit's walls they queue instead, and
   only look out from further off for a car 15 m/s or more slower) (or lift
   until they can, but never for more than a few seconds: a car parked on the road cannot hold the field up), leave a

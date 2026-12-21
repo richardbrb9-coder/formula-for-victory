@@ -1292,8 +1292,15 @@ function driveRival(r, dt) {
     if (dodge != null && (TRACK.tightWalls || Math.abs(latTarget - dodge) < 2.9)) { let side = r.lat >= dodge ? 1 : -1; if (Math.abs(dodge + side * 2.9) > hwR - 1.2) side = -side; latTarget = Math.max(-hwR + 1.2, Math.min(hwR - 1.2, dodge + side * 2.9)); }
     if (room && !pitting) { for (const ol of room) latTarget = ol > r.lat ? Math.min(latTarget, ol - 2.1) : Math.max(latTarget, ol + 2.1); latTarget = Math.max(-hwR + 1, Math.min(hwR - 1, latTarget)); }   // (a car alongside keeps its room, as far as the road allows)
     if (pitting) latTarget = pitLat;
+    // HELD: a rival can only move across the road as fast as it is going along it, so one stopped against another car
+    // could not steer out of the way at all: it pushed, was stopped again, and sat there (jammed against your car at a
+    // street circuit's hairpin, for as long as you stayed put). So a rival that has been held nearly still against a
+    // car for half a second edges away from it, sideways, at walking pace, as far as the road allows, until it is clear
+    // and can drive on. (It never happens to a car that is moving, so nothing about a normal race changes.)
+    const held = !stopped && !pitting && go && r.sh && r.sh.held > 0.5 && r.sh.away ? Math.sign(r.sh.away) : 0;
+    if (held) latTarget = Math.max(-hwR + 1, Math.min(hwR - 1, r.lat + held * 2));
     // (a car coming into or out of its bay may move across a little more briskly than its speed would normally allow)
-    const maxLatV = stopped ? 0 : Math.max(pitting && r.v > 2 ? 2.2 : 0, Math.min(4.5, r.v * 0.09)), wantV = Math.max(-maxLatV, Math.min(maxLatV, (latTarget - r.lat) * 1.2));
+    const maxLatV = stopped ? 0 : Math.max(pitting && r.v > 2 ? 2.2 : held ? 1.3 : 0, Math.min(4.5, r.v * 0.09)), wantV = Math.max(-maxLatV, Math.min(maxLatV, (latTarget - r.lat) * 1.2));
     r.latV += Math.max(-5 * dt, Math.min(5 * dt, wantV - r.latV));
     r.lat += r.latV * dt;
     const here = pathAt(r.d, r.lat, 0), ahead = pathAt(r.d + 3, r.lat + r.latV * 3 / Math.max(4, r.v), 0);
@@ -1360,13 +1367,17 @@ const shuntOf = c => c.sh || (c.sh = { fx: 1, fz: 0, pvx: 0, pvz: 0, wob: 0, wob
 // that way (negative: it was driving INTO the bump). Stopping a car driving into a bump is never capped: that is what
 // keeps cars out of each other. What is left over is speed the car is GIVEN, and that is capped (SHUNT.lurch nose to
 // tail, SHUNT.shove side to side). Along the car the change goes into its speed; across the car it is a sideways push.
-function shuntPush(c, ux, uz, j, nose, vu) {
+// (way: two rivals bumping each other. Then "along the car" is along the road the pair is following, [its way x, its way
+// z, which side this rival's "across the road" is on]: see the rivals' own bumps in shuntBumps.)
+function shuntPush(c, ux, uz, j, nose, vu, way) {
     const S = c.sh; if (S.still || !(j > 0)) return;
     const own = Math.min(j, Math.max(0, -vu)), key = nose ? 'got' : 'gotSide', given = Math.min(j - own, Math.max(0, (nose ? SHUNT.lurch : SHUNT.shove) - S[key]));
     S[key] += given; j = own + given;
-    const jl = j * (ux * S.fx + uz * S.fz), jx = j * ux - jl * S.fx, jz = j * uz - jl * S.fz;
+    const wx = way ? way[0] : S.fx, wz = way ? way[1] : S.fz;
+    const jl = j * (ux * wx + uz * wz), jx = j * ux - jl * wx, jz = j * uz - jl * wz;
     c.v = Math.max(c.isPlayer ? -6 : 0, c.v + jl - (nose ? 0 : Math.min(1.5, own * SHUNT.scrub) * Math.sign(c.v)));   // (driving into the side of a car scrubs off some of your own speed)
     if (c.isPlayer) { S.pvx += jx; S.pvz += jz; }
+    else if (way) c.latV = Math.max(-6, Math.min(6, c.latV + (jz * wx - jx * wz) * way[2]));
     else { const n = samples[c.idx].n; c.latV = Math.max(-6, Math.min(6, c.latV + jx * n.x + jz * n.z)); }
 }
 // move car c by (mx, mz) metres (a rival runs on its line round the lap, so its place along and across the road moves too)
@@ -1404,9 +1415,26 @@ function shuntBumps(h) {
         const nose = pl < pw, sg = (nose ? along : across) >= 0 ? 1 : -1, nx = (nose ? fx : -fz) * sg, nz = (nose ? fz : fx) * sg, pen = nose ? pl : pw;
         const wa = A.still ? 0 : 1, wb = B.still ? 0 : 1, w = wa + wb; if (!w) continue;
         A.touching = B.touching = true;
+        // (for a rival: which way across the road leads away from the car it is touching: the side of that car its own
+        // middle is on; nose to tail in line, towards the middle of the road. See "held" in driveRival.)
+        if (!a.isPlayer) { const n = samples[a.idx].n, k = -(dx * n.x + dz * n.z); A.away = Math.abs(k) > 0.3 ? k : -a.lat || 1; }
+        if (!b.isPlayer) { const n = samples[b.idx].n, k = dx * n.x + dz * n.z; B.away = Math.abs(k) > 0.3 ? k : -b.lat || 1; }
         // how fast each is going along that line (its speed along itself, plus its sideways speed), and so how fast they are closing
         const an = a.isPlayer ? null : samples[a.idx].n, bn = b.isPlayer ? null : samples[b.idx].n;
-        const avx = A.fx * a.v + (an ? an.x * a.latV : A.pvx), avz = A.fz * a.v + (an ? an.z * a.latV : A.pvz), bvx = B.fx * b.v + (bn ? bn.x * b.latV : B.pvx), bvz = B.fz * b.v + (bn ? bn.z * b.latV : B.pvz);
+        let avx = A.fx * a.v + (an ? an.x * a.latV : A.pvx), avz = A.fz * a.v + (an ? an.z * a.latV : A.pvz), bvx = B.fx * b.v + (bn ? bn.x * b.latV : B.pvx), bvz = B.fz * b.v + (bn ? bn.z * b.latV : B.pvz);
+        // TWO RIVALS: each runs on its own line round the lap (so far along the road, so far across it), and where its
+        // nose points is only how it is drawn. So how fast two rivals are closing is worked out along and across the
+        // road they are both following (the pair's way, above), from each one's speed along the lap and its sideways
+        // speed, and a bump changes those two speeds and nothing else. Going by their noses went wrong round a very
+        // tight hairpin: two rivals nose to tail there point very different ways (more still if one is being eased
+        // across the road), so a light touch counted as one driving into the side of the other at full speed. Both
+        // stopped dead and were thrown across the road to the inside wall, where they sat wedged against each other
+        // for about four seconds. (Your own car's bumps, with rivals or the other driver, are exactly as they were.)
+        let wayA, wayB;
+        if (an && bn) {
+            wayA = [fx, fz, fx * an.z - fz * an.x >= 0 ? 1 : -1]; wayB = [fx, fz, fx * bn.z - fz * bn.x >= 0 ? 1 : -1];
+            avx = fx * a.v - fz * wayA[2] * a.latV; avz = fz * a.v + fx * wayA[2] * a.latV; bvx = fx * b.v - fz * wayB[2] * b.latV; bvz = fz * b.v + fx * wayB[2] * b.latV;
+        }
         const aIn = avx * nx + avz * nz, bIn = -(bvx * nx + bvz * nz), closing = aIn + bIn, dv = Math.abs(a.v - b.v);
         // Taking the overlap out: the car that drove into the other is the one put back (both, in the share they drove
         // in; half each if neither did). So you cannot bulldoze a car along or aside just by leaning on it: it has to
@@ -1417,7 +1445,7 @@ function shuntBumps(h) {
         if (!race.ff) st.deep = Math.max(st.deep, pen);
         if (closing > 0) {
             const j = (1 + (closing > 1.5 ? SHUNT.bounce : 0)) * closing / w;   // (equal weights: half each. A car that can't be moved gives it all back)
-            shuntPush(a, -nx, -nz, j * wa, nose, -aIn); shuntPush(b, nx, nz, j * wb, nose, -bIn);
+            shuntPush(a, -nx, -nz, j * wa, nose, -aIn, wayA); shuntPush(b, nx, nz, j * wb, nose, -bIn, wayB);
             // a side bump twitches the nose away from where it was hit (it straightens by itself: see below)
             if (!nose && closing > 0.8) {
                 const size = Math.min(1, closing / 3) * Math.min(1, Math.abs(along) / 1.5) * SHUNT.kick[difficulty], turn = (along >= 0 ? 1 : -1) * sg;
@@ -1439,6 +1467,9 @@ function shuntBumps(h) {
     for (const c of all) {
         const S = c.sh;
         S.touch = S.touching ? S.touch + h : 0; if (S.touch > st.hold && !race.ff) st.hold = S.touch;   // (for testing: the longest any car has been held against another)
+        // (held: seconds a rival has been nearly still while touching a car, yours or a rival's. It runs down again, more
+        // slowly, when the two come apart for a moment, as they do many times a second while they are jammed.)
+        if (!c.isPlayer) { S.held = S.touching && c.v < 2.5 && go && !S.still ? Math.min(3, (S.held || 0) + h) : Math.max(0, (S.held || 0) - h * 0.5); if (!S.touching && c.v > 6) S.away = 0; }
         if (c.isPlayer) {
             if (c.pit || !go) { S.pvx = S.pvz = S.wob = S.wobV = 0; continue; }
             // the sideways push carries the car across the road and dies away; the twitch of the nose swings back and settles
@@ -2047,24 +2078,25 @@ function replayHits(t, pieces) {
 }
 function replayFrame(dt) {
     const R = race.replay, len = race.tapeTimes[race.tapeTimes.length - 1] - race.tapeTimes[0];
-    R.t += dt; if (R.t >= len) { R.t = 0; R.cam = null; R.hit = 0; for (const c of field) dmg.reset(c); dmg.clearPieces(); pfx.clear(); }       // loops round to the start
+    R.t += dt; if (R.t >= len) { R.t = 0; R.cam = null; R.camPos = null; R.hit = 0; for (const c of field) dmg.reset(c); dmg.clearPieces(); pfx.clear(); }       // loops round to the start (camPos: the camera cuts back there with the cars; it used to fly the whole way back across the scenery in half a second)
     replayPose(R.t); replayHits(R.t, true); updateCars(dt);
     // the director: cut to the next shot every few seconds (a trackside shot lasts until the cars have passed)
     R.shotT += dt;
-    const shot = SHOTS[R.shot % SHOTS.length], r = player;
+    const shot = shotNow(R), r = player;
     const pd = samples[r.idx].d;   // (where the car is on the lap: replayPose has just set it)
     if (shot === 'trackside') {
         if (!R.cam) { R.cam = tvCams.reduce((best, c) => { const ahead = ((c.d - pd) % trackLen + trackLen) % trackLen; return ahead > 20 && ahead < 90 && ahead < (best ? best.ahead : 1e9) ? { c, ahead } : best; }, null); }
         const past = R.cam ? ((pd - R.cam.c.d) % trackLen + trackLen) % trackLen : 0;
         if (!R.cam || (past < trackLen / 2 && past > 45) || R.shotT > 9) nextShot(R);
     } else if (R.shotT > 5.5) nextShot(R);
-    placeReplayCamera(SHOTS[R.shot % SHOTS.length], R, dt);
+    placeReplayCamera(shotNow(R), R, dt);
     field.forEach(c => { c.sliding = false; c.onGrass = false; });
     followSun(); tunnelLight(dt); world.update(dt); updateEffects(dt); drawMap(); flagFrame(dt);
     ui.hud.innerHTML = '';
     drawFrame();
 }
-function nextShot(R) { R.shot++; R.shotT = 0; R.cam = null; R.side = Math.random() < 0.5 ? 1 : -1; const el = document.getElementById('rp-shot'); if (el) el.textContent = { trackside: 'Trackside camera', heli: 'Helicopter', low: 'On-board camera', front: 'Front camera', side: 'Tracking camera' }[SHOTS[R.shot % SHOTS.length]]; }
+const shotNow = R => window.__replayShot || SHOTS[R.shot % SHOTS.length];   // (__replayShot: testing only, one kind of shot for the whole replay)
+function nextShot(R) { R.shot++; R.shotT = 0; R.cam = null; R.side = Math.random() < 0.5 ? 1 : -1; const el = document.getElementById('rp-shot'); if (el) el.textContent = { trackside: 'Trackside camera', heli: 'Helicopter', low: 'On-board camera', front: 'Front camera', side: 'Tracking camera' }[shotNow(R)]; }
 function placeReplayCamera(shot, R, dt) {
     const r = player, fx = Math.cos(r.heading), fz = -Math.sin(r.heading), car = new THREE.Vector3(r.x, r.y + 0.7, r.z), y = r.y;
     if (samples[r.idx].roofed && (shot === 'heli' || shot === 'trackside')) shot = 'low';   // (in a tunnel: the on-board camera)
@@ -2073,11 +2105,24 @@ function placeReplayCamera(shot, R, dt) {
     else if (shot === 'heli') { const a = R.shotT * 0.12; pos = new THREE.Vector3(r.x - fx * 26 + Math.sin(a) * 12, y + (TRACK.heliHeight || 24), r.z - fz * 26 + Math.cos(a) * 12); fov = 42; look.addScaledVector(new THREE.Vector3(fx, 0, fz), 10); }
     else if (shot === 'low') { pos = new THREE.Vector3(r.x - fx * 6.5 + fz * 1.4, y + 0.8, r.z - fz * 6.5 - fx * 1.4); look = new THREE.Vector3(r.x + fx * 5, y + 0.7, r.z + fz * 5); fov = 58; }
     else if (shot === 'front') { pos = new THREE.Vector3(r.x + fx * 15 + fz * 2, y + 1.7, r.z + fz * 15 - fx * 2); fov = 40; }
-    else { const sd = R.side || 1; const out = TRACK.tightWalls ? Math.max(2.6, Math.min(6, (sd > 0 ? samples[r.idx].wr : samples[r.idx].wl) - 1)) : 6; pos = new THREE.Vector3(r.x - fz * sd * out + fx * 1.5, y + 1.3, r.z + fx * sd * out + fz * 1.5); fov = 55; }
+    else {
+        // The tracking camera runs beside the car, 6 m out, and it too stays between the walls. So it goes on the side
+        // of the car with more room (chosen as the shot begins, never during it), and comes in as the wall on its side
+        // comes nearer. A car right beside that wall leaves it no room at all: then it rises as it comes in, and looks
+        // down on the car from above the wall's side of it, so it is never inside the car.
+        const s = samples[r.idx], lat = (r.x - s.p.x) * s.n.x + (r.z - s.p.z) * s.n.z, roomOn = side => (side > 0 ? s.wr + lat : s.wl - lat) - 0.8;
+        if (R.shotT < 0.02 && roomOn(R.side || 1) < 4.5 && roomOn(-(R.side || 1)) > roomOn(R.side || 1)) R.side = -(R.side || 1);
+        const sd = R.side || 1, out = Math.max(0.4, Math.min(6, roomOn(sd)));
+        pos = new THREE.Vector3(r.x - fz * sd * out + fx * 1.5, y + 1.3 + Math.max(0, 3.4 - out) * 0.9, r.z + fx * sd * out + fz * 1.5); fov = 55;
+    }
     if (!R.camPos || R.shotT < 0.02) { R.camPos = pos.clone(); R.camLook = look.clone(); }
     const k = shot === 'trackside' ? 1 : Math.min(1, dt * 5);
     R.camPos.lerp(pos, k); R.camLook.lerp(look, shot === 'trackside' ? Math.min(1, dt * 8) : Math.min(1, dt * 10));
-    if (shot !== 'trackside' && shot !== 'heli') { const keep = camPos.clone(); camPos.copy(R.camPos); keepCameraInside(); R.camPos.copy(camPos); camPos.copy(keep); }   // (never through a wall or a tunnel roof)
+    // (The cameras that travel with the car, low on-board, front and tracking, are never through a wall or a tunnel roof,
+    // on any circuit. They sit several metres behind, ahead of or beside the car, so round a tight corner with the wall
+    // close (and stands or buildings behind it) they used to swing out through it wherever the driving camera's own
+    // street-circuit rule was not on. Kept in as the camera eases along, so the picture never jumps.)
+    if (shot !== 'trackside' && shot !== 'heli') { const keep = camPos.clone(); camPos.copy(R.camPos); keepCameraInside(true); R.camPos.copy(camPos); camPos.copy(keep); }
     camera.position.copy(R.camPos); camera.lookAt(R.camLook); camera.fov = fov; camera.updateProjectionMatrix();
     camPos.copy(camera.position); camLook.copy(R.camLook);
 }
@@ -2091,11 +2136,13 @@ function outsideViews() { each(s => { s.saveCam = camMode; camMode = 0; applyCam
 function ownViews() { each(s => { if (s.saveCam != null) { camMode = s.saveCam; s.saveCam = null; } applyCameraView(); }); }
 // The chase camera never dips into a hill, never rises through a tunnel's roof, and on a street circuit (walls and
 // buildings right at the edge of the road) never swings out through a wall on a tight corner.
-function keepCameraInside() {
+// (walls: keep it between the walls too. The driving cameras only need that where the walls are close, a street circuit.
+// The replay's cameras that travel with the car need it everywhere: see placeReplayCamera.)
+function keepCameraInside(walls = TRACK.tightWalls) {
     let best = player.idx, bd = Infinity;
     for (let j = -16; j <= 12; j++) { const i = (player.idx + j + N) % N, p = samples[i].p, dx = camPos.x - p.x, dz = camPos.z - p.z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; best = i; } }
     const s = samples[best];
-    if (TRACK.tightWalls) {
+    if (walls) {
         const lat = (camPos.x - s.p.x) * s.n.x + (camPos.z - s.p.z) * s.n.z, over = lat > 0 ? lat - (s.wl - 0.8) : -lat - (s.wr - 0.8);
         if (over > 0) { camPos.x -= s.n.x * over * Math.sign(lat); camPos.z -= s.n.z * over * Math.sign(lat); }
     }
@@ -3210,16 +3257,16 @@ export function results() { return race && race.results && race.results.map(row 
 // testing only: race on for this many seconds without drawing anything (a whole race in a few seconds). The same small
 // steps as the real thing, for a race on one device. tap: seconds the test driver takes to change its four wheels.
 // log: a list to which every pit stop that begins is added, [car, lap, race time].
-export function simForTest(secs = 10, tap = 4, log = null) {
+export function simForTest(secs = 10, tap = 4, log = null, h = 0.01) {   // (h: the length of each step of the driving, as in a drawn race: 1/120)
     if (!race || net) return null;
     if (race.phase === 'grid') endGridCam();
-    for (let i = 0, n = Math.round(secs * 100); i < n && race.phase !== 'done'; i++) {
+    for (let i = 0, n = Math.round(secs / h); i < n && race.phase !== 'done'; i++) {
         if (race.phase === 'lights') { race.phase = 'go'; world.lightMats.forEach(m => { m.emissiveIntensity = 0; }); for (const r of field) r.lapStart = race.raceTime; }
-        race.t += 0.01; if (i % 10 === 0) orderTick();
-        race.raceTime += 0.01;
+        race.t += h; if (i % 10 === 0) orderTick();
+        race.raceTime += h;
         const was = log && rivals.map(r => r.ps && r.ps.state);
-        for (const s of seats) { use(s); const had = !!player.pit; drivePlayer(0.01); if (log && player.pit && !had) log.push([field.indexOf(player), player.lap + 1, +race.raceTime.toFixed(1)]); }
-        rivals.forEach(r => driveRival(r, 0.01)); collisions(0.01);
+        for (const s of seats) { use(s); const had = !!player.pit; drivePlayer(h); if (log && player.pit && !had) log.push([field.indexOf(player), player.lap + 1, +race.raceTime.toFixed(1)]); }
+        rivals.forEach(r => driveRival(r, h)); collisions(h);
         if (log) rivals.forEach((r, k) => { if (r.ps && r.ps.state === 'stop' && was[k] !== 'stop') log.push([field.indexOf(r), r.lap + 1, +race.raceTime.toFixed(1)]); });
         each(() => { if (player.pit) { if (player.pit.time == null && race.raceTime - player.pit.t0 >= tap) for (const w of [0, 1, 2, 3]) pitTap(w); pitFrame(); } });
         use(seats[0]);
@@ -3278,7 +3325,7 @@ export function rivalSetForTest(k, d, v, pace, lat, line) { const r = rivals[k];
 // testing only: the bumps. Which way is on, every car's place and speed, how many pairs of cars overlap just now (as boxes, by more than 20 cm), and what the shunts have counted
 export function shuntForTest(reset, tune) { if (reset && race) race.shunt = null; if (tune) Object.assign(SHUNT, tune); let over = 0; for (let i = 0; i < field.length; i++) for (let k = i + 1; k < field.length; k++) { const a = field[i], b = field[k], dx = b.x - a.x, dz = b.z - a.z; let fx = Math.cos(a.heading) + Math.cos(b.heading), fz = -Math.sin(a.heading) - Math.sin(b.heading); const fl = Math.hypot(fx, fz); if (fl < 0.5) { fx = Math.cos(a.heading); fz = -Math.sin(a.heading); } else { fx /= fl; fz /= fl; } if (Math.abs(a.y - b.y) < 2 && SHUNT.len - Math.abs(dx * fx + dz * fz) > 0.2 && SHUNT.wid - Math.abs(dz * fx - dx * fz) > 0.2) over++; }
     return { mode: shunting() ? 'shunt' : 'classic', t: race && +race.raceTime.toFixed(2), over, stat: race && race.shunt ? { n: race.shunt.n, deep: +race.shunt.deep.toFixed(3), hold: +race.shunt.hold.toFixed(2), hardest: +race.shunt.hardest.toFixed(1) } : null,
-        cars: field.map(c => ({ d: +(c.isPlayer ? samples[c.idx].d : ((c.d % trackLen) + trackLen) % trackLen).toFixed(1), lat: +(c.isPlayer ? c.lastLat : c.lat).toFixed(2), v: +c.v.toFixed(2), h: +c.heading.toFixed(3), wob: c.sh ? +(c.sh.wob * 57.3).toFixed(2) : 0, latV: c.isPlayer ? (c.sh ? +Math.hypot(c.sh.pvx, c.sh.pvz).toFixed(2) : 0) : +c.latV.toFixed(2) })) }; }
+        cars: field.map(c => ({ d: +(c.isPlayer ? samples[c.idx].d : ((c.d % trackLen) + trackLen) % trackLen).toFixed(1), lat: +(c.isPlayer ? c.lastLat : c.lat).toFixed(2), v: +c.v.toFixed(2), h: +c.heading.toFixed(3), wob: c.sh ? +(c.sh.wob * 57.3).toFixed(2) : 0, latV: c.isPlayer ? (c.sh ? +Math.hypot(c.sh.pvx, c.sh.pvz).toFixed(2) : 0) : +c.latV.toFixed(2), touch: c.sh ? +c.sh.touch.toFixed(2) : 0, ghost: !!(c.sh && c.sh.ghost) })) }; }
 export function bumpsForTest(v) { if (v) bumps = v === 'classic' ? 'classic' : 'shunt'; return bumps; }   // testing only
 // testing only: a pass seen from outside: how far you are ahead of rival k along the lap (metres, negative while behind), both speeds, and what your car is getting
 export function passForTest(k = 0) { const r = rivals[k], d = samples[player.idx].d; let g = (((d - r.d) % trackLen) + trackLen) % trackLen; if (g > trackLen / 2) g -= trackLen; return { gap: +g.toFixed(1), d: Math.round(d), v: +player.v.toFixed(2), rv: +r.v.toFixed(2), slip: !!player.slip, on: !!player.boostOn, left: player.boosts, top: +player.perf.vmax.toFixed(2), rtop: +r.perf.vmax.toFixed(2) }; }
