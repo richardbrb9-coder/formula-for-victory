@@ -85,11 +85,11 @@ function dropBlob(m) { m.geometry.dispose(); m.material.map.dispose(); m.materia
 const fullGloss = isPlayer => isPlayer || quality === 'high';
 // the camera pod of a team's second car: a small block, and where it sits (on top of the car, just behind the driver's helmet)
 function podPlace(model) {
-    const root = model.farGroup || model.group, box = new THREE.Box3(), at = new THREE.Vector3(-0.45, 1.0, 0);
+    const root = model.farGroup || model.group, at = new THREE.Vector3(-0.45, 1.0, 0);
     root.updateMatrixWorld(true);
     // (the helmet is the last thing in the plain far-away car: see createPackCar. The pod goes behind and above it, on the top of the engine cover)
     const lid = model.farGroup && model.farGroup.children[model.farGroup.children.length - 1];
-    if (lid) { at.copy(lid.position); at.x -= 0.52; at.y += 0.3; }
+    if (lid) { at.copy(lid.position); at.x -= 0.44; at.y += 0.185; }
     else { box.setFromObject(root); at.set((box.min.x + box.max.x) / 2 - 0.3, box.max.y + 0.03, 0); }
     return at;
 }
@@ -115,8 +115,8 @@ function makeRacer(design, factor, isPlayer) {
     }
     // a team's SECOND car (twenty-two on the grid) carries a bright camera pod on top, behind the driver's head: how you tell team-mates apart
     if (design.second && design.pod) {
-        const mat = new THREE.MeshStandardMaterial({ color: design.pod, roughness: 0.35, metalness: 0.1, emissive: design.pod, emissiveIntensity: 0.25 }), at = podPlace(model);
-        for (const root of [model.group, model.farGroup]) if (root) { const pod = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.2), mat);   // (a shape of its own each: a crash can dent it)
+        const mat = new THREE.MeshStandardMaterial({ color: design.pod, roughness: 0.35, metalness: 0.1, emissive: design.pod, emissiveIntensity: 0.4 }), at = podPlace(model);
+        for (const root of [model.group, model.farGroup]) if (root) { const pod = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.13, 0.24), mat);   // (a shape of its own each: a crash can dent it)
             pod.position.copy(at); root.add(pod); }
         racer.podMat = mat;
     }
@@ -654,7 +654,7 @@ function qualiPanel() {
         const title = Q.skipped && Q.best == null ? `You start ${ordinal(pos)}, at the back` : pos === 1 ? 'Pole position!' : `You qualified ${ordinal(pos)}`;
         const note = Q.skipped && Q.best == null ? 'You skipped qualifying, so you start behind everyone who set a time.' : pos === 1 ? `Your lap of ${fmtTime(Q.best)} was the quickest of all. You start at the very front.` : `Your best lap was ${fmtTime(Q.best)}, ${(Q.best - pole).toFixed(2)} seconds off pole.`;
         el.innerHTML = `<div class="rr-box champ-box quali-box"><span class="kicker">${kick}</span><h2>${title}</h2><p class="q-how">${note}</p>${Q.record ? `<p class="rr-record">⭐ New record! Your best qualifying lap at ${escapeHtml(TRACK.name)}.</p>` : ''}
-            <table class="champ-table quali-table"><thead><tr><th></th><th>Driver</th><th>Lap time</th><th>Gap</th></tr></thead><tbody>${body}</tbody></table>
+            <table class="champ-table quali-table${CARS > 11 ? ' many' : ''}"><thead><tr><th></th><th>Driver</th><th>Lap time</th><th>Gap</th></tr></thead><tbody>${body}</tbody></table>
             <div class="rr-actions"><button class="big-btn" data-race="qrace">🏁 Start the race from ${ordinal(pos)}</button>${left > 0 && !Q.skipped ? `<button class="act-btn" data-race="qretry">🔁 One more go</button>` : ''}<button class="act-btn ghost" data-race="menu">${champ ? 'Save and quit' : 'Menu'}</button></div>
             <p class="small q-skipnote">This is the starting grid for the race.${champ ? ' It is saved with your season.' : ''}</p></div>`;
     }
@@ -1817,7 +1817,7 @@ function finishRace(sent = null) {   // (sent: joining a Wi-Fi race, the results
     race.sheet = { kicker, title, extra: extra + missNote, actions, more: '📋 Results' };
     const rows = race.results.map((row, i) => `<tr class="${(net ? row.k < 2 : row.c.isPlayer) ? 'me' + (multi() ? ' p' + (row.k + 1) : '') : mateOf(row.c) ? 'mate' : ''}"><td>${i + 1}</td><td>${badge(row)}${escapeHtml(row.name)}${tagOf(row.k)} <small>${escapeHtml(row.team)}</small>${row.missed ? MISS_TAG : ''}</td><td>${fmtTime(row.total)}</td><td>${fmtTime(row.best)}</td>${C && C.points ? `<td class="pts">${C.points[i] ? '+' + C.points[i] : ''}</td>` : ''}</tr>`).join('');
     el.innerHTML = `<div class="rr-box champ-box"><span class="kicker">${kicker}</span><h2>${title}</h2>${race.sheet.extra}
-        <table class="champ-table"><thead><tr><th></th><th>Driver</th><th>Race time</th><th>Best lap</th>${C && C.points ? '<th>Points</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>
+        <table class="champ-table${CARS > 11 ? ' many' : ''}"><thead><tr><th></th><th>Driver</th><th>Race time</th><th>Best lap</th>${C && C.points ? '<th>Points</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>
         <div class="rr-actions">${actions}${PODIUM_BTN}</div></div>`;
     el.hidden = cutting;   // (a winner's results come up when the trackside shot is over: see cutFrame)
 }
@@ -2483,7 +2483,7 @@ function stopEngine() {
 // Nothing drives while it plays (the race clock, the lights and the tape haven't begun), and a tap or a key skips it.
 // The path is laid out along the road itself (metres along it, metres across, metres up), so it bends with the track
 // and stays between the walls on every circuit, wherever your car is on the grid.
-const GRID_CAM_TIME = 6, GRID_CAM_GRACE = 0.35;    // seconds: the whole shot; how long before a tap can skip it (so the tap that started the race doesn't)
+let GRID_CAM_TIME = 6; const GRID_CAM_GRACE = 0.35;    // seconds: the whole shot; how long before a tap can skip it (so the tap that started the race doesn't)
 const gcA = new THREE.Vector3(), gcB = new THREE.Vector3(), gcEnd = new THREE.Vector3(), gcEndLook = new THREE.Vector3();
 // a smooth curve through timed points [t, a, b, c] (it passes through every point, and comes gently to rest at the last)
 function gridCurve(keys, t, out) {
@@ -2501,6 +2501,7 @@ function startGridCam() {
     const pole = Math.max(...rivals.map(r => r.d), player.d), last = Math.min(...rivals.map(r => r.d), player.d), pd = player.d, pl = player.lat;
     const side = pl > 0 ? -1 : 1, mid = (pole + last) / 2;             // the camera comes down the other column from yours
     const reach = Math.min(16, Math.max(0, pole - pd) + 4);            // (from near the front of the grid there is less of it to glide down)
+    GRID_CAM_TIME = CARS > 11 ? 8 : 6;   // (twenty-two cars: the grid is twice as long, so the shot has two more seconds to glide down it)
     const L = GRID_CAM_TIME;
     race.phase = 'grid';
     race.grid = {
@@ -3132,7 +3133,7 @@ function init() {
 // numbers, pole first) as soon as it is set. Or it can be given a grid that is already known (grid: [...]).
 // onExit(finished) is called on leaving: finished is true after the chequered flag, false if the race was given up.
 // (champ.extreme: a race in the Extreme championship, which says so on the racing screen and the results.)
-// A championship race also passes champ: { round, of, field (the ten rivals' team numbers, front of the grid first),
+// A championship race also passes champ: { round, of, field (the rivals' entry numbers, front of the grid first),
 // points (for 1st, 2nd, ...), onFinish(rows) }: onFinish gets [{ team, total, best }] in finishing order, at the flag.
 // Returns false if this device can't show 3D.
 export function start(opts) {
@@ -3364,6 +3365,8 @@ export function stickForTest() { const i = allSeats[0].input; return { mode: ste
 export function boostsForTest(n = BOOSTS) { player.boosts = n; player.boostT = 0; return n; }   // testing only: your DRS count
 export function towerForTest() { const o = raceOrder(), p2 = o[0] === player ? o[1] : null; return tower && { shown: tower.order.map(c => c.design.driver.split(' ').pop()), raw: o.map(c => c.design.driver.split(' ').pop()), slots: seats[0].rows.map(r => r.slot), lead: p2 ? +((progressOf(player) - progressOf(p2)) / Math.max(30, (player.v + p2.v) / 2)).toFixed(2) : null, leadM: p2 ? Math.round(progressOf(player) - progressOf(p2)) : null, chase: rivals.map(r => +r.chase.toFixed(2)), chaser: race.chaser ? race.chaser.tk : null }; }   // testing only: the cards' order, the true order, your lead over second place (seconds and metres), and who is chasing
 export function trackForTest() { return T; }   // testing only
+export function fullForTest(on = true) { for (const r of rivals) { showDetail(r, on); r.holder.visible = true; } return rivals.length; }   // testing only: every rival drawn in full (or as its far-away shape) until the next frame
+export function fieldForTest() { return { cars: CARS, grid: GRID.map(g => g[0]), bays: PIT ? PIT.bays.length : 0, field: field.map(c => ({ entry: c.design.entry, team: c.design.teamIdx, second: !!c.design.second, driver: c.design.driver, number: c.design.number, vmax: +c.perf.vmax.toFixed(3), full: c.fullOn !== false, d: +c.d.toFixed(1), lat: +c.lat.toFixed(2), pit: c.ps ? c.ps.state || '-' : null, bay: c.ps ? c.ps.bay : -1 })) }; }   // testing only: who is on the grid
 export function testTime(t) { if (!SC.TIMES[t]) return false; timeOfDay = t; if (world && TRACK) setAtmosphere(TRACK.theme); return true; }   // testing only: 'day', 'sunset' or 'night'
 export function rivalsForTest() { return rivals.map(r => [Math.round(((r.d % trackLen) + trackLen) % trackLen), Math.round(r.v * 3.6), +r.y.toFixed(1)]); }   // testing only: where each rival is, its speed (km/h) and height
 export function ghostForTest() { return ghost && ghost.holder.visible ? [+ghost.holder.position.x.toFixed(1), +ghost.holder.position.y.toFixed(2), +ghost.holder.position.z.toFixed(1)] : null; }   // testing only

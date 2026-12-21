@@ -126,6 +126,9 @@
                         <p class="small opt-note">${pitNote(cfg.laps, cfg.pits)}</p>
                         <p class="b-label">Rivals</p>
                         ${row('difficulty', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], cfg.difficulty)}
+                        <p class="b-label">Cars on the grid</p>
+                        <div class="opts"><button class="opt active locked" disabled aria-pressed="true">11 cars</button><button class="opt" disabled aria-disabled="true">22 cars</button></div>
+                        <p class="small opt-note">A Wi-Fi race always has 11 cars: 22 would be too much for two devices to keep in step.</p>
                         <p class="b-label">Weather (looks only: the car grips just the same)</p>
                         ${row('weather', night ? [['sunny', '✨ Clear night'], ['cloudy', '☁️ Cloudy night'], ['rain', '🌧️ Rain']] : [['sunny', '☀️ Sunny'], ['cloudy', '☁️ Grey skies'], ['rain', '🌧️ Rain']], cfg.weather)}
                     </div>

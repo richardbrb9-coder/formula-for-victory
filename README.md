@@ -22,7 +22,40 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Two small fixes (this version, v55):** nothing new to see, two things that went wrong now and then put right.
+**Eleven cars on the grid, or twenty-two (this version, v56):** a new choice, **Cars on the grid: 11 or 22**.
+
+- **Where it is.** On the race set-up screen, under **More options** (and its one-line summary says "11 cars" or
+  "22 cars"), and in **Settings**. The game remembers it. It starts on 11, so nothing changes until you pick 22.
+- **With 22, every team runs two cars.** The eleven teams each have a second driver with their own made-up name and
+  number. Team-mates are in the same colours. You tell them apart by the number, by the helmet (its colours the other
+  way round) and by a **bright camera pod** on top of the second car, just behind the driver's head: yellow, or pink
+  on a car that is yellow, orange or very light, where yellow would not show. Your own team-mate is a rival like the
+  others, in your colours: its row is tinted in the tables.
+- **The championship.** You choose 11 or 22 when you start a season and it stays that way all season (it is saved
+  with the season). A season saved before this version carries on with 11. With 22 the drivers' table has all
+  twenty-two, and the **Teams** tab adds each team's two cars together. Points are as before: the first ten home.
+- **Everything that lists the cars** works with 22: the qualifying table, the grid, the fly-past before the lights
+  (two seconds longer, as the grid is twice as long), your place ("P22/22"), the dots on the little map, the results,
+  the podium, the replay, damage and pit stops. There are six pit bays instead of three, shared out by time as
+  before, so two team-mates are never sent to the same bay at once.
+- **The grid.** Twenty-two cars are 8 m apart like eleven, so the last box is 180 m behind the line. Every one of the
+  24 circuits was checked from above: every box on the road, between the lines, clear of the pit lane, bridges and
+  scenery. Three circuits have a shorter straight before the line, so their boxes are a little closer with 22 cars
+  only: Las Vegas 6 m, Miami 6.8 m, Silverstone 7.6 m (`gridGap22` in the circuit's file).
+- **How quick the rivals are.** The quickest and slowest rivals are as far apart as before, so with 22 there are
+  simply more cars in between; the slowest is no slower than today's slowest.
+- **Split screen** can have 22 cars too (the two of you and twenty rivals). **A Wi-Fi race always has 11**: keeping
+  22 cars in step between two devices would be too much, and the lobby says so.
+- **What 22 cars cost.** Far-away cars were already drawn as a plain shape, and only the nearest few in full, so the
+  picture is hardly heavier (`drawn.mjs` with `PERF=1`, the first 85 seconds from the back of the grid, the processor
+  slowed four times, Singapore, Baku, Madrid and Monaco): the work in each frame goes from about 5.0 to 6.6 ms on
+  Medium, 8.4 to 9.7 ms on High and (Monaco and Singapore) 2.6 to 3.4 ms on Low, and things drawn from about 184 to 199 (Medium) and 346 to
+  382 (High). Most of the extra is the ten more rivals' driving, not the drawing. So 22 is allowed on every graphics
+  setting, Low included.
+- **An 11-car race is exactly as it was.** The same seeded races were run before and after and came out the same to
+  the hundredth of a second.
+
+**Two small fixes (v55):** nothing new to see, two things that went wrong now and then put right.
 
 - **Rivals no longer get wedged in the tightest hairpins.** Now and then two rivals touched while braking for a very
   tight hairpin (the last hairpin at Madrid was the worst), both stopped dead, slid across to the wall on the inside
@@ -346,6 +379,9 @@ has all twenty-four.
   and `LEGENDS` lists five more made-up cards that only exist in that game.
 - There are eleven teams, so eleven cars on the grid. Add a team to the table and the grid, the results, the points
   tables and the championship all follow (points still go to the top ten only).
+- Since v56 the grid can have 22 cars: each team's second car comes from `driver2` and `number2` in the same table
+  (`FFV.entry(e)`: entries 0 to 10 are the teams' first cars, as ever; 11 to 21 are their second cars, with the id
+  `team~2` in a saved season). `teamDesign(e)` gives a second car its helmet and camera pod.
 
 ## The helmets (`helmetedDriver` in `carmodel.js`)
 
@@ -440,6 +476,7 @@ Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,2
   next race of the season, so nothing can be counted twice. `check()` mends old or damaged saves.
 - The rivals' places on the grid come from each driver's `pace` in `teams.js` plus some luck (`grid()`); the cars
   themselves are as quick as in a single race. With eleven teams of one car each, the teams' table follows the drivers'.
+  In a 22-car season (`cars: 22` in the save) the teams' table adds each team's two cars (`teamStandings`).
 - With qualifying on, the grid comes from qualifying instead (see below) and `grid()` is not used.
 - Testing: `window.__autopilot = true` (or `__kidbot`), `__noGridCam = true` and `__timeScale = 4` play a race quickly.
   `__autopilot = 'steer'` only steers and holds GO down, like a child relying on the driving help. `__pitBot = true`

@@ -387,6 +387,7 @@ function renderSettings() {
         line('Steering', 'steer', steerSetting(), [['buttons', '◀ ▶ Buttons'], ['stick', '🕹 Stick']], 'On a touch screen. Buttons: a left and a right button. Stick: touch the left of the screen and slide your thumb to steer, a little or a lot.') +
         line('Driving help', 'help', store('raceHelp', true) !== false, [[true, 'On'], [false, 'Off']], 'Slows you for the corners and nudges you back onto the road.') +
         line('Pit stops', 'pits', opts.pits, [[true, '🔧 On'], [false, 'Off']], 'On: a 5-lap race has one pit stop and a 10-lap race has two, for you and for every rival. Miss one and your tyres wear out. Off: no pit stops at all. (The Extreme championship always has them.)') +
+        line('Cars on the grid', 'cars', opts.cars, [[11, '11 cars'], [22, '22 cars']], '11: one car for each team. 22: every team has two cars, so you have a team-mate (same colours, own number, a bright camera pod on top). A season keeps the number it was started with, and a Wi-Fi race always has 11.') +
         (FFV.SHUNT_BUILT === false ? '' : line('Bumps', 'bumps', store('bumps', 'shunt') === 'classic' ? 'classic' : 'shunt', [['shunt', '💥 Shunt'], ['classic', 'Classic']], 'Shunt: cars push each other about. Hit from behind, you lurch forward; from the side, you are pushed across the road. Classic: the gentler old way.')) +
         line('Graphics', 'quality', opts.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Auto picks for you. Choose Low if the racing feels jerky. A two-player race runs one step lower.') +
         line('Camera shake', 'camShake', store('camShake', true) !== false, [[true, 'On'], [false, 'Off']], 'The picture shakes a little on kerbs, in bumps and at top speed. Off keeps it steady.') +
@@ -404,6 +405,7 @@ document.getElementById('settings').addEventListener('click', e => {
     if (k === 'help') storeSet('raceHelp', yes);
     if (k === 'bumps') storeSet('bumps', v === 'classic' ? 'classic' : 'shunt');
     if (k === 'pits') { opts.pits = yes; storeSet('pits', yes); }
+    if (k === 'cars') { opts.cars = FFV.gridSize(v); storeSet('cars', opts.cars); }
     if (k === 'steer') storeSet('steer2', v === 'stick' ? 'stick' : 'buttons');
     if (k === 'units' && v !== units) { window.toggleUnits(); return; }
     if (k === 'quality') { opts.quality = v; storeSet('raceQuality', v); }
