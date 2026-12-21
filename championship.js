@@ -14,7 +14,7 @@ const WEATHER_ICON = { sunny: '☀️', cloudy: '☁️', rain: '🌧️' };
 // what a new season starts with: the choices made last time, or your quick-race team on Easy
 const champDraft = (() => {
     const d = store('champSetup', {}) || {};
-    return { team: Number.isInteger(d.team) && TEAMS[d.team] ? d.team : opts.team, laps: S.LAPS.includes(d.laps) ? d.laps : 3, difficulty: S.DIFFICULTIES.includes(d.difficulty) ? d.difficulty : 'easy', quali: d.quali === true };
+    return { team: Number.isInteger(d.team) && TEAMS[d.team] ? d.team : opts.team, laps: S.LAPS.includes(d.laps) ? d.laps : 3, difficulty: S.DIFFICULTIES.includes(d.difficulty) ? d.difficulty : 'easy', quali: d.quali === true, cars: FFV.gridSize(d.cars) };   // (cars: on the grid all season, 11 or 22)
 })();
 let champTab = 'drivers', champFresh = false, champSure = false;   // which table is showing; "start a new season" was asked for; the "are you sure?" question is up
 let champKind = null;                                              // which championship is open: 'normal' or 'extreme' (null: the first screen, which shows both)
@@ -27,9 +27,10 @@ let champCircuits = null;                                          // the list o
 let champShown = '';                                               // which of the screens is up: 'pick', 'setup', 'hub', 'after' or 'final'
 
 // every driver by name; yours carries a small YOU tag (youOf gives the tag's HTML, or nothing)
-const nameOf = (s, id) => FFV.teamById(id).driver;
+const nameOf = (s, id) => FFV.entryById(id).driver;   // (id: a car's. A team's first car has the team's own id; its second, in a 22-car season, that id with '~2')
+const teamOf = id => FFV.teamById(FFV.teamIdOf(id));
 const youOf = (s, id) => id === s.team ? FFV.youTag : '';
-const dot = id => FFV.badge(id);   // (the team's colour dot, or a family's own logo for it: see myteams.js)
+const dot = id => FFV.badge(FFV.teamIdOf(id));   // (the team's colour dot, or a family's own logo for it: see myteams.js)
 const circuitOf = id => (champCircuits || []).find(c => c.id === id) || { id, name: id, flag: '', country: '' };
 const placeClass = p => p <= 3 ? 'pl' + p : '';
 // (a night race shows the moon, whatever the weather: 'time' is in the list of circuits)
@@ -44,22 +45,24 @@ function moveCell(r, show) {
 // a season of more than eight races has a wide table (a column for every race): its screens make more room for it (see 'long' in style.css)
 const longSeason = s => s.rounds.length > 8 ? ' long' : '';
 function standingsTable(s, kind, { moves = false } = {}) {
-    const rows = S.standingsWithMoves(s), n = s.results.length, showMoves = moves && n > 1;
+    // (a twenty-two car season: the teams' table adds up each team's two cars, and shows the points it scored in each race)
+    const both = s.cars === 22 && kind === 'teams';
+    const rows = both ? S.teamStandingsWithMoves(s) : S.standingsWithMoves(s), n = s.results.length, showMoves = moves && n > 1;
     const head = kind === 'teams' ? 'Team' : 'Driver';
     const body = rows.map(r => {
-        const t = FFV.teamById(r.id), who = kind === 'teams'
-            ? `${escapeHtml(t.team)}${youOf(s, r.id)} <small>${escapeHtml(nameOf(s, r.id))}</small>`
+        const t = teamOf(r.id), who = both ? `${escapeHtml(t.team)}${youOf(s, r.id)} <small>${escapeHtml(t.driver)} · ${escapeHtml(FFV.entryById(r.id + '~2').driver)}</small>`
+            : kind === 'teams' ? `${escapeHtml(t.team)}${youOf(s, r.id)} <small>${escapeHtml(nameOf(s, r.id))}</small>`
             : `${escapeHtml(nameOf(s, r.id))}${youOf(s, r.id)} <small>${escapeHtml(t.team)}</small>`;
-        const places = s.rounds.map((_, i) => `<td class="rd ${r.places[i] ? placeClass(r.places[i]) : ''}">${r.places[i] || '·'}</td>`).join('');
-        return `<tr class="${r.you ? 'me' : ''}"><td class="ps">${r.pos}</td>${moveCell(r, showMoves)}<td class="nm">${dot(r.id)}${who}</td>${places}<td class="gn">${moves && n ? (r.gained ? '+' + r.gained : '') : ''}</td><td class="pt">${r.pts}</td></tr>`;
+        const places = s.rounds.map((_, i) => both ? `<td class="rd">${i < n ? r.scored[i] : '·'}</td>` : `<td class="rd ${r.places[i] ? placeClass(r.places[i]) : ''}">${r.places[i] || '·'}</td>`).join('');
+        return `<tr class="${r.you ? 'me' : s.cars === 22 && !both && FFV.teamIdOf(r.id) === s.team ? 'mate' : ''}"><td class="ps">${r.pos}</td>${moveCell(r, showMoves)}<td class="nm">${dot(r.id)}${who}</td>${places}<td class="gn">${moves && n ? (r.gained ? '+' + r.gained : '') : ''}</td><td class="pt">${r.pts}</td></tr>`;
     }).join('');
-    return `<table class="champ-table season-table"><thead><tr><th></th><th></th><th>${head}</th>${s.rounds.map((c, i) => `<th class="rd" title="${escapeHtml(circuitOf(c).name)}">R${i + 1}</th>`).join('')}<th class="gn"></th><th class="pt">Points</th></tr></thead><tbody>${body}</tbody></table>`;
+    return `<table class="champ-table season-table${s.cars === 22 && !both ? ' many' : ''}"><thead><tr><th></th><th></th><th>${head}</th>${s.rounds.map((c, i) => `<th class="rd" title="${escapeHtml(circuitOf(c).name)}">R${i + 1}</th>`).join('')}<th class="gn"></th><th class="pt">Points</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 function tablesPanel(s, opt) {
     const tab = (k, text) => `<button class="opt ${champTab === k ? 'active' : ''}" data-champ="tab" data-val="${k}" aria-pressed="${champTab === k}">${text}</button>`;
     return `<div class="panel champ-tables"><div class="tabs"><h2>${champTab === 'teams' ? "Teams' table" : "Drivers' table"}</h2><div class="opts">${tab('drivers', 'Drivers')}${tab('teams', 'Teams')}</div></div>
         ${standingsTable(s, champTab, opt)}
-        <p class="small table-note">R1 to R${s.rounds.length} show where each ${champTab === 'teams' ? 'team' : 'driver'} finished in each race.${opt && opt.moves && s.results.length > 1 ? ' <b class="up">▲</b> up and <b class="down">▼</b> down since the race before.' : ''}</p></div>`;
+        <p class="small table-note">${s.cars === 22 && champTab === 'teams' ? `R1 to R${s.rounds.length} show the points each team's two cars scored in each race.` : `R1 to R${s.rounds.length} show where each ${champTab === 'teams' ? 'team' : 'driver'} finished in each race.`}${opt && opt.moves && s.results.length > 1 ? ' <b class="up">▲</b> up and <b class="down">▼</b> down since the race before.' : ''}</p></div>`;
 }
 // the races: what happened in the ones that are done, and which is next
 function calendar(s) {
@@ -177,10 +180,10 @@ function renderChampPick(el) {
 function renderChampSetup(el, old) {
     const d = champDraft, t = TEAMS[d.team], x = isX();
     const row = (key, list) => `<div class="opts">${list.map(([v, text]) => `<button class="opt ${d[key] === v ? 'active' : ''}" data-draft="${key}" data-val="${v}" aria-pressed="${d[key] === v}">${text}</button>`).join('')}</div>`;
-    const tmp = S.newSeason({ team: t.id, laps: d.laps, difficulty: d.difficulty, quali: d.quali, extreme: x });
+    const tmp = S.newSeason({ team: t.id, laps: d.laps, difficulty: d.difficulty, quali: d.quali, extreme: x, cars: d.cars }), others = d.cars === 22 ? 'twenty-one' : 'ten';
     el.innerHTML = `
         <div class="champ-head"><div><h1><span class="kicker">${x ? X_BADGE + ' ' : ''}${champKicker()}</span>A new ${x ? 'extreme ' : ''}season</h1>
-            <p class="subtitle">${x ? `${cap(numWord(tmp.rounds.length))} races, one on every circuit in the game, and every race is ${S.X_LAPS} laps long. The same ten drivers all season: most points wins the Extreme trophy.` : `${cap(numWord(tmp.rounds.length))} races, one on each circuit, against the same ten drivers all season. Score points in every race: most points wins the trophy.`}</p></div></div>
+            <p class="subtitle">${x ? `${cap(numWord(tmp.rounds.length))} races, one on every circuit in the game, and every race is ${S.X_LAPS} laps long. The same ${others} drivers all season: most points wins the Extreme trophy.` : `${cap(numWord(tmp.rounds.length))} races, one on each circuit, against the same ${others} drivers all season. Score points in every race: most points wins the trophy.`}</p></div></div>
         <div class="champ-grid">
             <div class="panel">
                 <p class="b-label" style="margin-top:0">Your team for the season</p>
@@ -194,6 +197,9 @@ function renderChampSetup(el, old) {
                 <p class="small opt-note">${pitNote(d.laps, opts.pits)}</p>`}
                 <p class="b-label">Rivals</p>
                 ${row('difficulty', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']])}
+                <p class="b-label">Cars on the grid</p>
+                ${row('cars', [[11, '11 cars'], [22, '22 cars']])}
+                <p class="small opt-note">${d.cars === 22 ? '22: every team has two cars all season. Your team-mate scores points for your team too. Still only the first ten home score.' : '11: one car for each team.'} This is set for the whole season.</p>
                 <p class="b-label">Qualifying before each race</p>
                 ${row('quali', [[false, 'Off'], [true, '⏱ On']])}
                 <p class="small opt-note">${d.quali ? 'On: before every race you drive one flying lap on your own. The quicker your lap, the nearer the front you start.' : 'Off: you start every race at the back of the grid.'}</p>
@@ -228,7 +234,7 @@ function renderChampHub(el, s) {
 function renderChampAfter(el, s) {
     const n = s.results.length, r = s.results[n - 1], c = circuitOf(r.circuit), mine = r.order.indexOf(s.team) + 1, pts = S.pointsFor(mine - 1), done = S.finished(s);
     const nextC = done ? null : circuitOf(s.rounds[n]);
-    const result = r.order.map((id, i) => `<tr class="${id === s.team ? 'me' : ''}"><td class="ps">${i + 1}</td><td class="nm">${dot(id)}${escapeHtml(nameOf(s, id))}${youOf(s, id)} <small>${escapeHtml(FFV.teamById(id).team)}</small></td><td class="pt gain">${S.pointsFor(i) ? '+' + S.pointsFor(i) : ''}</td></tr>`).join('');
+    const result = r.order.map((id, i) => `<tr class="${id === s.team ? 'me' : ''}"><td class="ps">${i + 1}</td><td class="nm">${dot(id)}${escapeHtml(nameOf(s, id))}${youOf(s, id)} <small>${escapeHtml(teamOf(id).team)}</small></td><td class="pt gain">${S.pointsFor(i) ? '+' + S.pointsFor(i) : ''}</td></tr>`).join('');
     el.innerHTML = `
         <div class="champ-head"><div><h1><span class="kicker">${isX() ? X_BADGE + ' ' : ''}Race ${n} of ${s.rounds.length} · ${c.flag} ${escapeHtml(c.name)}</span>${mine === 1 ? 'You won the race!' : `You finished ${ordinalWord(mine)}`} <span class="gain-badge">${pts ? '+' + pts : '0'} point${pts === 1 ? '' : 's'}</span></h1>
             <p class="subtitle">${standingLine(s)}</p></div>
@@ -240,7 +246,7 @@ function renderChampAfter(el, s) {
         </div>`;
 }
 function renderChampFinal(el, s, celebrate) {
-    const rows = S.standings(s), me = rows.find(r => r.you), champ = rows[0], won = me.pos === 1, t = FFV.teamById(champ.id);
+    const rows = S.standings(s), me = rows.find(r => r.you), champ = rows[0], won = me.pos === 1, t = teamOf(champ.id);
     el.innerHTML = `
         <div class="champ-final ${won ? 'won' : ''}">
             <div class="trophy-wrap">${trophy(t.paint, t.stripe, isX())}</div>
@@ -326,17 +332,18 @@ function champRace() {
         startRace('race', {
             // qualifying, if this season has it: unless its grid for this race is already saved (you left after qualifying,
             // or part-way through the race), in which case the race starts straight from that grid
-            quali: s.quali && !s.grid, grid: s.quali && s.grid ? s.grid.order.map(FFV.teamIndex) : null,
-            onGrid: (order, info) => { const now = S.load(kind); if (now && S.setGrid(now, round, order.map(i => TEAMS[i] && TEAMS[i].id), info || {})) S.save(now); },
+            quali: s.quali && !s.grid, grid: s.quali && s.grid ? s.grid.order.map(FFV.entryIndex) : null, cars: s.cars === 22 ? 22 : 11,   // (cars: the season's own, whatever the quick race's set-up says)
+           
+            onGrid: (order, info) => { const now = S.load(kind); if (now && S.setGrid(now, round, order.map(i => FFV.entryId(i)), info || {})) S.save(now); },
             circuit: data, laps: s.laps, difficulty: s.difficulty, weather: (info && info.weather) || 'sunny', team: mine,
             pits: kind === 'extreme' ? true : opts.pits,   // (the Extreme championship always has its pit stops; a normal season follows "Pit stops: On / Off", the same choice as a quick race)
             champ: {
-                round: round + 1, of: s.rounds.length, points: S.POINTS, field: S.grid(s).map(FFV.teamIndex), extreme: kind === 'extreme',
+                round: round + 1, of: s.rounds.length, points: S.POINTS, field: S.grid(s).map(FFV.entryIndex), extreme: kind === 'extreme',
                 // at the chequered flag: write the finishing order into the season and save it, there and then
                 onFinish: rows => {
                     const now = S.load(kind); if (!now) return;
                     const me = rows.find(r => r.team === mine);
-                    if (S.record(now, round, rows.map(r => TEAMS[r.team] && TEAMS[r.team].id), { time: me && me.total, best: me && me.best })) S.save(now);
+                    if (S.record(now, round, rows.map(r => FFV.entryId(r.team)), { time: me && me.total, best: me && me.best })) S.save(now);
                 }
             },
             // back from the race: after the flag, to the result and the tables; given up part-way, to the season so far
@@ -353,7 +360,7 @@ document.getElementById('champ').addEventListener('click', e => {
     }
     switch (b.dataset.champ) {
         case 'tab': champTab = b.dataset.val === 'teams' ? 'teams' : 'drivers'; { const y = window.scrollY; renderChamp(champShown === 'after' ? 'after' : undefined); window.scrollTo(0, y); } break;
-        case 'start': { const s = S.newSeason({ team: TEAMS[champDraft.team].id, laps: champDraft.laps, difficulty: champDraft.difficulty, quali: champDraft.quali, extreme: isX() }); S.save(s); champFresh = false; champTab = 'drivers'; renderChamp(); window.scrollTo(0, 0); break; }
+        case 'start': { const s = S.newSeason({ team: TEAMS[champDraft.team].id, laps: champDraft.laps, difficulty: champDraft.difficulty, quali: champDraft.quali, extreme: isX(), cars: champDraft.cars }); S.save(s); champFresh = false; champTab = 'drivers'; renderChamp(); window.scrollTo(0, 0); break; }
         case 'keep': champFresh = false; renderChamp(); break;
         // the first screen: open a championship (carry on, or set up a first season); "Start again" asks first
         case 'open': champKind = b.dataset.val === 'extreme' ? 'extreme' : 'normal'; champAsk = null; champFresh = false; champTab = 'drivers'; renderChamp(); window.scrollTo(0, 0); break;

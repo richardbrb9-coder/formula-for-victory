@@ -13,14 +13,17 @@ import * as THREE from './lib/three.module.min.js';
 // left, -1 = the right; at = metres past the start line to the middle of your box); otherwise the right, 36.5 m past it.
 export const BOX_LEN = 52, BOX_W = 4, BAY_GAP = 14, BAYS = 3, BAY_AFTER = 10;   // your box (metres long and wide); the rivals' bays: how far apart, how many, and how far past your box the first begins
 export const LANE = 260, LANE_MIN = 120, BOARDS = [100, 50, 25];   // the painted lane of arrows leading up to your box (metres: as long as this where the road is straight enough, never shorter than LANE_MIN), and the countdown boards beside it (metres before the box)
-export function pitLayout(T, C) {
+// (cars: how many are on the grid. Twenty-two cars have twice the bays, six, so the rivals queue no longer than eleven do
+// for three: on every circuit the sixth bay still ends 30 m or more before the road first bends)
+export function pitLayout(T, C, cars = 11) {
+    const nBays = cars > 11 ? BAYS * 2 : BAYS;
     const side = C.pit && C.pit.side > 0 ? 1 : -1, d = (C.pit && Number.isFinite(C.pit.at) ? C.pit.at : 36.5), s = T.sampleAt(d);
     const lat = side * (s.hw - BOX_W / 2 - 0.25);   // (the middle of the box: its outer edge is 25 cm in from the edge of the road)
     // the rivals' bays: further along, in a row, at the same distance from the edge
-    const bays = Array.from({ length: BAYS }, (_, k) => d + BOX_LEN / 2 + BAY_AFTER + BAY_GAP / 2 + k * BAY_GAP);
+    const bays = Array.from({ length: nBays }, (_, k) => d + BOX_LEN / 2 + BAY_AFTER + BAY_GAP / 2 + k * BAY_GAP);
     // the lane leading up to the box: back along the straight, but not round a real corner (the crew's help works all along it)
     const from = d - BOX_LEN / 2; let lane = LANE_MIN; while (lane < LANE && Math.abs(T.sampleAt(from - lane - 10).ks) < 0.004) lane += 10;
-    return { side, d, lat, len: BOX_LEN, w: BOX_W, bays, from, lane, to: bays[BAYS - 1] + BAY_GAP / 2 };
+    return { side, d, lat, len: BOX_LEN, w: BOX_W, bays, from, lane, to: bays[nBays - 1] + BAY_GAP / 2 };
 }
 
 // the paint for your box: yellow edges, PIT in tall road-marking letters (twice), a row of arrows pointing the way you

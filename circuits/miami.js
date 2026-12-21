@@ -17,6 +17,7 @@ import { GEO } from './miami.geo.js';
 import { miamiScenery } from './miami-scenery.js';
 
 export const MIAMI = {
+    gridGap22: 6.8,   // twenty-two cars on the grid stand 6.8 m apart here, not 8: the start straight is 158 m long (see GRID in race.js)
     id: 'miami', name: 'Miami', title: 'Miami Stadium Circuit', country: 'USA', flag: '🇺🇸',
     about: 'A race round a giant stadium in the hot Florida sun! For one weekend the stadium\'s enormous car parks are turned into a racing track, with concrete walls and tall fences all the way round and palm trees everywhere. Look for The Marina: the water is only blue paint on the ground, but the big white boats standing on it are real. There are bright beach huts and striped sunshades, a swimming pool, and a motorway up on concrete legs that you drive right underneath. Brake hard for Turn 1, creep through The Chicane, the slowest, twistiest bit of the lap, then go flat out down a back straight more than a kilometre long, all the way to the hairpin at Turn 17.',
     theme: 'park', laps: 3, geo: GEO,

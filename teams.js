@@ -10,6 +10,12 @@
 // For the Driver Cards game each team also has made-up career numbers: top (top speed, km/h) and stats { wins, poles,
 // podiums, titles, debut (the year of the team's first race) }. They are for comparing cards only: they change nothing
 // on the track. They are balanced so every card has something it is good at.
+// TWO CARS A TEAM (the set-up screen's "Cars on the grid: 22"): each team also has a second driver and car number
+// (driver2, number2), made up like the rest. The second car wears the team's colours; its driver's helmet has the
+// colours the other way round and the car carries a bright camera pod, so team-mates can be told apart (see
+// teamdesign.js). A car on the grid is an ENTRY: entries 0 to 10 are the teams' first cars, in the list's order (so with
+// eleven cars an entry's number IS its team's place in the list, as it always was), and entries 11 to 21 are the
+// second cars, in the same order. A second car's id is its team's id with '~2' on the end (saved seasons use it).
 // The order matters too: a team's place in the list picks its paint pattern, and the menus remember your team by it.
 //
 // The driver you race as is shown by their own name, with a small YOU tag beside it (FFV.youTag), never as "You".
@@ -23,17 +29,17 @@
 'use strict';
 (function () {
     const TEAMS = [
-        { id: 'apex',    team: 'Team Apex',        driver: 'Leo Hartwell',    number: 4,  paint: '#F4F6F8', stripe: '#FF6D00', paint2: '#00B8D9', pace: 0.9, top: 346, stats: { wins: 48, poles: 39, podiums: 121, titles: 4, debut: 1998 } },
-        { id: 'nitro',   team: 'Nitro Racing',     driver: 'Tomas Varga',     number: 24, paint: '#1E3A8A', stripe: '#FFB300', paint2: '#F4F6F8', pace: 0.8, top: 351, stats: { wins: 31, poles: 52, podiums: 98, titles: 2, debut: 2004 } },
-        { id: 'velocity', team: 'Velocity GP',     driver: 'Ines Calloway',   number: 7,  paint: '#00A86B', stripe: '#F4F6F8', paint2: '#1B1F26', pace: 1.0, top: 349, stats: { wins: 62, poles: 44, podiums: 140, titles: 5, debut: 2009 } },
-        { id: 'bolt',    team: 'Bolt Motorsport',  driver: 'Kofi Adeyemi',    number: 11, paint: '#FFB300', stripe: '#1B1F26', paint2: '#E10600', pace: 0.6, top: 356, stats: { wins: 22, poles: 18, podiums: 77, titles: 1, debut: 1987 } },
-        { id: 'rocket',  team: 'Rocket Racing',    driver: 'Rio Kestrel',     number: 33, paint: '#1B1F26', stripe: '#C6FF00', paint2: '#9AA3AF', pace: 0.7, top: 358, stats: { wins: 27, poles: 61, podiums: 85, titles: 1, debut: 2012 } },
-        { id: 'comet',   team: 'Comet Speed',      driver: 'Sofia Lindqvist', number: 18, paint: '#7E57C2', stripe: '#F4F6F8', paint2: '#00B8D9', pace: 0.5, top: 361, stats: { wins: 14, poles: 12, podiums: 58, titles: 0, debut: 2019 } },
-        { id: 'peak',    team: 'Peak Performance', driver: 'Hana Morita',     number: 5,  paint: '#D81B60', stripe: '#F4F6F8', paint2: '#1B1F26', pace: 0.4, top: 339, stats: { wins: 19, poles: 9, podiums: 66, titles: 3, debut: 1979 } },
-        { id: 'thunder', team: 'Thunder GP',       driver: 'Diego Ferrand',   number: 46, paint: '#00B8D9', stripe: '#1B1F26', paint2: '#FFB300', pace: 0.3, top: 363, stats: { wins: 9, poles: 23, podiums: 41, titles: 0, debut: 2016 } },
-        { id: 'falcon',  team: 'Falcon Racing',    driver: 'Aisha Rahman',    number: 62, paint: '#FF6D00', stripe: '#1B1F26', paint2: '#C6FF00', pace: 0.2, top: 342, stats: { wins: 5, poles: 7, podiums: 34, titles: 2, debut: 1971 } },
-        { id: 'storm',   team: 'Storm Motorsport', driver: 'Jack Winterton',  number: 88, paint: '#C6FF00', stripe: '#1B1F26', paint2: '#7E57C2', pace: 0.1, top: 365, stats: { wins: 3, poles: 4, podiums: 19, titles: 0, debut: 1966 } },
-        { id: 'blaze',   team: 'Blaze Racing',     driver: 'Mateo Brandt',    number: 21, paint: '#C62828', stripe: '#F4F6F8', paint2: '#FFB300', pace: 0.55, top: 344, stats: { wins: 36, poles: 28, podiums: 104, titles: 3, debut: 1992 } }
+        { id: 'apex',    team: 'Team Apex',        driver: 'Leo Hartwell',    number: 4,  paint: '#F4F6F8', stripe: '#FF6D00', paint2: '#00B8D9', pace: 0.9, driver2: 'Nico Ashdown', number2: 14, top: 346, stats: { wins: 48, poles: 39, podiums: 121, titles: 4, debut: 1998 } },
+        { id: 'nitro',   team: 'Nitro Racing',     driver: 'Tomas Varga',     number: 24, paint: '#1E3A8A', stripe: '#FFB300', paint2: '#F4F6F8', pace: 0.8, driver2: 'Priya Venkat', number2: 42, top: 351, stats: { wins: 31, poles: 52, podiums: 98, titles: 2, debut: 2004 } },
+        { id: 'velocity', team: 'Velocity GP',     driver: 'Ines Calloway',   number: 7,  paint: '#00A86B', stripe: '#F4F6F8', paint2: '#1B1F26', pace: 1.0, driver2: 'Oscar Bellamy', number2: 17, top: 349, stats: { wins: 62, poles: 44, podiums: 140, titles: 5, debut: 2009 } },
+        { id: 'bolt',    team: 'Bolt Motorsport',  driver: 'Kofi Adeyemi',    number: 11, paint: '#FFB300', stripe: '#1B1F26', paint2: '#E10600', pace: 0.6, driver2: 'Zara Okonjo', number2: 31, top: 356, stats: { wins: 22, poles: 18, podiums: 77, titles: 1, debut: 1987 } },
+        { id: 'rocket',  team: 'Rocket Racing',    driver: 'Rio Kestrel',     number: 33, paint: '#1B1F26', stripe: '#C6FF00', paint2: '#9AA3AF', pace: 0.7, driver2: 'Finn Madsen', number2: 63, top: 358, stats: { wins: 27, poles: 61, podiums: 85, titles: 1, debut: 2012 } },
+        { id: 'comet',   team: 'Comet Speed',      driver: 'Sofia Lindqvist', number: 18, paint: '#7E57C2', stripe: '#F4F6F8', paint2: '#00B8D9', pace: 0.5, driver2: 'Luca Marchetti', number2: 8, top: 361, stats: { wins: 14, poles: 12, podiums: 58, titles: 0, debut: 2019 } },
+        { id: 'peak',    team: 'Peak Performance', driver: 'Hana Morita',     number: 5,  paint: '#D81B60', stripe: '#F4F6F8', paint2: '#1B1F26', pace: 0.4, driver2: 'Emi Takeda', number2: 55, top: 339, stats: { wins: 19, poles: 9, podiums: 66, titles: 3, debut: 1979 } },
+        { id: 'thunder', team: 'Thunder GP',       driver: 'Diego Ferrand',   number: 46, paint: '#00B8D9', stripe: '#1B1F26', paint2: '#FFB300', pace: 0.3, driver2: 'Pablo Serrano', number2: 72, top: 363, stats: { wins: 9, poles: 23, podiums: 41, titles: 0, debut: 2016 } },
+        { id: 'falcon',  team: 'Falcon Racing',    driver: 'Aisha Rahman',    number: 62, paint: '#FF6D00', stripe: '#1B1F26', paint2: '#C6FF00', pace: 0.2, driver2: 'Maya Thornbury', number2: 26, top: 342, stats: { wins: 5, poles: 7, podiums: 34, titles: 2, debut: 1971 } },
+        { id: 'storm',   team: 'Storm Motorsport', driver: 'Jack Winterton',  number: 88, paint: '#C6FF00', stripe: '#1B1F26', paint2: '#7E57C2', pace: 0.1, driver2: 'Bram Dekker', number2: 95, top: 365, stats: { wins: 3, poles: 4, podiums: 19, titles: 0, debut: 1966 } },
+        { id: 'blaze',   team: 'Blaze Racing',     driver: 'Mateo Brandt',    number: 21, paint: '#C62828', stripe: '#F4F6F8', paint2: '#FFB300', pace: 0.55, driver2: 'Tessa Hallworth', number2: 37, top: 344, stats: { wins: 36, poles: 28, podiums: 104, titles: 3, debut: 1992 } }
     ];
     // Five more cards for the Driver Cards game only: famous old cars from this game's own made-up history. They never
     // race, cannot be changed on the My teams screen, and are made up like everything else here.
@@ -79,8 +85,23 @@
         });
     }
     applyNames();
+    // an entry (a car on the grid): e from 0 to 21. The team's own line, with the second car's driver and number for 11 and up.
+    // (a family may have given the first car the second car's number: the second car then takes the next number nobody has)
+    const freeNumber = (t, n) => { const used = new Set(TEAMS.map(x => x.number).concat(TEAMS.filter(x => x !== t).map(x => x.number2))); while (used.has(n)) n = n % 99 + 1; return n; };
+    function entry(e) {
+        const n = TEAMS.length, i = ((e % n) + n) % n, t = TEAMS[i];
+        if (!(e >= n)) return { ...t, entry: i, teamIdx: i, teamId: t.id, second: false };
+        return { ...t, id: t.id + '~2', driver: t.driver2, number: freeNumber(t, t.number2), pace: Math.max(0.05, t.pace - 0.07), entry: i + n, teamIdx: i, teamId: t.id, second: true };
+    }
+    const entryIndex = id => { const two = typeof id === 'string' && id.endsWith('~2'), i = TEAMS.findIndex(t => t.id === (two ? id.slice(0, -2) : id)); return i < 0 ? -1 : two ? i + TEAMS.length : i; };
+    const GRIDS = [11, 22], gridSize = v => +v === 22 ? 22 : 11;   // (how many cars can be on the grid: one for each team, or two)
 
     window.FFV = Object.assign(window.FFV || {}, {
+        GRIDS, gridSize, entry, entryIndex,
+        entryId: e => entry(e).id,
+        entryIds: cars => Array.from({ length: gridSize(cars) }, (_, e) => entry(e).id),
+        entryById: id => { const e = entryIndex(id); return e < 0 ? null : entry(e); },
+        teamIdOf: id => typeof id === 'string' && id.endsWith('~2') ? id.slice(0, -2) : id,
         TEAMS, LEGENDS, YOU, youTag: YOU_TAG, PATTERNS, STAT_LIMITS, cleanStat: stat,
         teamIndex: id => TEAMS.findIndex(t => t.id === id),
         teamById: id => TEAMS.find(t => t.id === id) || null,

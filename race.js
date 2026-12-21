@@ -1,5 +1,5 @@
 // Formula for Victory: the racing (grown from the driving part of Supercar Legends).
-// Arcade driving, not a simulator. Eleven single-seaters, real circuits traced from OpenStreetMap (see track.js and circuits/).
+// Arcade driving, not a simulator. Eleven single-seaters (or twenty-two: two a team), real circuits traced from OpenStreetMap (see track.js and circuits/).
 import * as THREE from './lib/three.module.min.js';
 import * as SC from './scenery.js';
 import { Effects } from './effects.js';
@@ -29,8 +29,13 @@ const sampleAt = d => T.sampleAt(d);
 const wrapAngle = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const lineAt = d => T.lineAt(d);
 const pathAt = (d, extraOffset = 0, lineScale = 0.9) => T.pathAt(d, extraOffset, lineScale);
-// the starting grid: two staggered columns behind the line [metres behind the line, metres from the middle of the road]
-const GRID = Array.from({ length: window.FFV.TEAMS.length }, (_, k) => [-12 - k * 8, k % 2 ? -3.2 : 3.2]);
+// the starting grid: two staggered columns behind the line [metres behind the line, metres from the middle of the road].
+// CARS: how many cars are on the grid in this race: 11 (one a team), or 22 (two a team: the set-up screen's "Cars on
+// the grid"). Eleven cars are 8 m apart, as they always were. Twenty-two are 8 m apart too (the last box is 180 m
+// behind the line) unless the circuit's start straight is too short for that: the circuit then gives its own, shorter
+// gap (gridGap22 in its data), so that every box is on the straight and none is round the corner before it.
+let CARS = 11, GRID = [];
+const gridFor = (c, cars) => { const gap = cars > 11 && c && c.gridGap22 >= 5.6 && c.gridGap22 <= 8 ? c.gridGap22 : 8; return Array.from({ length: cars }, (_, k) => [-12 - k * gap, k % 2 ? -3.2 : 3.2]); };
 function buildTrack(scene) {
     setTracksideLevel(quality);   // (the buildings made in Blender come at three levels of detail: see trackside.js)
     const made = buildTrackMeshes(T, GRID), group = made.group, b = T.box;
@@ -78,6 +83,16 @@ function dropBlob(m) { m.geometry.dispose(); m.material.map.dispose(); m.materia
 // Medium and Low: your own car only; the rivals keep the cheaper version, which costs a tablet less than their paint
 // did before the gloss was added.
 const fullGloss = isPlayer => isPlayer || quality === 'high';
+// the camera pod of a team's second car: a small block, and where it sits (on top of the car, just behind the driver's helmet)
+function podPlace(model) {
+    const root = model.farGroup || model.group, box = new THREE.Box3(), at = new THREE.Vector3(-0.45, 1.0, 0);
+    root.updateMatrixWorld(true);
+    // (the helmet is the last thing in the plain far-away car: see createPackCar. The pod goes behind and above it, on the top of the engine cover)
+    const lid = model.farGroup && model.farGroup.children[model.farGroup.children.length - 1];
+    if (lid) { at.copy(lid.position); at.x -= 0.52; at.y += 0.3; }
+    else { box.setFromObject(root); at.set((box.min.x + box.max.x) / 2 - 0.3, box.max.y + 0.03, 0); }
+    return at;
+}
 function makeRacer(design, factor, isPlayer) {
     const model = createCar(design, { merge: true, lite: !isPlayer }), stats = carStats(design);   // rivals use the lighter build
     setPaintGloss(model, fullGloss(isPlayer));
@@ -97,6 +112,13 @@ function makeRacer(design, factor, isPlayer) {
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff2010, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
         glow.geometry.userData.shared = true; glow.position.copy(model.group.userData.rainLight); glow.visible = false; glow.renderOrder = 2;
         model.group.add(glow); racer.glow = glow;
+    }
+    // a team's SECOND car (twenty-two on the grid) carries a bright camera pod on top, behind the driver's head: how you tell team-mates apart
+    if (design.second && design.pod) {
+        const mat = new THREE.MeshStandardMaterial({ color: design.pod, roughness: 0.35, metalness: 0.1, emissive: design.pod, emissiveIntensity: 0.25 }), at = podPlace(model);
+        for (const root of [model.group, model.farGroup]) if (root) { const pod = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.2), mat);   // (a shape of its own each: a crash can dent it)
+            pod.position.copy(at); root.add(pod); }
+        racer.podMat = mat;
     }
     racer.far = farModel(model); holder.add(racer.far);   // (made before the springs go in, while every part is in its resting place)
     racer.shadowCaster = new THREE.Mesh(racer.far.geometry, racer.far.material); racer.shadowCaster.position.copy(racer.far.position); racer.shadowCaster.quaternion.copy(racer.far.quaternion);
@@ -175,7 +197,8 @@ function showDetail(r, full) {
     r.model.group.visible = full;
 }
 // The eleven made-up teams and their drivers live in teams.js (the one place their names, colours and numbers are kept).
-export const TEAMS = window.FFV.TEAMS, YOU_TAG = window.FFV.youTag;   // (you are shown by your driver's own name, with a small YOU tag)
+export const TEAMS = window.FFV.TEAMS, YOU_TAG = window.FFV.youTag;
+const ENTRY = e => window.FFV.entry(e);   // (a car on the grid: 0 to 10 the teams' first cars, 11 to 21 their second cars. See teams.js)   // (you are shown by your driver's own name, with a small YOU tag)
 // (each team's car and helmet colours are put together in teamdesign.js, which the Driver Cards' pictures use too)
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
 
@@ -192,7 +215,7 @@ let qualitySetting = store('raceQuality', 'auto'), quality = qualitySetting === 
 function autoQuality() { const q = store('autoLevel', null); return SC.QUALITY[q] ? q : SC.guessQuality(); }
 let world = null, player = null, rivals = [], ghost = null, mode = 'race', difficulty = 'medium';   // mode: 'race', 'trial', or 'quali' (qualifying: alone on the track, before a race)
 let gridOrder = null, quali = null;               // the starting grid (team numbers, pole first) once it is known; this qualifying session (see QUALIFYING)
-const fieldSize = TEAMS.length - 1;                // ten rivals: a grid of eleven
+const SPREAD = 0.06 * 9 / 10;                      // the slowest rival's pace is this much under the quickest's (ten rivals or twenty-one: the same spread from front to back)
 let lapsChosen = 3, playerTeam = 5, onExit = null; // set by the menus (see start)
 let onGrid = null;                                // told the grid as soon as qualifying has set it (the championship saves it)
 let champ = null;                                 // a championship race: { round, of, field, points, onFinish } (see start)
@@ -500,7 +523,7 @@ function setupRace() {
     // remove old cars
     leavePodium(); endGridCam(true); each(() => endCut(false));
     if (ghost) ghost.model.group.traverse(o => { if (o.isMesh && o.material && o.material.userData.ghostCopy) o.material.dispose(); });   // (the see-through copies)
-    [...field, ghost].forEach(r => { if (r) { scene.remove(r.holder); dmg.unfit(r); r.model.dispose(); dropBlob(r.blob); if (r.glow) r.glow.material.dispose(); if (r.far) { r.far.geometry.dispose(); r.far.material.dispose(); } if (r.cockpit) { if (r.cockpit.group.parent) r.cockpit.group.parent.remove(r.cockpit.group); r.cockpit.dispose(); } } });
+    [...field, ghost].forEach(r => { if (r) { scene.remove(r.holder); dmg.unfit(r); r.model.dispose(); if (r.podMat) r.podMat.dispose(); dropBlob(r.blob); if (r.glow) r.glow.material.dispose(); if (r.far) { r.far.geometry.dispose(); r.far.material.dispose(); } if (r.cockpit) { if (r.cockpit.group.parent) r.cockpit.group.parent.remove(r.cockpit.group); r.cockpit.dispose(); } } });
     rivals = []; ghost = null; humans = []; field = []; pixelCache.clear(); mapColours.clear();   // (each race's cars have their own pictures)
     each(s => {
         player = makeRacer(teamDesign(s.team), 1, true); player.seat = s; humans.push(player);
@@ -510,7 +533,7 @@ function setupRace() {
     });
     // grid: two staggered columns behind the start line, like a real Grand Prix; you start at the back in a race
     // (two players: nine rivals, and the two of you in the last two boxes, taking turns at who has the one in front)
-    const slots = GRID, nRiv = TEAMS.length - humans.length, taken = net ? net.teams : seats.map(s => s.team);
+    const slots = GRID, nRiv = CARS - humans.length, taken = net ? net.teams : seats.map(s => s.team);
     const place = (r, [back, side]) => {
         const s = sampleAt(trackLen + back);
         r.x = s.p.x + s.n.x * side; r.y = s.p.y; r.z = s.p.z + s.n.z * side; r.heading = s.heading; r.d = back; r.lap = -1; r.half = true;
@@ -520,8 +543,8 @@ function setupRace() {
     if (mode === 'race') {
         // the rivals spread from quickest (at the front) to slowest, and you start at the back
         // (a single race: the rivals in any order. A championship race: in the order the season gives them, see season.js)
-        const anyOrder = TEAMS.map((_, i) => i).filter(i => !taken.includes(i)).sort(() => Math.random() - 0.5), given = net ? net.rivals : champ && champ.field;
-        const others = joining() ? net.rivals : Array.isArray(given) && given.length === nRiv && new Set(given).size === nRiv && given.every(i => Number.isInteger(i) && TEAMS[i] && !taken.includes(i)) ? given : anyOrder;
+        const anyOrder = Array.from({ length: CARS }, (_, i) => i).filter(i => !taken.includes(i)).sort(() => Math.random() - 0.5), given = net ? net.rivals : champ && champ.field;
+        const others = joining() ? net.rivals : Array.isArray(given) && given.length === nRiv && new Set(given).size === nRiv && given.every(i => Number.isInteger(i) && i >= 0 && i < CARS && !taken.includes(i)) ? given : anyOrder;
         // after qualifying (or with a grid the season saved): everyone starts where they qualified
         const set = !split && validGrid(gridOrder) ? gridOrder : null, order = set ? set.filter(i => i !== playerTeam) : others;
         const mine = net ? net.mine : split ? (splitTurn++ % 2 ? [nRiv + 1, nRiv] : [nRiv, nRiv + 1])   // (a Wi-Fi race: the host has shared out the grid, see netrace.js)
@@ -529,7 +552,8 @@ function setupRace() {
         // (joining a Wi-Fi race: the host's own car comes first among the others, then the rivals. All are puppets here.)
         if (joining()) { const r = makeRacer(teamDesign(net.teams[0]), 1, false); r.puppet = true; rivals.push(r); scene.add(r.holder); place(r, slots[net.grid[0]]); }
         for (let i = 0; i < nRiv - (joining() ? 1 : 0); i++) {
-            const r = makeRacer(teamDesign(order[i]), DIFF[difficulty] * (1 - i * 0.06 / nRiv), false);
+            // (twenty-two cars: the same spread of pace from the front of the grid to the back, so the slowest is no slower than the slowest of eleven)
+            const r = makeRacer(teamDesign(order[i]), DIFF[difficulty] * (1 - (CARS > 11 ? i * SPREAD / (nRiv - 1) : i * 0.06 / nRiv)), false);
             r.lineOffset = ((i % 3) - 1) * 1.6; r.puppet = joining();
             rivals.push(r); scene.add(r.holder); place(r, free[i]);
         }
@@ -574,7 +598,7 @@ function setupRace() {
     buildTower(); each(() => hud());
     if (net) net.ready();   // (a Wi-Fi race: the lights wait until both devices have built the circuit)
 }
-const validGrid = g => Array.isArray(g) && g.length === TEAMS.length && new Set(g).size === TEAMS.length && g.every(i => Number.isInteger(i) && TEAMS[i]);
+const validGrid = g => Array.isArray(g) && g.length === CARS && new Set(g).size === CARS && g.every(i => Number.isInteger(i) && i >= 0 && i < CARS);
 
 // =====================================================================
 //  QUALIFYING (only if it is switched on in the set-up): before the race you drive alone. A short run up to the line,
@@ -603,9 +627,9 @@ function simLap(factor) {
 }
 function startQuali() {
     // the quickest and slowest a rival can be at this level (the same spread of speeds as the cars on a race's grid)
-    const pace = QUALI_PACE[difficulty] || DIFF[difficulty], quick = simLap(pace), slow = simLap(pace * (1 - 0.06 * (fieldSize - 1) / fieldSize)), rand = window.__qualiRand || Math.random;
+    const pace = QUALI_PACE[difficulty] || DIFF[difficulty], quick = simLap(pace), slow = simLap(pace * (1 - SPREAD)), rand = window.__qualiRand || Math.random;
     // each driver's lap: nearer the quick end the more 'pace' they have (teams.js), with some luck either way
-    const times = TEAMS.map((t, i) => ({ team: i, time: i === playerTeam ? null : quick + (slow - quick) * Math.max(-0.08, Math.min(1.08, 1 - t.pace + (rand() - 0.5) * 0.5)) + (rand() - 0.5) * 0.12 }));
+    const times = Array.from({ length: CARS }, (_, i) => ENTRY(i)).map((t, i) => ({ team: i, time: i === playerTeam ? null : quick + (slow - quick) * Math.max(-0.08, Math.min(1.08, 1 - t.pace + (rand() - 0.5) * 0.5)) + (rand() - 0.5) * 0.12 }));
     quali = { times, best: null, tries: 0, skipped: false, counted: false, record: false };
     race.phase = 'qintro'; qualiPanel();
 }
@@ -625,8 +649,8 @@ function qualiPanel() {
             <p class="small q-skipnote">Skip: you start the race at the back of the grid, like a race with qualifying switched off.</p></div>`;
     } else {
         const rows = qualiOrder(), pole = rows[0].time, pos = rows.findIndex(r => r.team === playerTeam) + 1, left = QUALI_TRIES - Q.tries;
-        const body = rows.map((r, i) => { const t = TEAMS[r.team], me = r.team === playerTeam;
-            return `<tr class="${me ? 'me' : ''}"><td>${i + 1}</td><td>${badge({ teamIdx: r.team, colour: t.paint })}${escapeHtml(t.driver)}${me ? YOU_TAG : ''} <small>${escapeHtml(t.team)}</small></td><td>${r.time == null ? 'no time' : fmtTime(r.time)}</td><td>${r.time == null ? '' : i === 0 ? 'POLE' : '+' + (r.time - pole).toFixed(2)}</td></tr>`; }).join('');
+        const body = rows.map((r, i) => { const t = ENTRY(r.team), me = r.team === playerTeam;
+            return `<tr class="${me ? 'me' : CARS > 11 && t.teamIdx === playerTeam ? 'mate' : ''}"><td>${i + 1}</td><td>${badge({ teamIdx: t.teamIdx, colour: t.paint })}${escapeHtml(t.driver)}${me ? YOU_TAG : ''} <small>${escapeHtml(t.team)}</small></td><td>${r.time == null ? 'no time' : fmtTime(r.time)}</td><td>${r.time == null ? '' : i === 0 ? 'POLE' : '+' + (r.time - pole).toFixed(2)}</td></tr>`; }).join('');
         const title = Q.skipped && Q.best == null ? `You start ${ordinal(pos)}, at the back` : pos === 1 ? 'Pole position!' : `You qualified ${ordinal(pos)}`;
         const note = Q.skipped && Q.best == null ? 'You skipped qualifying, so you start behind everyone who set a time.' : pos === 1 ? `Your lap of ${fmtTime(Q.best)} was the quickest of all. You start at the very front.` : `Your best lap was ${fmtTime(Q.best)}, ${(Q.best - pole).toFixed(2)} seconds off pole.`;
         el.innerHTML = `<div class="rr-box champ-box quali-box"><span class="kicker">${kick}</span><h2>${title}</h2><p class="q-how">${note}</p>${Q.record ? `<p class="rr-record">⭐ New record! Your best qualifying lap at ${escapeHtml(TRACK.name)}.</p>` : ''}
@@ -1701,6 +1725,7 @@ function classify() {
 }
 // a team's mark beside its name: its colour dot, or a family's own logo for it (see myteams.js)
 const badge = row => window.FFV.badge ? window.FFV.badge(TEAMS[row.teamIdx].id) : `<span class="champ-dot" style="background:${row.colour}"></span>`;
+const mateOf = c => CARS > 11 && !multi() && !c.isPlayer && humans[0] && c.design.teamIdx === humans[0].design.teamIdx;   // (twenty-two cars: your team-mate's car)
 const MISS_TAG = '<span class="miss-tag">Missed pit stop</span>';   // (in the results: a car that finished without making a pit stop it had to make)
 const PODIUM_BTN = '<button class="act-btn ghost pod-only" data-race="podium">🏁 Podium</button>';
 // a driver's small tag beside a name: YOU on your own; P1 and P2 with two players (k: the car's place in "field")
@@ -1770,12 +1795,12 @@ function finishRace(sent = null) {   // (sent: joining a Wi-Fi race, the results
           if (!player.crashed) TR.award('clean');
           if (timeOfDay === 'night') TR.award('night');
           if (weatherKind === 'rain') TR.award('rain');
-          if (pos === 1) { TR.award('first_win'); TR.award('win_' + TRACK.id); if (player.startSlot === fieldSize) TR.award('last_first'); if (player.boostsUsed >= BOOSTS) TR.award('boost_win'); if (difficulty === 'hard') TR.award('hard_win'); } }
+          if (pos === 1) { TR.award('first_win'); TR.award('win_' + TRACK.id); if (player.startSlot === CARS - 1) TR.award('last_first'); if (player.boostsUsed >= BOOSTS) TR.award('boost_win'); if (difficulty === 'hard') TR.award('hard_win'); } }
     }
     if (window.playSound) { if (!multi()) window.playSound('chequer'); window.playSound(pos === 1 ? 'win' : pos > 3 ? 'lose' : 'go'); window.playSound(pos <= 3 ? 'bigcheer' : 'cheer'); }   // the crowd cheers every finisher, loudest for the top three
     // a championship race: the season is told the finishing order straight away, so nothing is lost if the app is closed now
     const C = champ;
-    if (C && C.onFinish && !race.reported) { race.reported = true; try { C.onFinish(race.results.map(row => ({ team: row.teamIdx, total: row.total, best: row.best }))); } catch (e) { console.error(e); } }
+    if (C && C.onFinish && !race.reported) { race.reported = true; try { C.onFinish(race.results.map(row => ({ team: row.c.design.entry, total: row.total, best: row.best }))); } catch (e) { console.error(e); } }
     const el = document.getElementById('race-result'); el.className = 'race-panel';
     const laps = `${raceLaps()} lap${raceLaps() === 1 ? "" : "s"}`, gained = C && C.points ? C.points[pos - 1] || 0 : 0;
     const kicker = C ? `${C.extreme ? '🔥 Extreme · ' : ''}Round&nbsp;${C.round}&nbsp;of&nbsp;${C.of} · ${TRACK.name} · ${laps}` : `${TRACK.name} · ${laps} · ${difficulty}${split ? ' · 2&nbsp;players' : ''}${net ? ' · Wi-Fi&nbsp;race' : ''}`;
@@ -1790,7 +1815,7 @@ function finishRace(sent = null) {   // (sent: joining a Wi-Fi race, the results
     // (a pit stop you never made: said plainly, so the slow laps at the end make sense. In the table every such car is marked.)
     const myRow = race.results[placeOf(humans[0]) - 1], missNote = !split && myRow && myRow.missed ? '<p class="rr-miss"><i class="tyre" aria-hidden="true"></i>You missed a pit stop: worn tyres slowed you down</p>' : '';
     race.sheet = { kicker, title, extra: extra + missNote, actions, more: '📋 Results' };
-    const rows = race.results.map((row, i) => `<tr class="${(net ? row.k < 2 : row.c.isPlayer) ? 'me' + (multi() ? ' p' + (row.k + 1) : '') : ''}"><td>${i + 1}</td><td>${badge(row)}${escapeHtml(row.name)}${tagOf(row.k)} <small>${escapeHtml(row.team)}</small>${row.missed ? MISS_TAG : ''}</td><td>${fmtTime(row.total)}</td><td>${fmtTime(row.best)}</td>${C && C.points ? `<td class="pts">${C.points[i] ? '+' + C.points[i] : ''}</td>` : ''}</tr>`).join('');
+    const rows = race.results.map((row, i) => `<tr class="${(net ? row.k < 2 : row.c.isPlayer) ? 'me' + (multi() ? ' p' + (row.k + 1) : '') : mateOf(row.c) ? 'mate' : ''}"><td>${i + 1}</td><td>${badge(row)}${escapeHtml(row.name)}${tagOf(row.k)} <small>${escapeHtml(row.team)}</small>${row.missed ? MISS_TAG : ''}</td><td>${fmtTime(row.total)}</td><td>${fmtTime(row.best)}</td>${C && C.points ? `<td class="pts">${C.points[i] ? '+' + C.points[i] : ''}</td>` : ''}</tr>`).join('');
     el.innerHTML = `<div class="rr-box champ-box"><span class="kicker">${kicker}</span><h2>${title}</h2>${race.sheet.extra}
         <table class="champ-table"><thead><tr><th></th><th>Driver</th><th>Race time</th><th>Best lap</th>${C && C.points ? '<th>Points</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>
         <div class="rr-actions">${actions}${PODIUM_BTN}</div></div>`;
@@ -2979,11 +3004,11 @@ function canvasTex(w, h, draw) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 function loadCircuit(c) {
-    if (world && TRACK === c && world.builtFor === quality) return;   // (built again if the quality setting has changed since: the Blender-made buildings come at three levels of detail)
+    if (world && TRACK === c && world.builtFor === quality && world.cars === CARS) return;   // (built again if the quality setting has changed since: the Blender-made buildings come at three levels of detail; and if the number of cars has: the grid's boxes are painted on the road)
     if (world) { scene.remove(world.group); world.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { for (const k of ['map', 'alphaMap', 'normalMap', 'roughnessMap', 'emissiveMap']) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }); }); }   // (every picture: the photo ones are copies made for this circuit, and going back to a circuit builds it afresh)
-    tunnelNow = 0; TRACK = c; T = buildTrackData(c); samples = T.samples; N = T.N; trackLen = T.trackLen; tvCams = null;
-    world = buildTrack(scene); world.builtFor = quality;
-    PIT = pitLayout(T, c); pitMarks = buildPitMarks(T, PIT); pitMarks.visible = false; world.group.add(pitMarks);   // (the painted pit box: shown in races that have pit stops)
+    tunnelNow = 0; TRACK = c; GRID = gridFor(c, CARS); T = buildTrackData(c); samples = T.samples; N = T.N; trackLen = T.trackLen; tvCams = null;
+    world = buildTrack(scene); world.builtFor = quality; world.cars = CARS;
+    PIT = pitLayout(T, c, CARS); pitMarks = buildPitMarks(T, PIT); pitMarks.visible = false; world.group.add(pitMarks);   // (the painted pit box: shown in races that have pit stops)
     flagPost = buildFlag(T, c, PIT.side); world.group.add(flagPost.group);   // (the marshal with the chequered flag: placed from the start line and the pit wall's side, see flag.js)
     setAtmosphere(c.theme);
     drawMapBase();
@@ -3152,6 +3177,8 @@ export function start(opts) {
     use(allSeats[0]); split = two; splitStack = two && (opts.layout || store('split', 'side')) === 'stack'; seats = allSeats.slice(0, two || hosting ? 2 : 1);
     if (allSeats[1]) Object.assign(allSeats[1], { remote: hosting, gone: false, away: false, auto: false, help: true }, hosting ? { camMode: 0 } : null);
     champ = opts.mode !== 'trial' && opts.champ && !net ? opts.champ : null;
+    // "Cars on the grid" (opts.cars): 11, or 22 (two a team). A Wi-Fi race is always 11.
+    CARS = !net && window.FFV.gridSize(opts.cars) === 22 ? 22 : 11;
     // qualifying first (opts.quali), unless the grid is already known (opts.grid: team numbers, pole first)
     gridOrder = opts.mode !== 'trial' && validGrid(opts.grid) ? opts.grid.slice() : null;
     onGrid = opts.mode !== 'trial' && typeof opts.onGrid === 'function' ? opts.onGrid : null;

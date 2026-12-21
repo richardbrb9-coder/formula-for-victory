@@ -466,6 +466,9 @@ kbd { display: inline-grid; place-items: center; min-width: 32px; height: 34px; 
 .season-table td.pt, .season-table th.pt { text-align: right !important; font-family: var(--display); font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .season-table td.pt.gain { color: var(--lime); }
 .season-table tr.me td { background: rgba(225,6,0,.22); }
+/* twenty-two cars: your team-mate's row is tinted a little too; and the long drivers' table is set a little tighter */
+.champ-table tr.mate td { background: rgba(225,6,0,.08); }
+.season-table.many td { padding-top: 4px; padding-bottom: 4px; }
 .table-note { margin: 8px 0 0; }
 /* the champion */
 .champ-final { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 34px; padding: 14px 16px 20px; margin-bottom: 14px; text-align: left;

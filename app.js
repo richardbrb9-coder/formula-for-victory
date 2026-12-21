@@ -158,6 +158,7 @@ const TEAMS = FFV.TEAMS;   // (the eleven made-up teams and their drivers: see t
 const opts = { laps: [3, 5, 10].includes(store('laps', 3)) ? store('laps', 3) : 3, difficulty: ['easy', 'medium', 'hard'].includes(store('difficulty', 'easy')) ? store('difficulty', 'easy') : 'easy',
     quali: store('quali', false) === true,   // qualifying before a quick race: off unless it has been switched on
     pits: store('pits', true) !== false,     // pit stops everyone must make, in races of 5 laps or more: on unless they have been switched off (ffv_pits)
+    cars: FFV.gridSize(store('cars', 11)),   // cars on the grid: 11 (one a team) or 22 (two a team: every team's second driver races too). 11 unless 22 has been chosen (ffv_cars)
     players: 1,   // one player, or two on a split screen (always one when the game is opened; see TWO PLAYERS below)
     team2: Math.max(0, Math.min(TEAMS.length - 1, store('team2', 2) | 0)), split: store('split', 'side') === 'stack' ? 'stack' : 'side',
     weather: 'sunny', team: Math.max(0, Math.min(TEAMS.length - 1, store('team', 5) | 0)), quality: ['auto', 'low', 'medium', 'high'].includes(store('raceQuality', 'auto')) ? store('raceQuality', 'auto') : 'auto' };
@@ -198,9 +199,9 @@ function renderSetup() {
     const night = c.time === 'night';
     const timeRow = night ? `<p class="b-label">Time of day</p><div class="opts"><button class="opt" disabled aria-disabled="true">☀️ Day</button><button class="opt" disabled aria-disabled="true">🌇 Sunset</button><button class="opt active locked" disabled aria-pressed="true">🌙 Night</button></div><p class="small opt-note">This race is always at night, under the floodlights.</p>` : '';
     // the line on the "More options" button saying what is chosen inside it, and the line beside the Race button
-    const moreSum = [trial ? '' : opts.pits ? 'Pit stops on' : 'Pit stops off', trial || two ? '' : opts.quali ? 'Qualifying on' : 'Qualifying off',
+    const moreSum = [trial ? '' : `${opts.cars} cars`, trial ? '' : opts.pits ? 'Pit stops on' : 'Pit stops off', trial || two ? '' : opts.quali ? 'Qualifying on' : 'Qualifying off',
         { sunny: night ? 'Clear night' : 'Sunny', cloudy: night ? 'Cloudy night' : 'Grey skies', rain: 'Rain' }[opts.weather], 'Graphics ' + opts.quality].filter(Boolean).join(' · ');
-    const goSum = [c.name, trial ? 'Time trial' : `${opts.laps} laps`, trial ? '' : `${opts.difficulty[0].toUpperCase()}${opts.difficulty.slice(1)} rivals`].filter(Boolean).join(' · ');
+    const goSum = [c.name, trial ? 'Time trial' : `${opts.laps} laps`, trial || opts.cars !== 22 ? '' : '22 cars', trial ? '' : `${opts.difficulty[0].toUpperCase()}${opts.difficulty.slice(1)} rivals`].filter(Boolean).join(' · ');
     document.getElementById('setup').innerHTML = `
         <div class="screen-head"><h1><span class="kicker">${trial ? 'Time trial' : 'Quick race'} · ${chosen.info.flag} ${escapeHtml(c.country)}</span>${escapeHtml(c.title || c.name)}</h1></div>
         <div class="setup-grid">
@@ -228,6 +229,9 @@ function renderSetup() {
                 ${row('difficulty', [['easy', 'Easy ' + medalFor('easy')], ['medium', 'Medium ' + medalFor('medium')], ['hard', 'Hard ' + medalFor('hard')]])}`}
                 <button class="more-btn" data-more="1" aria-expanded="${moreOpen}"><span>${moreOpen ? '▴ Fewer options' : '▾ More options'}</span><small>${escapeHtml(moreSum)}</small></button>
                 ${moreOpen ? `<div class="more-opts">
+                ${trial ? '' : `<p class="b-label">Cars on the grid</p>
+                ${row('cars', [[11, '11 cars'], [22, '22 cars']])}
+                <p class="small opt-note">${opts.cars === 22 ? `22: every team has two cars, so each driver has a team-mate in the same colours. A team-mate's car has its own number and a bright camera pod on top. Yours is a rival like the rest.${opts.quality === 'low' ? ' With Graphics on Low, far-away cars are drawn very simply.' : ''}` : '11: one car for each team.'}</p>`}
                 ${trial ? '' : `<p class="b-label">Pit stops</p>
                 ${row('pits', [[true, '🔧 On'], [false, 'Off']])}
                 <p class="small opt-note">${pitNote(opts.laps, opts.pits)}</p>`}
@@ -241,8 +245,8 @@ function renderSetup() {
                 ${row('quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])}
                 </div>` : ''}
                 <div class="go-bar"><div class="mode-btns">${trial ? '<button class="big-btn" data-go="trial">⏱ Start the time trial</button>' : '<button class="big-btn" data-go="race">🏁 Race</button>'}</div><span class="go-sum">${escapeHtml(goSum)}</span></div>
-                <p class="small" style="margin-top:10px">${two ? (trial ? 'Time trial for two: the track to yourselves, side by side from the line. Who can set the quicker lap?' : 'Race: the two of you and nine rivals. You both start at the back, and take turns at who starts in front.')
-                    : trial ? 'Time trial: the track to yourself, chasing your own best lap. Beat it and a see-through ghost of your best lap races you.' : opts.quali ? 'Race: eleven cars. First, one flying lap to decide where you start. Can you take pole position?' : 'Race: eleven cars, and you start at the back. How many can you pass?'}
+                <p class="small" style="margin-top:10px">${two ? (trial ? 'Time trial for two: the track to yourselves, side by side from the line. Who can set the quicker lap?' : `Race: the two of you and ${opts.cars === 22 ? 'twenty' : 'nine'} rivals. You both start at the back, and take turns at who starts in front.`)
+                    : trial ? 'Time trial: the track to yourself, chasing your own best lap. Beat it and a see-through ghost of your best lap races you.' : opts.quali ? `Race: ${opts.cars === 22 ? 'twenty-two' : 'eleven'} cars. First, one flying lap to decide where you start. Can you take pole position?` : `Race: ${opts.cars === 22 ? 'twenty-two' : 'eleven'} cars, and you start at the back. How many can you pass?`}
                     <button class="link-btn inline" data-intent="${trial ? 'race' : 'trial'}">${trial ? 'Race here instead' : 'Do a time trial here instead'}</button></p>
             </div>
         </div>
@@ -252,7 +256,7 @@ function renderSetup() {
 document.getElementById('setup').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.opt) {
-        const k = b.dataset.opt, v = k === 'laps' || k === 'team' || k === 'team2' || k === 'players' ? +b.dataset.val : k === 'quali' || k === 'pits' ? b.dataset.val === 'true' : b.dataset.val;
+        const k = b.dataset.opt, v = k === 'laps' || k === 'team' || k === 'team2' || k === 'players' || k === 'cars' ? +b.dataset.val : k === 'quali' || k === 'pits' ? b.dataset.val === 'true' : b.dataset.val;
         if (k === 'team2' && v === opts.team) return;   // (player 1's team)
         opts[k] = v; if (k !== 'weather' && k !== 'players') storeSet(k === 'quality' ? 'raceQuality' : k, v);
         renderSetup(); return;
@@ -279,7 +283,8 @@ function startRace(mode, o = {}) {
             .then(() => raceModule ? raceModule : import('./race.js').then(m => (raceModule = window.__race = m)))
             .then(m => {
                 const ok = m.start({ circuit: o.circuit || chosen.data, mode, laps: o.laps || opts.laps, difficulty: o.difficulty || opts.difficulty, weather: o.weather || opts.weather,
-                    team: o.team ?? opts.team, quality: opts.quality, champ: o.champ || null, onExit: o.onExit || (() => show('setup')),
+                    team: o.team ?? opts.team, quality: opts.quality, cars: o.net ? 11 : 'cars' in o ? o.cars : opts.cars,   // (cars on the grid: the set-up screen's choice; a season has its own; a Wi-Fi race is always 11)
+                    champ: o.champ || null, onExit: o.onExit || (() => show('setup')),
                     // two players on a split screen: a quick race or a time trial from the set-up screen only, never the championship
                     players: two ? 2 : 1, team2: opts.team2, layout: opts.split,
                     net: o.net || null,   // (a race against a friend on another device: see netlobby.js and netrace.js)
@@ -354,7 +359,7 @@ function renderHelp() {
                 <p>One number is different: for <b>Debut year</b> the <b>earlier</b> year wins. Win all the cards, or have the most when the rounds run out.</p>
                 <p class="small">Your own card also shows what you have won in this game.</p></div>
             <div class="panel help-card wide"><h3>🏆 The championship</h3>
-                <p>A season is <b>${['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][window.FFV.season.ROUNDS.length] || window.FFV.season.ROUNDS.length} races</b>, one on each circuit, against the same ten drivers. You choose your team, how many laps each race has, and how quick the rivals are. You start every race at the back, unless you switch <b>qualifying</b> on.</p>
+                <p>A season is <b>${['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][window.FFV.season.ROUNDS.length] || window.FFV.season.ROUNDS.length} races</b>, one on each circuit, against the same drivers all season. You choose your team, how many laps each race has, how quick the rivals are, and whether there are <b>11 or 22 cars</b> on the grid (22: every team has two cars, and you have a team-mate). You start every race at the back, unless you switch <b>qualifying</b> on.</p>
                 <p>The first ten home score points:</p>
                 <div class="points-row">${pts.map((p, i) => `<span class="pt ${i < 3 ? 'p' + (i + 1) : ''}"><small>${i + 1}${['st', 'nd', 'rd'][i] || 'th'}</small><b>${p}</b></span>`).join('')}</div>
                 <p>After each race you see who scored what and how the table has changed: <b class="up">▲</b> means a driver has moved up, <b class="down">▼</b> means down. Most points after the last race wins the trophy.</p>

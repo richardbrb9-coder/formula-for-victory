@@ -13,6 +13,7 @@ import { lasVegasScenery } from './lasvegas-scenery.js';
 const FLOODLIT = { sunEl: 64, sun: 2.4, sunColor: 0xeef1ff, hemi: 1.15, hemiSky: 0xd6dcf2, hemiGround: 0x4a443e, env: 0.7, exposure: 1.08, grade: [1.03, 1.0, 1.05], sat: 1.14 };
 
 export const LASVEGAS = {
+    gridGap22: 6,   // twenty-two cars on the grid stand 6 m apart here, not 8: the start straight is only 130 m long before the bend off Koval Lane (see GRID in race.js)
     id: 'lasvegas', name: 'Las Vegas', title: 'Las Vegas Strip Circuit', country: 'USA', flag: '🇺🇸',
     about: 'A night race through a city of lights. Round the hairpin, up Koval Lane, round the giant glowing globe, then flat out for nearly two kilometres down the famous Strip, with walls right at the edge of the road.',
     theme: 'city', laps: 3, geo: GEO,

@@ -6,6 +6,7 @@ import { GEO } from './silverstone.geo.js';
 import { silverstoneScenery } from './silverstone-scenery.js';
 
 export const SILVERSTONE = {
+    gridGap22: 7.6,   // twenty-two cars on the grid stand 7.6 m apart here, not 8: the start straight is 180 m long (see GRID in race.js)
     id: 'silverstone', name: 'Silverstone', title: 'Silverstone Circuit', country: 'Great Britain', flag: '🇬🇧',
     about: 'An old wartime airfield, wide and fast. Flat out through Abbey and Copse, left-right-left-right through Maggotts and Becketts, then down the long Hangar Straight to Stowe.',
     theme: 'airfield', laps: 3, geo: GEO,
