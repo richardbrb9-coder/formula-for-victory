@@ -612,6 +612,10 @@ kbd { display: inline-grid; place-items: center; min-width: 32px; height: 34px; 
 .screen .back-btn { display: inline-flex; align-items: center; }
 .mt-more summary { display: list-item; line-height: 32px; }
 .mt-f input[type=color] { width: 44px; height: 44px; }
+/* the second driver and that car's number (22-car races): a second line of each team's row, under the first driver's */
+.mt-row .mt-f.d2 { grid-column: 3; } .mt-row .mt-f.n2 { grid-column: 4; }
+@media (max-width: 900px) { .mt-row .mt-f.d2 { grid-column: 1 / span 2; } .mt-row .mt-f.n2 { grid-column: 3; } }
+@media (max-width: 480px) { .mt-row .mt-f.d2, .mt-row .mt-f.n2 { grid-column: 1 / -1; } }
 
 /* ---------- the YOU tag: your own driver is shown by name everywhere, with this small tag beside it ---------- */
 .you-tag { display: inline-block; margin-left: 6px; padding: 1px 6px 0; border-radius: 4px; background: var(--amber); color: #15171b; font-family: var(--display); font-weight: 900; font-size: .68em; letter-spacing: .08em; line-height: 1.5; vertical-align: middle; text-shadow: none; white-space: nowrap; }

@@ -158,10 +158,11 @@
         return { good, notes };
     }
     // ---------- teams.csv: the whole set-up in one little table (made in any spreadsheet, or typed in a notes app) ----------
-    //   team,driver,number,colour1,colour2,colour3,pattern,logo,wins,poles,podiums,titles,debut
-    // Only 'team' is needed. The last five are the numbers on the team's Driver Card: whole numbers only (wins, poles,
+    //   team,driver,number,driver2,number2,colour1,colour2,colour3,pattern,logo,wins,poles,podiums,titles,debut
+    // Only 'team' is needed. driver2 and number2 are the team's second car, for 22-car races (since v58: a file without
+    // them works as it always did, and the second drivers keep their usual names). The last five are the numbers on the team's Driver Card: whole numbers only (wins, poles,
     // podiums and titles 0 to 999; debut, a year, 1950 to 2100). Anything else in those boxes is ignored. Everything in it is treated as plain words and numbers: nothing is ever worked out or run.
-    const HEADS = { team: 'team', driver: 'driver', number: 'number', colour1: 'paint', color1: 'paint', colour2: 'stripe', color2: 'stripe', colour3: 'paint2', color3: 'paint2', pattern: 'pattern', logo: 'logo',
+    const HEADS = { team: 'team', driver: 'driver', number: 'number', driver2: 'driver2', seconddriver: 'driver2', number2: 'number2', secondnumber: 'number2', colour1: 'paint', color1: 'paint', colour2: 'stripe', color2: 'stripe', colour3: 'paint2', color3: 'paint2', pattern: 'pattern', logo: 'logo',
         wins: 'wins', poles: 'poles', podiums: 'podiums', titles: 'titles', debut: 'debut' };
     const STATS = Object.keys(FFV.STAT_LIMITS);   // wins, poles, podiums, titles, debut
     function splitCsv(text) {
@@ -189,13 +190,13 @@
         for (const line of lines.slice(1, 1 + MAX_ROWS)) {
             const r = {}; cols.forEach((k, i) => { if (k && r[k] === undefined) r[k] = line[i] || ''; });
             const team = words(r.team); if (!team) continue;
-            const n = Math.floor(+String(r.number || '').replace(/[^0-9.]/g, ''));
-            rows.push({ team, driver: words(r.driver), number: n >= 1 && n <= 99 ? n : 0, paint: hex(r.paint), stripe: hex(r.stripe), paint2: hex(r.paint2),
+            const num = v => { const n = Math.floor(+String(v || '').replace(/[^0-9.]/g, '')); return n >= 1 && n <= 99 ? n : 0; };
+            rows.push({ team, driver: words(r.driver), number: num(r.number), driver2: words(r.driver2), number2: num(r.number2), paint: hex(r.paint), stripe: hex(r.stripe), paint2: hex(r.paint2),
                 pattern: String(r.pattern || '').trim().toLowerCase().replace(/[\s_]+/g, '-'), logo: baseName(String(r.logo || '')).trim().toLowerCase(),
                 // (card numbers: a whole number within its limits, or nothing. Never text, never a sum.)
                 stats: Object.fromEntries(STATS.map(k => [k, FFV.cleanStat(k, String(r[k] || ''))])) });
         }
-        return { rows, has: Object.fromEntries(['driver', 'number', 'paint', 'stripe', 'paint2', 'pattern', 'logo', ...STATS].map(k => [k, cols.includes(k)])) };
+        return { rows, has: Object.fromEntries(['driver', 'number', 'driver2', 'number2', 'paint', 'stripe', 'paint2', 'pattern', 'logo', ...STATS].map(k => [k, cols.includes(k)])) };
     }
     // Put a table of teams onto the eleven cars, in order. A column that isn't in the table changes nothing; an empty
     // or unreadable box goes back to that team's usual one. Returns how many teams it set.
@@ -205,7 +206,7 @@
         const jobs = [];
         use.forEach((r, i) => {
             const t = TEAMS[i], set = { team: r.team };
-            for (const k of ['driver', 'number', 'paint', 'stripe', 'paint2', 'pattern']) if (sheet.has[k]) set[k] = r[k];
+            for (const k of ['driver', 'number', 'driver2', 'number2', 'paint', 'stripe', 'paint2', 'pattern']) if (sheet.has[k]) set[k] = r[k];
             const st = {}; for (const k of STATS) if (sheet.has[k]) st[k] = r.stats[k]; if (Object.keys(st).length) set.stats = st;
             FFV.rename(t.id, set);
             if (sheet.has.logo && r.logo) { const g = byName[r.logo] || byName[r.logo.replace(/\.[a-z0-9]+$/, '')]; if (g) jobs.push(setLogo(t.id, g.data)); }
@@ -217,7 +218,8 @@
     }
     const csvCell = v => { let c = String(v == null ? '' : v); if (/^[=+\-@]/.test(c)) c = "'" + c; return /[",\n\r]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; };
     function exportCsv() {
-        const lines = ['team,driver,number,colour1,colour2,colour3,pattern,logo,' + STATS.join(','), ...TEAMS.map(t => [t.team, t.driver, t.number, t.paint, t.stripe, t.paint2, t.pattern || '', '', ...STATS.map(k => t.stats[k])].map(csvCell).join(','))];
+        // (number2: the number the second car really wears, which is the family's own unless another car had it first)
+        const lines = ['team,driver,number,driver2,number2,colour1,colour2,colour3,pattern,logo,' + STATS.join(','), ...TEAMS.map((t, i) => [t.team, t.driver, t.number, t.driver2, FFV.entry(i + SLOTS).number, t.paint, t.stripe, t.paint2, t.pattern || '', '', ...STATS.map(k => t.stats[k])].map(csvCell).join(','))];
         return lines.join('\r\n') + '\r\n';
     }
     function download(name, text) {
@@ -249,8 +251,8 @@
                 <p class="mt-msg" role="status" aria-live="polite"></p>
                 <details class="mt-more"><summary>Set everything up from one file (for grown-ups)</summary>
                     <p class="small">Put a file called <b>teams.csv</b> in with the logos (in the zip, or picked along with them). Make it in any spreadsheet or notes app. The first line names the columns, then one line for each team: the first team is the one you drive for.</p>
-                    <pre class="mt-csv">team,driver,number,colour1,colour2,colour3,pattern,logo,wins,poles,podiums,titles,debut</pre>
-                    <p class="small">Only <b>team</b> is needed. Colours are like <b>#FF8800</b>. <b>logo</b> is the name of a picture you are loading with it. <b>pattern</b> is one of: <b>${Object.keys(FFV.PATTERNS).join(', ')}</b>.</p>
+                    <pre class="mt-csv">team,driver,number,driver2,number2,colour1,colour2,colour3,pattern,logo,wins,poles,podiums,titles,debut</pre>
+                    <p class="small">Only <b>team</b> is needed. <b>driver2</b> and <b>number2</b> are the team's second car, for races with 22 cars: leave them out and the second drivers keep their usual names. Colours are like <b>#FF8800</b>. <b>logo</b> is the name of a picture you are loading with it. <b>pattern</b> is one of: <b>${Object.keys(FFV.PATTERNS).join(', ')}</b>.</p>
                     <p class="small">The last five are for the <b>Driver Cards</b> game, and you can leave them out: <b>wins</b>, <b>poles</b>, <b>podiums</b> and <b>titles</b> are whole numbers from 0 to 999, and <b>debut</b> is the year of the team's first race (1950 to 2100).</p>
                     <button class="act-btn ghost" data-mt="export">⬇️ Export my teams (teams.csv)</button>
                 </details>
@@ -264,7 +266,7 @@
         if (wasOpen) el.querySelector('.mt-more').open = true;
         el.querySelectorAll('.mt-row').forEach(r => {
             const t = FFV.teamById(r.dataset.id);
-            r.querySelector('[data-k=team]').value = t.team; r.querySelector('[data-k=driver]').value = t.driver;
+            r.querySelector('[data-k=team]').value = t.team; r.querySelector('[data-k=driver]').value = t.driver; r.querySelector('[data-k=driver2]').value = t.driver2;
             r.querySelector('.mt-logo').setAttribute('aria-label', (logos[t.id] ? 'Logo of ' : 'No logo yet for ') + t.team);
         });
         if (pending) el.querySelectorAll('.mt-pick span').forEach((sp, i) => { sp.textContent = pending[i].tidy || pending[i].name; });
@@ -279,6 +281,8 @@
             <div class="mt-f cols"><span>Colours</span><div>${['paint', 'stripe', 'paint2'].map(k => `<input type="color" data-k="${k}" value="${t[k].toLowerCase()}" aria-label="${k === 'paint' ? 'Main colour' : k === 'stripe' ? 'Stripe colour' : 'Second colour'}">`).join('')}</div></div>
             <label class="mt-f pat"><span>Pattern</span><select data-k="pattern"><option value="">usual</option>${Object.keys(FFV.PATTERNS).map(k => `<option value="${k}" ${t.pattern === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
             <button class="opt mt-reset" data-mt="reset" title="Back to how this team started">↺ Reset</button>
+            <label class="mt-f wide d2"><span>Second driver (22 cars)</span><input type="text" maxlength="${MAX_NAME}" data-k="driver2" autocomplete="off" spellcheck="false"></label>
+            <label class="mt-f num n2"><span>Number</span><input type="number" min="1" max="99" inputmode="numeric" data-k="number2" value="${FFV.entry(i + SLOTS).number}"></label>
             ${on ? `<div class="mt-held"><b>Now tap another team's logo to swap.</b><button class="opt" data-mt="one">📁 Load a logo for this team</button>${has ? '<button class="opt" data-mt="remove">✖ Take the logo off</button>' : ''}<button class="opt" data-mt="drop">Done</button></div>` : ''}
         </div>`;
     }
@@ -341,7 +345,7 @@
             }
             if (act === 'drop') held = null;
             if (act === 'remove') { removeLogo(id); held = null; changed(); }
-            if (act === 'reset') { const o = FFV.original(id); FFV.rename(id, { team: '', driver: '', number: 0, paint: '', stripe: '', paint2: '', pattern: '', stats: Object.fromEntries(STATS.map(k => [k, ''])) }); message = `${o.team} is back to how it started.`; changed(); }
+            if (act === 'reset') { const o = FFV.original(id); FFV.rename(id, { team: '', driver: '', number: 0, driver2: '', number2: 0, paint: '', stripe: '', paint2: '', pattern: '', stats: Object.fromEntries(STATS.map(k => [k, ''])) }); message = `${o.team} is back to how it started.`; changed(); }
             if (act === 'tick' && pending) { const p = pending[+b.dataset.i]; if (p) p.on = !p.on; }
             if (act === 'use' && pending) { const use = pending.filter(p => p.on); endPending(); await assign(use); message = `${Math.min(use.length, SLOTS)} logos loaded. 🎉`; }
             if (act === 'cancel') { endPending(); message = ''; }
@@ -357,6 +361,8 @@
             const inp = e.target.closest('input[data-k], select[data-k]'), rowEl = inp && inp.closest('[data-id]'); if (!inp || !rowEl) return;
             FFV.rename(rowEl.dataset.id, { [inp.dataset.k]: inp.value });
             const t = FFV.teamById(rowEl.dataset.id); if (inp.type !== 'color') inp.value = t[inp.dataset.k] || '';   // (show what was really kept: tidied, or the old one if it wasn't allowed)
+            // (a car's number may move a second car on to the next free one: every second car's box shows the number it really wears)
+            if (inp.dataset.k === 'number' || inp.dataset.k === 'number2') el.querySelectorAll('.mt-row').forEach((r, i) => { r.querySelector('[data-k=number2]').value = FFV.entry(i + SLOTS).number; });
             const lg = rowEl.querySelector('.mt-logo'); lg.style.setProperty('--c', t.paint); lg.style.setProperty('--s', t.stripe);
             changed();
         });

@@ -23,7 +23,9 @@
 //
 // A family's own teams, on their own device only (the "My teams" screen: see myteams.js). A device can keep its own
 // names, car numbers, colours, paint pattern and card numbers under 'ffv_names', as { apex: { team, driver, number,
-// paint, stripe, paint2, pattern, stats: { wins, poles, podiums, titles, debut } }, ... }.
+// driver2, number2, paint, stripe, paint2, pattern, stats: { wins, poles, podiums, titles, debut } }, ... }.
+// (driver2 and number2, the second car's, since v58: a device that saved its names before then simply has none, and
+// keeps the second drivers below.)
 // FFV.rename() saves one team's, FFV.resetNames() goes back to the table below. Nothing typed on a device is ever
 // sent anywhere or put into the app's own files: the game everyone downloads only ever has the made-up names here.
 'use strict';
@@ -77,6 +79,7 @@
             const o = own[t.id] && typeof own[t.id] === 'object' ? own[t.id] : {};
             t.team = clean(o.team) || ORIGINAL[i].team; t.driver = clean(o.driver) || ORIGINAL[i].driver;
             t.number = number(o.number) || ORIGINAL[i].number;
+            t.driver2 = clean(o.driver2) || ORIGINAL[i].driver2; t.number2 = number(o.number2) || ORIGINAL[i].number2;
             for (const k of COLOURS) t[k] = colour(o[k]) || ORIGINAL[i][k];
             t.pattern = pattern(o.pattern);
             const st = o.stats && typeof o.stats === 'object' && !Array.isArray(o.stats) ? o.stats : {};
@@ -86,12 +89,20 @@
     }
     applyNames();
     // an entry (a car on the grid): e from 0 to 21. The team's own line, with the second car's driver and number for 11 and up.
-    // (a family may have given the first car the second car's number: the second car then takes the next number nobody has)
-    const freeNumber = (t, n) => { const used = new Set(TEAMS.map(x => x.number).concat(TEAMS.filter(x => x !== t).map(x => x.number2))); while (used.has(n)) n = n % 99 + 1; return n; };
+    // (a family may have given a first car a second car's number, or two second cars the same one. No two cars of
+    // different teams share a number, and a team's own two cars never do: the second cars are looked at in the list's
+    // order. One whose own number nobody has keeps it; then each of the others takes the next number nobody has.)
+    function secondNumbers() {
+        const taken = new Set(TEAMS.map(x => x.number)), out = [];
+        TEAMS.forEach((x, i) => { if (!taken.has(x.number2)) { out[i] = x.number2; taken.add(x.number2); } });
+        TEAMS.forEach((x, i) => { if (out[i] == null) { let n = x.number2; while (taken.has(n)) n = n % 99 + 1; out[i] = n; taken.add(n); } });
+        return out;
+    }
+    const freeNumber = t => secondNumbers()[TEAMS.indexOf(t)];
     function entry(e) {
         const n = TEAMS.length, i = ((e % n) + n) % n, t = TEAMS[i];
         if (!(e >= n)) return { ...t, entry: i, teamIdx: i, teamId: t.id, second: false };
-        return { ...t, id: t.id + '~2', driver: t.driver2, number: freeNumber(t, t.number2), pace: Math.max(0.05, t.pace - 0.07), entry: i + n, teamIdx: i, teamId: t.id, second: true };
+        return { ...t, id: t.id + '~2', driver: t.driver2, number: freeNumber(t), pace: Math.max(0.05, t.pace - 0.07), entry: i + n, teamIdx: i, teamId: t.id, second: true };
     }
     const entryIndex = id => { const two = typeof id === 'string' && id.endsWith('~2'), i = TEAMS.findIndex(t => t.id === (two ? id.slice(0, -2) : id)); return i < 0 ? -1 : two ? i + TEAMS.length : i; };
     const GRIDS = [11, 22], gridSize = v => +v === 22 ? 22 : 11;   // (how many cars can be on the grid: one for each team, or two)
@@ -106,15 +117,17 @@
         teamIndex: id => TEAMS.findIndex(t => t.id === id),
         teamById: id => TEAMS.find(t => t.id === id) || null,
         original: id => { const i = TEAMS.findIndex(t => t.id === id); return i < 0 ? null : { ...ORIGINAL[i] }; },
-        changed: () => TEAMS.some((t, i) => t.pattern || t.ownStats || ['team', 'driver', 'number', ...COLOURS].some(k => t[k] !== ORIGINAL[i][k])),
+        changed: () => TEAMS.some((t, i) => t.pattern || t.ownStats || ['team', 'driver', 'number', 'driver2', 'number2', ...COLOURS].some(k => t[k] !== ORIGINAL[i][k])),
         cleanName: clean,
-        // save one team's own names, number and colours (only the ones given; an empty one goes back to the table's)
+        // save one team's own names, numbers and colours (only the ones given; an empty one goes back to the table's)
         rename(id, names) {
             if (!TEAMS.some(t => t.id === id) || !names) return false;
             const own = saved(), o = own[id] && typeof own[id] === 'object' ? own[id] : {};
             if ('team' in names) o.team = clean(names.team);
             if ('driver' in names) o.driver = clean(names.driver);
             if ('number' in names) o.number = number(names.number);
+            if ('driver2' in names) o.driver2 = clean(names.driver2);     // (the second car's driver and number, for 22-car races)
+            if ('number2' in names) o.number2 = number(names.number2);
             for (const k of COLOURS) if (k in names) o[k] = colour(names[k]);
             if ('pattern' in names) o.pattern = pattern(names.pattern);
             // (card numbers: each one given is kept if it is a sensible whole number, and otherwise goes back to the usual)
