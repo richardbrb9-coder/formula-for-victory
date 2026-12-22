@@ -22,7 +22,22 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Wi-Fi racing for up to four (this version, v57):** **Race a friend (Wi-Fi)** now takes two, three or four devices in
+**Three small fixes (this version, v58):**
+
+- **A stopped car no longer holds the others up.** If you stop on a narrow street circuit, the computer's drivers used
+  to queue behind you, sometimes for the rest of the race. Now they steer round you where there is room, and where
+  there is not they drive through your car once it has stood still for about three seconds. The cars queuing behind
+  them follow. Nobody is moved by magic and nobody spins. It works wherever you stop: against a wall, sideways across
+  the road, in the pit-lane exit, with 11 cars or 22. (Not in a Wi-Fi race, where it is as before.)
+- **No more stutter at the chequered flag.** The game used to work out everybody else's finishing place in one go as
+  you crossed the line, and the picture froze for a moment. Now it does a little of that in each frame. The results
+  are exactly the same and come up a moment later (a fraction of a second on most devices, a second or two on a slow
+  tablet with 22 cars, when a small "Finished! Here come the results…" note shows).
+- **Second drivers in `teams.csv`.** Two new columns you can leave out, `driver2` and `number2`, name each team's
+  second car for 22-car races. The My teams screen has boxes for them too, and "Export my teams" writes them. An old
+  `teams.csv` still works exactly as before. See "`teams.csv`" below.
+
+**Wi-Fi racing for up to four (v57):** **Race a friend (Wi-Fi)** now takes two, three or four devices in
 one race.
 
 - **How it works.** One of you hosts and gets the room code, as before. Up to three friends put in that code on their
@@ -469,11 +484,17 @@ make it. First line: the column names. Then one line a team, for the eleven cars
 one you drive for (you can still choose another on the set-up screens).
 
 ```
-team,driver,number,colour1,colour2,colour3,pattern,logo,wins,poles,podiums,titles,debut
-Purple Parrots,Sam Test,12,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,200,9,1975
+team,driver,number,driver2,number2,colour1,colour2,colour3,pattern,logo,wins,poles,podiums,titles,debut
+Purple Parrots,Sam Test,12,Alex Test,34,#6A1B9A,#FFD600,#FFFFFF,lightning,parrots.svg,88,45,200,9,1975
 ```
 
 - Only `team` is needed. A missing column changes nothing; an empty or unreadable box goes back to that team's usual.
+- `driver2` and `number2` (since v58; `driver 2`, `second driver`, `number 2` and `second number` are read too) are
+  the team's second car, for 22-car races. They are optional: a file without them works exactly as before, and the
+  second drivers keep their made-up names. An empty box goes back to the usual one. No two cars ever wear the same
+  number: if a second car's number is already on another car, it takes the next number nobody has (`secondNumbers`
+  in `teams.js`), and that is the number shown on the My teams screen and written by "Export my teams". The My teams
+  screen has a box for each team's second driver and number too.
 - `number` 1 to 99. Colours are `#RRGGBB` (the `#` may be left off; `color1` is accepted too): `colour1` the main
   paint, `colour2` the stripes, `colour3` the second colour. `logo` is the name of a picture loaded with it; with no
   `logo` column the pictures go to the teams in A to Z order.
@@ -860,6 +881,17 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
   are leading on the last lap, and for that moment the car is steered straight on to the line for you. Then your own
   camera comes back and the results come up. Any other place gets no cut. Nor does qualifying. If a rival gets by
   in that last second, the cut ends at the line.
+- **The others' finishing places, a little in each frame (since v58).** When you cross the line the rest of the race
+  is run on in a hurry to see where everybody else finishes (`ffRun` in `race.js`: the same steps the race itself
+  takes, a hundred for every second the last car is behind). That used to be done in one go, in the frame you crossed
+  the line: 25 to 60 ms with 11 cars and 70 to 220 ms with 22 on a laptop, four times that on a slow tablet, which
+  showed as a freeze. Now it is shared out, about 4 ms a frame (`FF_BUDGET`; up to 8 where frames are slow anyway).
+  The hurried race keeps its own copy of every car's numbers and swaps them in and out around each slice
+  (`carState`, `putState`), so the cars you see carry on untouched. The finishing order is the same to the last
+  digit (`__ffCheck` runs both ways on the same throws of the dice and compares them). The results come up when it
+  is done: 0.1 to 0.8 s later on a laptop, up to 2 or 3 s on a slow tablet with 22 cars, when a small note says
+  "Finished! Here come the results…". Leaving, or putting the game away, in that moment finishes it at once, so a
+  championship race is never lost. A Wi-Fi joiner is sent the host's results as before.
 - "You win!" on the results and on the podium has a small waving chequered flag on each side (`winFlag`): twelve
   thin strips of one picture, moved by CSS `transform` only, and still for anyone who has asked for less motion.
 - Cost: three things to draw, as before (the stand and the marshal's body; the pole and both arms, as one shape whose
@@ -1512,6 +1544,24 @@ Settings says, and takes the Bumps line out of Settings.
 - **Through your stopped car** (since v55): a rival held still against your car for 2.5 seconds (`held`), while your
   car has stood nearly still on the road for 3 (`parked`), passes through your car until it is going again (`thru`),
   so a car stopped across a hairpin cannot pin a rival against the wall for good. Never in a Wi-Fi race.
+- **Past your parked car, touching it or not** (since v58, `PARKED`). The v55 rule needed a rival to be pressed
+  against your car. On a street circuit most of a queue never touched it: one rival waited 8 m behind you and wanted
+  to edge to the side where another rival sat, leaving it room, while that one waited its turn behind the first. Each
+  waited for the other, for good (Monaco: 6 to 9 of 10 rivals still there after five minutes). Now, never in a Wi-Fi
+  race and only while your car has stood nearly still (under 1.5 m/s, not at its pit stop):
+  - a rival that sees there is no room either side of your car (your car's width as it stands, so a car sideways
+    across the road counts as wider: `clearOf`) drives through it without stopping first;
+  - a rival that has waited nearly still for 3 seconds behind you drives through you too. Once one has, the ones
+    behind need only wait 0.6 s;
+  - a rival waiting 3 seconds in the queue behind (`free`) stops waiting its turn, stops leaving room, and passes
+    through the other rivals until it is back up to speed;
+  - where there is room on one side only, a rival goes to that side;
+  - two rivals pushed together at a wall and getting nowhere pass through each other (`SHUNT.stuck`, by how far they
+    have got and not only by speed).
+  All of it switches off 20 seconds after your car last stood still (`jamNow`), so a race where nobody parks is the
+  same as before to the last digit. Measured over 198 parking places on the three tightest circuits: before, 10 never
+  cleared and the worst that did took 147 s; after, all clear, the worst 19 s with 11 cars and 40 s with 22 (a clear
+  run past for the whole field is about 7 s and 13 s).
 - A rival held nearly still against other cars for 2.5 seconds (`SHUNT.stuck`) passes through the other rivals until
   it is going again, so a knot of cars at a square corner can never hold each other still for good. (A last resort:
   since v55 the tests only find it used in a pile of cars behind a car that has stopped across the road.)
