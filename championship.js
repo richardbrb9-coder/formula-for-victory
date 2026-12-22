@@ -333,7 +333,6 @@ function champRace() {
             // qualifying, if this season has it: unless its grid for this race is already saved (you left after qualifying,
             // or part-way through the race), in which case the race starts straight from that grid
             quali: s.quali && !s.grid, grid: s.quali && s.grid ? s.grid.order.map(FFV.entryIndex) : null, cars: s.cars === 22 ? 22 : 11,   // (cars: the season's own, whatever the quick race's set-up says)
-           
             onGrid: (order, info) => { const now = S.load(kind); if (now && S.setGrid(now, round, order.map(i => FFV.entryId(i)), info || {})) S.save(now); },
             circuit: data, laps: s.laps, difficulty: s.difficulty, weather: (info && info.weather) || 'sunny', team: mine,
             pits: kind === 'extreme' ? true : opts.pits,   // (the Extreme championship always has its pit stops; a normal season follows "Pit stops: On / Off", the same choice as a quick race)

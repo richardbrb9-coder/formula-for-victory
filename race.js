@@ -197,8 +197,8 @@ function showDetail(r, full) {
     r.model.group.visible = full;
 }
 // The eleven made-up teams and their drivers live in teams.js (the one place their names, colours and numbers are kept).
-export const TEAMS = window.FFV.TEAMS, YOU_TAG = window.FFV.youTag;
-const ENTRY = e => window.FFV.entry(e);   // (a car on the grid: 0 to 10 the teams' first cars, 11 to 21 their second cars. See teams.js)   // (you are shown by your driver's own name, with a small YOU tag)
+export const TEAMS = window.FFV.TEAMS, YOU_TAG = window.FFV.youTag;   // (you are shown by your driver's own name, with a small YOU tag)
+const ENTRY = e => window.FFV.entry(e);   // (a car on the grid: 0 to 10 the teams' first cars, 11 to 21 their second cars. See teams.js)
 // (each team's car and helmet colours are put together in teamdesign.js, which the Driver Cards' pictures use too)
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
 
