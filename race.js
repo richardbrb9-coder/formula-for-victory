@@ -543,20 +543,20 @@ function gearState(r) {
 const DIFF = { easy: 0.8, medium: 0.88, hard: 0.96 };
 // HARD RIVALS (v59: see TOUGHER HARD in the read-me). Numbers that only Hard has; Easy and Medium race exactly as before.
 //  corner: how much of its grip a rival uses through a corner. Always 0.92 until now, and still that on Easy and
-//   Medium. On Hard the rivals carry more speed through the corners: HARD_CORNER has the number for each circuit
-//   (measured, so that Hard is about as hard everywhere), and 'corner' and 'tight' (between a street circuit's close
-//   walls) are for a circuit that is not in the list. Down the straights the Hard rivals are no quicker than they were.
+//   Medium. On Hard, HARD_CORNER has the number for each circuit: measured, so that a good driver who brakes for the
+//   corners and starts on pole wins about half the time, by a second or less either way, at every circuit. 'corner'
+//   and 'tight' (between a street circuit's close walls) are for a circuit that is not in the list.
 //  push: their push out of the corners (1.03: about the same engine as yours; it was 4% less).
-//  spread: the share of the usual gap in pace from the first rival on the grid to the last (a closer field).
+//  spread: the share of the usual gap in pace from the first rival on the grid to the last (1: as it always was).
 //  guard: the chance, each second, that a rival with you close on its tail and catching it uses a boost to stay ahead.
 //  defend: the most, in metres, that it moves over to cover the side you are coming up on.
-//  away: how much top speed and push the leading rival finds while the car behind it is another rival and not you
-//   (BREAKAWAY in driveRival): start at the back and the leader is getting away while you work through the field.
-// Also only on Hard: one more boost each (RIVAL_BOOSTS) and a slightly slower qualifying lap to beat (QUALI_PACE:
-// the rivals qualify with the same cornering as they race with, so their laps came down by themselves).
-const RIVAL = { corner: { hard: 1.25 }, tight: { hard: 0.96 }, push: { hard: 1.03 }, spread: { hard: 0.5 }, guard: { hard: 0.5 }, defend: { hard: 1.4 }, away: { hard: 0.04 } };
-const HARD_CORNER = { monza: 1.07, silverstone: 1.24, monaco: 0.98, suzuka: 1.21, lasvegas: 0.91, jeddah: 0.98, singapore: 0.93, spa: 1.19, saopaulo: 1.23, australia: 1.2, austria: 1.16, bahrain: 1.2, qatar: 1.23, hungary: 1.23, canada: 0.94, barcelona: 1.23, china: 1.24, austin: 1.27, mexico: 1.26, miami: 1.26, abudhabi: 1.21, baku: 0.91, netherlands: 1.25, madrid: 1.26 };
-let rivCorner = 0.92, rivSpread = 1, rivGuard = 0, rivDefend = 0, rivAway = 0;   // (this race's: set in setupRace)
+//  away, awayFor: how much top speed and push the leading rival finds in the first awayFor seconds of the race, while
+//   the car behind it is another rival and not you (BREAKAWAY in driveRival): start at the back and the leader has
+//   made a small break by the time you are through the field.
+// Also only on Hard: one more boost each (RIVAL_BOOSTS), and a slower qualifying lap to beat (QUALI_PACE).
+const RIVAL = { corner: { hard: 0.98 }, tight: { hard: 0.9 }, push: { hard: 1.03 }, spread: { hard: 1 }, guard: { hard: 0.5 }, defend: { hard: 1.4 }, away: { hard: 0.01 }, awayFor: { hard: 60 } };
+const HARD_CORNER = { monza: 0.934, silverstone: 1.001, monaco: 0.94, suzuka: 0.979, lasvegas: 0.866, jeddah: 0.9, singapore: 0.89, spa: 0.971, saopaulo: 1.009, australia: 0.98, austria: 0.97, bahrain: 1.009, qatar: 0.979, hungary: 1.039, canada: 0.9, barcelona: 0.994, china: 1.04, austin: 1.076, mexico: 1.076, miami: 1.02, abudhabi: 1.01, baku: 0.881, netherlands: 1.039, madrid: 1.009 };
+let rivCorner = 0.92, rivSpread = 1, rivGuard = 0, rivDefend = 0, rivAway = 0, rivAwayFor = 0;   // (this race's: set in setupRace)
 const fmtTenths = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const fmtTime = t => t == null ? '–' : `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 function store(key, fallback) { try { const v = JSON.parse(localStorage.getItem('ffv_' + key)); return v ?? fallback; } catch (e) { return fallback; } }
@@ -584,7 +584,7 @@ function setupRace() {
         r.lat = side; r.latV = 0;                       // rivals start in their own grid box and ease across to the racing line
     };
     if (window.__hardTune) { const T = window.__hardTune; for (const k of Object.keys(RIVAL)) if (T[k] != null) RIVAL[k].hard = T[k]; if (T.pace != null) DIFF.hard = T.pace; if (T.chase != null) CHASE.hard = T.chase; if (T.boosts != null) RIVAL_BOOSTS.hard = T.boosts; if (T.quali != null) QUALI_PACE.hard = T.quali; }   // (testing only: other numbers for the Hard rivals)
-    rivCorner = (difficulty === 'hard' && !(window.__hardTune && window.__hardTune.corner) && HARD_CORNER[TRACK.id]) || (TRACK.tightWalls && RIVAL.tight[difficulty]) || RIVAL.corner[difficulty] || 0.92; rivSpread = RIVAL.spread[difficulty] || 1; rivGuard = RIVAL.guard[difficulty] || 0; rivDefend = RIVAL.defend[difficulty] || 0; rivAway = RIVAL.away[difficulty] || 0;
+    rivCorner = (difficulty === 'hard' && !(window.__hardTune && window.__hardTune.corner) && HARD_CORNER[TRACK.id]) || (TRACK.tightWalls && RIVAL.tight[difficulty]) || RIVAL.corner[difficulty] || 0.92; rivSpread = RIVAL.spread[difficulty] || 1; rivGuard = RIVAL.guard[difficulty] || 0; rivDefend = RIVAL.defend[difficulty] || 0; rivAway = RIVAL.away[difficulty] || 0; rivAwayFor = RIVAL.awayFor[difficulty] || 0;
     if (mode === 'race') {
         // the rivals spread from quickest (at the front) to slowest, and you start at the back
         // (a single race: the rivals in any order. A championship race: in the order the season gives them, see season.js)
@@ -659,7 +659,10 @@ const QUALI_RUN = 220, QUALI_TRIES = 2;   // metres before the line that you set
 // table. So in qualifying the Easy rivals push harder than they race: a decent lap still wins pole, a scruffy one won't.
 // Medium and Hard push a little harder too (a light touch: with the driving help on, a tidy lap still beat Medium's pole
 // by eight seconds and Hard's by three), so their pole is something to aim for.
-const QUALI_PACE = { easy: 0.865, medium: 0.905, hard: 0.968 };
+// (v59: the Hard rivals corner faster now, so their qualifying laps came down by themselves. Hard is 0.958, was 0.975:
+// a good lap by a driver who brakes for the corners is on the front row at most circuits, and a lap with GO held down
+// and the driving help on takes pole.)
+const QUALI_PACE = { easy: 0.865, medium: 0.905, hard: 0.958 };
 // One flying lap by a rival with nobody in the way: the very same sums that drive the rivals in a race (see driveRival),
 // run quickly round two laps. The second lap, started at full speed, is the one that is timed.
 function simLap(factor) {
@@ -1267,10 +1270,10 @@ function driveRival(r, dt) {
         chaseTo = x * x * (3 - 2 * x);
     }
     r.chase += (chaseTo - r.chase) * Math.min(1, dt / CHASE_EASE);
-    // BREAKAWAY (Hard only): a rival that leads the race, while the car behind it is another rival and not you, makes
-    // the most of its clear road: the same kind of lift as the chase (top speed and push only, never grip, eased in and
-    // out), and it stops the moment you are the car in second place. So the longer you are held up in the pack, the
-    // further the leader gets away; and from second place the fight for the lead is a fair one.
+    // BREAKAWAY (Hard only): in the first minute of the race a rival that leads, while the car behind it is another
+    // rival and not you, makes the most of its clear road: the same kind of lift as the chase (top speed and push
+    // only, never grip, eased in and out), and it stops the moment you are the car in second place, and for good
+    // after a minute (awayFor). So a start from the back costs a little; from second place it is a fair fight.
     r.away += ((race.away === r && go && !atPits && r.finished == null && !window.__noJeopardy ? 1 : 0) - r.away) * Math.min(1, dt / CHASE_EASE);
     const lift = Math.max((CHASE[difficulty] || 0) * r.chase, rivAway * r.away);
     // (its own boost and the chase do not add up: the bigger of the two counts, so its top speed never goes past the cap)
@@ -2548,8 +2551,8 @@ function orderTick() {
     for (let i = 0; i < n; i++) raw[i].rank = i;
     // (JEOPARDY: whoever leads, if that is one of you, is chased by the car in second place, if that is a rival)
     race.chased = raw[0].isPlayer && raw[0].finished == null ? raw[0] : null; race.chaser = race.chased && raw[1] && !raw[1].isPlayer ? raw[1] : null;
-    // (BREAKAWAY, Hard only: a rival leading the race with another rival behind it, and not one of you. See driveRival)
-    race.away = rivAway && !raw[0].isPlayer && raw[0].finished == null && raw[1] && !raw[1].isPlayer && humans.some(h => h.finished == null) ? raw[0] : null;
+    // (BREAKAWAY, Hard only, the first minute: a rival leading the race with another rival behind it, and not one of you. See driveRival)
+    race.away = rivAway && race.raceTime < rivAwayFor && !raw[0].isPlayer && raw[0].finished == null && raw[1] && !raw[1].isPlayer && humans.some(h => h.finished == null) ? raw[0] : null;
     // every pair that is the other way round from the cards: note when that began (or forget it, if it has ended)
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const key = o[i].tk * n + o[j].tk; if (o[j].rank < o[i].rank) { if (!since[key]) since[key] = now; } else since[key] = 0; }
     // ... and swap the neighbours whose change has held long enough (again and again: a car can lose several places at once)

@@ -182,7 +182,7 @@ function pitNote(laps, on) {
 }
 // the set-up screen's "Where in the world": a small map of the country round the circuit, with a pin on it (see worldmap.js)
 // what Hard means (v59: the Hard rivals are a real test), said on the set-up screens
-FFV.HARD_NOTE = 'Hard is a real test: the rivals are as quick through the corners as you are, they race close together and they defend their places. Switch qualifying on to start near the front, and drive a clean race to win.';
+FFV.HARD_NOTE = 'Hard is a real test: the rivals are about as quick as a good driver, they defend their places and they fight back with their boosts. Switch qualifying on to start near the front, and drive a clean race to win.';
 function whereInTheWorld(info) {
     const W = FFV.worldMap; if (!W || !W.has(info.id)) return '';
     const [x, y] = W.at(info.id);

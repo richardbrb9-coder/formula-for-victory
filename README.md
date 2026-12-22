@@ -32,8 +32,8 @@ Once it's installed, open the game while online now and then to pick up new vers
   mast, above the rear wing, and the top edge and end plates of its rear wing are the same bright colour (yellow, or
   pink on a yellow, orange or very light car, as before). It shows from far away too. Looks only: nothing about how
   the cars drive or bump has changed.
-- **Hard is harder.** The Hard rivals now go through the corners about as fast as you can, race closer together,
-  cover the inside when you come up to pass, and keep a boost to fight back with. **Easy and Medium are exactly as
+- **Hard is harder.** The Hard rivals are now about as quick round a lap as a good driver who brakes for the corners.
+  They cover the inside when you come up to pass, and keep a boost to fight back with. **Easy and Medium are exactly as
   they were**, and so are your own car and the driving help. See "Tougher Hard" below.
 
 **Three small fixes (v58):**
@@ -684,38 +684,39 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
 
 ## Tougher Hard (v59, `RIVAL` and `HARD_CORNER` in `race.js`)
 
-Before v59 a driver who simply held GO with the driving help on won every Hard race, from pole or from the back, by
-about ten seconds over three laps (over twenty at Silverstone, Suzuka and Hungary). The rivals went through the
-corners far more slowly than your car can. Now:
+Before v59 a good driver won most Hard races from anywhere on the grid, and a driver who simply held GO with the
+driving help on won every one by about ten seconds. Now Hard is a close race for a good driver:
 
-- **Corner speed.** On Hard a rival uses more of its grip through the corners. How much is set circuit by circuit
-  (`HARD_CORNER`), measured so that the quickest rival's best lap is within about one per cent of a clean lap of
-  yours with the driving help on. A circuit that is not in the list uses 1.25 (0.96 between a street circuit's close
-  walls); **a new circuit should be given its own number**: race the test driver on Hard with
-  `__autopilot = 'steer'` and `__noJeopardy = true`, and pick the number at which the quickest rival's best lap is
-  just under one per cent slower than the test driver's. Down the straights the rivals are no faster than before.
-- **A closer field.** The gap in pace from the first rival to the last is half what it was, and their push out of
-  the corners is about the same as yours.
+- **Corner speed.** On Hard a rival uses a different share of its grip through the corners at each circuit
+  (`HARD_CORNER`, 0.87 to 1.08; it was 0.92 everywhere). Each number was found by racing: it is the one at which the
+  test driver that brakes for the corners itself, starting on pole, wins about half its races, by a second or less
+  either way. So Hard is about as hard at every circuit. A circuit that is not in the list uses 0.98 (0.9 between a
+  street circuit's close walls); **a new circuit should be given its own number**, found the same way (`__autopilot
+  = true`, pole, three seeds, and `__hardTune = { corner, tight }` to try numbers).
+- **Push.** Their push out of the corners is about the same as yours (it was 4% less).
 - **They defend.** Down a straight, a rival with you close behind and a little to one side moves over (at most
   1.4 m) to cover that side. Not between the close walls of a street circuit. It can also use a boost to stay ahead
   when you are right on its tail, and each rival has four boosts, not three.
-- **Breakaway.** While the leader is a rival and the car behind it is another rival (not you), the leader finds up
-  to 4% more top speed and push (`away`), eased in and out like the jeopardy chase. It stops the moment you are
-  second. So starting at the back costs you: the leader is getting away while you work through the pack.
-- **Qualifying.** The rivals qualify with the same cornering, so their laps are quicker; `QUALI_PACE.hard` came down
-  a little (0.975 to 0.968) so a clean lap of yours is still good for the front row.
+- **Breakaway.** In the first minute, while the leader is a rival and the car behind it is another rival (not you),
+  the leader finds 1% more top speed and push (`away`, `awayFor`), eased in and out like the jeopardy chase. It stops
+  the moment you are second. So a start from the back costs a second or so.
+- **Qualifying.** `QUALI_PACE.hard` is 0.958 (was 0.975): a good lap by a driver who brakes for the corners is on the
+  front row at most circuits, and a lap with GO held and the driving help on takes pole.
 - **What has not changed:** Easy and Medium (the same seeded races give the same results to the hundredth), your
-  car's speed, grip and brakes, what the driving help does, the weather, pit stops, bumps. The Extreme championship
-  uses the difficulty you choose for the season, so an Extreme season on Hard has the new Hard rivals.
+  car's speed, grip and brakes, what the driving help does, the weather, pit stops, bumps, and the gap in pace from
+  the first rival to the last. The Extreme championship uses the difficulty you choose for the season, so an Extreme
+  season on Hard has the new Hard rivals.
 - **Saved progress is untouched.** Records are your own lap and race times, so they stand. A "Tough cookie" trophy
   or a Hard medal already won stays won; winning them now takes more.
-- **How hard is it?** With the test driver holding GO and the driving help on (3 laps, 8 circuits, 3 races each):
-  from pole it won 24 of 24 before and 24 of 24 now, but by under 2 seconds and no longer by 11; from the back it
-  won 24 of 24 before and 8 of 24 now (it is usually second). A driver who brakes early for every corner used to win
-  most Hard races and now finishes well down at the fast circuits. If that is too much, the one number to turn down
-  is each circuit's `HARD_CORNER` (or `away` for starts from the back).
-- Testing: `window.__hardTune = { corner, tight, push, spread, guard, defend, away, pace, chase, boosts, quali }`
-  (any of them) before a race overrides the Hard numbers.
+- **How hard is it?** Three laps, 11 cars, 8 circuits, 3 races each, wins before v59 and now:
+  - the driver that brakes for the corners (driving help on): from pole 87% and now 62%; from the back 70% and now
+    20%, usually second or third within three seconds of the winner;
+  - the same driver 4% slower through the corners: from pole 50% and now 12%, on the podium a quarter of the time;
+  - GO held with the driving help on (the fastest way round): from pole 100% and still 100%, by 7 seconds and no
+    longer 11; from the back 100% and now 91%. Holding GO and letting the help brake is still much the quickest way
+    to drive, so Hard cannot be made close for both kinds of driver at once: it is set for the one that brakes.
+- Testing: `window.__hardTune = { corner, tight, push, spread, guard, defend, away, awayFor, pace, chase, boosts,
+  quali }` (any of them) before a race overrides the Hard numbers.
 
 ## The position tower (`buildTower`, `orderTick` in `race.js`)
 
