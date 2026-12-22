@@ -83,7 +83,10 @@ function dropBlob(m) { m.geometry.dispose(); m.material.map.dispose(); m.materia
 // Medium and Low: your own car only; the rivals keep the cheaper version, which costs a tablet less than their paint
 // did before the gloss was added.
 const fullGloss = isPlayer => isPlayer || quality === 'high';
-// the camera pod of a team's second car: a small block, and where it sits (on top of the car, just behind the driver's helmet)
+// the camera pod of a team's second car, and where it sits (on top of the car, just behind the driver's helmet).
+// v59: it was a small block, lower than the rear wing, so from behind (the usual view) the wing hid it. Now it is a
+// T-shaped camera on a short mast, its bar standing clear above the rear wing, and the rear wing's top edge and the tops
+// of its end plates wear the same bright colour: marks at the back of the car that can be told from a few cars away.
 function podPlace(model) {
     const root = model.farGroup || model.group, at = new THREE.Vector3(-0.45, 1.0, 0);
     root.updateMatrixWorld(true);
@@ -91,7 +94,32 @@ function podPlace(model) {
     const lid = model.farGroup && model.farGroup.children[model.farGroup.children.length - 1];
     if (lid) { at.copy(lid.position); at.x -= 0.44; at.y += 0.185; }
     else { box.setFromObject(root); at.set((box.min.x + box.max.x) / 2 - 0.3, box.max.y + 0.03, 0); }
-    return at;
+    // (the rear wing: the last 60 cm of the body, wheels left out. Its top, and how far out its end plates stand)
+    let wing = null;
+    if (model.farGroup) {
+        let x0 = 1e9, top = 0, half = 0;
+        const body = model.farGroup.children.filter(o => o.isMesh && o !== lid && o.position.lengthSq() === 0);
+        for (const o of body) { const P = o.geometry.attributes.position; for (let i = 0; i < P.count; i++) x0 = Math.min(x0, P.getX(i)); }
+        for (const o of body) { const P = o.geometry.attributes.position; for (let i = 0; i < P.count; i++) if (P.getX(i) < x0 + 0.6) top = Math.max(top, P.getY(i)); }
+        for (const o of body) { const P = o.geometry.attributes.position; for (let i = 0; i < P.count; i++) if (P.getX(i) < x0 + 0.6 && P.getY(i) > top - 0.15) half = Math.max(half, Math.abs(P.getZ(i))); }
+        if (top > 0.5 && half > 0.2) wing = { x0, top, half };
+    }
+    return { at, wing };
+}
+// the pod's shape, all in one piece: the mast and the bar of the camera, a bright strip along the rear wing's top edge, and a cap along the top of each end plate
+function podShape({ at, wing }) {
+    const top = Math.max(at.y + 0.25, wing ? wing.top + 0.22 : 0), parts = [[at.x, (at.y - 0.05 + top) / 2, 0, 0.16, top - at.y + 0.05, 0.05], [at.x, top + 0.07, 0, 0.3, 0.14, 0.7]];
+    if (wing) { parts.push([wing.x0 + 0.03, wing.top - 0.025, 0, 0.06, 0.08, wing.half * 2]); for (const side of [1, -1]) parts.push([wing.x0 + 0.29, wing.top - 0.1, side * (wing.half + 0.012), 0.56, 0.22, 0.05]); }
+    const pos = [], nor = [], idx = [];
+    for (const [x, y, z, l, h, w] of parts) {
+        const g = new THREE.BoxGeometry(l, h, w), P = g.attributes.position, Nn = g.attributes.normal, base = pos.length / 3;
+        for (let i = 0; i < P.count; i++) { pos.push(P.getX(i) + x, P.getY(i) + y, P.getZ(i) + z); nor.push(Nn.getX(i), Nn.getY(i), Nn.getZ(i)); }
+        for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i));
+        g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setIndex(idx);
+    return out;
 }
 function makeRacer(design, factor, isPlayer) {
     const model = createCar(design, { merge: true, lite: !isPlayer }), stats = carStats(design);   // rivals use the lighter build
@@ -113,11 +141,10 @@ function makeRacer(design, factor, isPlayer) {
         glow.geometry.userData.shared = true; glow.position.copy(model.group.userData.rainLight); glow.visible = false; glow.renderOrder = 2;
         model.group.add(glow); racer.glow = glow;
     }
-    // a team's SECOND car (twenty-two on the grid) carries a bright camera pod on top, behind the driver's head: how you tell team-mates apart
+    // a team's SECOND car (twenty-two on the grid) carries a bright T-shaped camera on top, behind the driver's head, and bright caps on its rear wing's end plates: how you tell team-mates apart (see podPlace)
     if (design.second && design.pod) {
-        const mat = new THREE.MeshStandardMaterial({ color: design.pod, roughness: 0.35, metalness: 0.1, emissive: design.pod, emissiveIntensity: 0.4 }), at = podPlace(model);
-        for (const root of [model.group, model.farGroup]) if (root) { const pod = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.13, 0.24), mat);   // (a shape of its own each: a crash can dent it)
-            pod.position.copy(at); root.add(pod); }
+        const mat = new THREE.MeshStandardMaterial({ color: design.pod, roughness: 0.35, metalness: 0.1, emissive: design.pod, emissiveIntensity: 0.4 }), where = podPlace(model);
+        for (const root of [model.group, model.farGroup]) if (root) root.add(new THREE.Mesh(podShape(where), mat));   // (a shape of its own each: a crash can dent it)
         racer.podMat = mat;
     }
     racer.far = farModel(model); holder.add(racer.far);   // (made before the springs go in, while every part is in its resting place)

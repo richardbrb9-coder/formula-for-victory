@@ -12,7 +12,7 @@ export function designFor(t, i) {
         livery: own ? own[0] : ['rally', 'endurance', 'gt'][i % 3], twoTone: own ? own[1] : d.twoTone, number: String(t.number), finish: ['gloss', 'metallic', 'gloss'][i % 3], tag: '' };
 }
 // i: an entry (see teams.js). From 11 up it is the team's SECOND car: the same paint, its own driver and number, the
-// helmet's colours the other way round, and a bright camera pod on top (pod: see makeRacer in race.js): yellow, or
+// helmet's colours the other way round, and a bright camera on top with a bright edge to the rear wing (pod: see podPlace in race.js): yellow, or
 // pink on a car whose paint is too near yellow, or too light, for yellow to show. So a child can tell team-mates apart.
 const rgb = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const PODS = ['#FFE600', '#FF2BD6'];
