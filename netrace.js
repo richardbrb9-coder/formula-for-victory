@@ -1,8 +1,15 @@
-// Formula for Victory: a race between two devices over Wi-Fi (the lobby is netlobby.js, the link is netlink.js).
+// Formula for Victory: a race between two, three or four devices over Wi-Fi (the lobby is netlobby.js, the link is
+// netlink.js).
 //
 // THE HOST RUNS THE RACE. Its device does the real driving, the rivals, the bumps, the pit stops, DRS and the timing,
-// exactly as in any other race. The friend's car is one more driver's seat on the host's device (see race.js), driven
-// by the steering and pedals the friend's device sends.
+// exactly as in any other race. Each friend's car is one more driver's seat on the host's device (see race.js), driven
+// by the steering and pedals that friend's device sends.
+//
+// A STAR, WITH THE HOST IN THE MIDDLE. Every joiner is linked to the host and to nobody else. What a joiner needs to
+// know about the other joiners (where their cars are, their pit stops, marks on their cars, that one has left, the
+// results) comes from the host, in the same packets and messages that tell it about the host's car and the rivals:
+// on a joiner's device every car but its own is a puppet, another person's or the computer's alike. What follows is
+// said of one joiner; it is the same for each of them.
 //
 // THE JOINER'S DEVICE sends what its driver is asking for about sixty times a second, each with a number and with how
 // long that frame lasted. The host drives the friend's car through the very same frames, with the very same driving
@@ -15,17 +22,18 @@
 // moves each one on along its own heading by its own speed for that tenth of a second: the cars glide instead of
 // jumping, and the gaps to them are still the true ones, which matters when you are tucked in behind one.
 //
-// Packets are small blocks of numbers (about 215 bytes for the whole field, 10 to 22 for the controls). The lobby,
+// Packets are small blocks of numbers (about 215 bytes for the whole field, to each joiner, however many there are;
+// 10 to 22 for the controls). The lobby,
 // the start, pit stops, bumps to hear and the results go by the "sure" channel as small objects. Nothing typed by a
 // child is ever sent: a driver is only ever a team's number in the list.
-export const PROTO = 3;                  // (both devices must speak the same version: see netlobby.js)
+export const PROTO = 4;                  // (every device must speak the same version: see netlobby.js)
 const SNAP_MS = 31;                      // the host sends where the cars are about 30 times a second
 const BEHIND = 0.1;                      // seconds behind the newest news that the joiner draws the other cars
 const CAR = 17, HEAD = 28;               // bytes for each car, and at the front of each block
-const STARVED = 0.25;                    // seconds without the friend's controls before the computer drives their car
-const GONE_MS = 3000;                    // no word at all from the other device for this long: it has gone
+const STARVED = 0.25;                    // seconds without a friend's controls before the computer drives their car
+const GONE_MS = 3000;                    // no word at all from another device for this long: it has gone
 const AWAY_MS = 60000;                   // a friend whose screen has turned off is given this long to come back
-const LOAD_MS = 45000;                   // how long the two may take to build the circuit
+const LOAD_MS = 45000;                   // how long the devices may take to build the circuit
 const EASE = 0.12;                       // seconds over which a difference with the host is eased away
 const SNAP_AT = 6;                       // metres: further out than this and the car is simply put where the host has it
 const newer = (a, b) => ((a - b) & 0xffff) > 0 && ((a - b) & 0xffff) < 0x8000;   // (packet numbers go round after 65,535)
@@ -37,23 +45,37 @@ const num = x => typeof x === 'number' && isFinite(x) ? x : 0;
 const markOf = e => e.fresh ? { fresh: true } : { lx: clamp(num(e.lx), -1, 1), lz: clamp(num(e.lz), -1, 1), sev: clamp(num(e.sev), 0, 1), seed: num(e.seed) >>> 0,
     scuff: !!e.scuff, dent: !!e.dent, part: Number.isInteger(e.part) && e.part >= -2 && e.part < 64 ? e.part : -1 };
 
-// o: { host, link, on (the link's listeners, set here), teams: [the host's team, the joiner's], rivals: [nine teams,
-//      front of the grid first], grid: [the host's grid box, the joiner's], end(why) }
-// why: 'done' (left after the flag), 'quit' (you left), 'host-left', 'friend-slow', 'lost'.
+// o: { host, teams: [every driver's team, the host's first], rivals: [the computer's drivers' teams, front of the grid
+//      first], grid: [each driver's grid box, in the same order as teams], me: which of the drivers this device's own
+//      is (0 on the host's device), end(why),
+//      and, joining: link, on (the link to the host, and its listeners, set here);
+//           hosting: peers: [{ link, on }], one for each friend, in the order of teams from the second on }
+// why: 'done' (left after the flag), 'quit' (you left), 'host-left', 'friend-left' or 'friends-left', 'friend-slow' or
+//      'friends-slow', 'too-slow', 'lost'.
 export function makeRace(o) {
-    const { link, on } = o, host = !!o.host;
-    link.patient = true;   // (from here this file decides when the other device has gone: see netlink.js)
+    const host = !!o.host, P = o.teams.length, me = host ? 0 : o.me, link = host ? null : o.link, on = host ? null : o.on;
+    // THE HOST'S FRIENDS: one for each, with everything the host keeps about that friend's link and their car.
+    //   k: their car's place among the drivers (1, 2 or 3: the host's own is 0); q: their controls, waiting to be driven
+    //   ({ seq, dt, inp, drs, flags }); ready: their device has built the circuit; gone: they have left
+    const peers = host ? o.peers.map((p, i) => ({ link: p.link, on: p.on, k: i + 1, q: [], lastQ: -1, ack: 0, debt: 0, need: 0, resync: 0, drs: 0, lastInp: null, starved: false,
+        ready: false, lastIn: 0, awayUntil: 0, gone: false, lag: 0 })) : [];
+    for (const l of host ? peers.map(p => p.link) : [link]) l.patient = true;   // (from here this file decides when another device has gone: see netlink.js)
     let api = null, closed = false, over = false, why = null;
     const now = () => performance.now();
     const stats = { snaps: 0, snapBytes: 0, t0: 0, inputs: 0, inputBytes: 0, err: [], hard: 0, rtt: 0, lead: 0, late: 0, debt: 0, starved: 0, gap: [] };
+    const all = m => { for (const p of peers) if (!p.gone) p.link.send(m); };   // (the host, to every friend still in the race)
     const net = {
-        host, teams: o.teams.slice(), rivals: o.rivals.slice(), grid: o.grid.slice(), mine: host ? o.grid.slice() : [o.grid[1]],
+        host, me, players: P, teams: o.teams.slice(), rivals: o.rivals.slice(), grid: o.grid.slice(), mine: host ? o.grid.slice() : [o.grid[me]],
+        // (joining: the other drivers, in the order this device lists them after its own: the host's first)
+        others: host ? [] : o.teams.map((_, k) => k).filter(k => k !== me),
         attach(a) { api = a; stats.t0 = now(); },
         get closed() { return closed; },
-        left(finished) { if (!over && !closed) link.send({ t: 'bye' }); shut(); if (o.end) o.end(why || (finished ? 'done' : 'quit')); },
+        left(finished) { if (!over && !closed) { if (host) all({ t: 'bye' }); else link.send({ t: 'bye' }); } shut(); if (o.end) o.end(why || (finished ? 'done' : 'quit')); },
         stats
     };
-    function shut() { if (closed) return; closed = true; on.message = on.data = on.close = null; setTimeout(() => link.close(), 200); }   // (a moment for the goodbye to go)
+    // one link is finished with (a moment for the goodbye to go)
+    const hang = (l, n) => { n.message = n.data = n.close = null; setTimeout(() => l.close(), 200); };
+    function shut() { if (closed) return; closed = true; if (host) { for (const p of peers) if (!p.hung) { p.hung = true; hang(p.link, p.on); } } else hang(link, on); }
     // the other device has gone, or cannot go on: back to the menus, with a kind word (see netlobby.js)
     function stop(reason) { if (closed) return; why = reason; if (api) api.leave(); else { shut(); if (o.end) o.end(reason); } }
 
@@ -61,123 +83,162 @@ export function makeRace(o) {
     //  THE HOST'S SIDE
     // =====================================================================
     if (host) {
-        const q = [];                                   // the friend's controls, waiting to be driven: { seq, dt, inp, drs, flags }
-        let lastQ = -1, ack = 0, debt = 0, need = 0, resync = 0, drs = 0, lastInp = null, starved = false;
-        let selfReady = false, friendReady = false, begun = false, readyAt = 0, lastIn = now(), awayUntil = 0, gone = false, snapSeq = 0, lastSnap = 0;
-        const seat = () => api.seats[1];
-        on.data = buf => {
-            if (!api || buf.byteLength < 4) return;
-            const v = new DataView(buf); if (v.getUint8(0) !== 2) return;
-            lastIn = now(); stats.inputs++; stats.inputBytes += buf.byteLength;
-            const flags = v.getUint8(1), d = v.getUint8(2), n = Math.min(v.getUint8(3), (buf.byteLength - 4) / 6 | 0);
-            for (let i = n - 1; i >= 0; i--) {          // (each packet repeats the last few frames, oldest last, in case one was lost)
-                const at = 4 + i * 6, seq = v.getUint16(at, true); if (lastQ >= 0 && !newer(seq, lastQ)) continue;
-                const one = { seq, dt: clamp(v.getUint8(at + 2), 1, 200) / 4000, inp: api.controls(v.getInt8(at + 3) / 127, v.getUint8(at + 4) / 255, v.getUint8(at + 5) / 255), drs: d, flags };
-                // (frames lost for good: the car has been driven through that time already, on what it was doing before)
-                if (lastQ >= 0) for (let lost = ((seq - lastQ) & 0xffff) - 1; lost > 0 && lost < 30; lost--) q.push({ ...one, seq: (seq - lost) & 0xffff });
-                q.push(one); lastQ = seq;
-            }
-            if (q.length > 240) q.splice(0, q.length - 240);   // (nothing is driving the car just now, on the podium say: only the newest few seconds are kept)
-        };
-        on.message = m => {
-            if (!api || gone) return;
-            if (m.t === 'ready') friendReady = true;
-            else if (m.t === 'pit' && Number.isInteger(m.i)) api.pitTap(seat(), m.i);
-            else if (m.t === 'away') { awayUntil = m.on ? now() + AWAY_MS : 0; lastIn = now(); }   // (back again: their controls have three seconds to start arriving)
-            else if (m.t === 'bye') friendLeft();
-        };
-        on.close = () => friendLeft();
-        function friendLeft() {
-            if (gone || closed) return; gone = true;
-            if (over || !api || !api.race) { shut(); return; }
-            if (!begun) { stop('friend-left'); return; }
-            api.friendGone(); api.say('Your friend has left the race', 3200);   // (the computer drives their car from here: see friendGone in race.js)
-            shut();
+        let selfReady = false, begun = false, readyAt = 0, snapSeq = 0, lastSnap = 0;
+        const seat = p => api.seats[p.k];
+        for (const p of peers) {
+            p.lastIn = now();
+            p.on.data = buf => {
+                if (!api || p.gone || buf.byteLength < 4) return;
+                const v = new DataView(buf); if (v.getUint8(0) !== 2) return;
+                p.lastIn = now(); stats.inputs++; stats.inputBytes += buf.byteLength;
+                const flags = v.getUint8(1), d = v.getUint8(2), n = Math.min(v.getUint8(3), (buf.byteLength - 4) / 6 | 0), q = p.q;
+                for (let i = n - 1; i >= 0; i--) {          // (each packet repeats the last few frames, oldest last, in case one was lost)
+                    const at = 4 + i * 6, seq = v.getUint16(at, true); if (p.lastQ >= 0 && !newer(seq, p.lastQ)) continue;
+                    const one = { seq, dt: clamp(v.getUint8(at + 2), 1, 200) / 4000, inp: api.controls(v.getInt8(at + 3) / 127, v.getUint8(at + 4) / 255, v.getUint8(at + 5) / 255), drs: d, flags };
+                    // (frames lost for good: the car has been driven through that time already, on what it was doing before)
+                    if (p.lastQ >= 0) for (let lost = ((seq - p.lastQ) & 0xffff) - 1; lost > 0 && lost < 30; lost--) q.push({ ...one, seq: (seq - lost) & 0xffff });
+                    q.push(one); p.lastQ = seq;
+                }
+                if (q.length > 240) q.splice(0, q.length - 240);   // (nothing is driving the car just now, on the podium say: only the newest few seconds are kept)
+            };
+            p.on.message = m => {
+                if (p.gone) return;
+                if (m.t === 'bye') { friendLeft(p); return; }
+                if (m.t === 'ready') { p.ready = true; return; }
+                if (!api) return;
+                if (m.t === 'pit' && Number.isInteger(m.i)) api.pitTap(seat(p), m.i);
+                else if (m.t === 'away') { p.awayUntil = m.on ? now() + AWAY_MS : 0; p.lastIn = now(); }   // (back again: their controls have three seconds to start arriving)
+            };
+            p.on.close = () => friendLeft(p);
         }
-        const meta = p => { const s = seat(); s.help = !!(p.flags & 1); if (!starved) s.auto = p.flags & 2 ? (p.flags & 4 ? 'steer' : true) : false; if (p.drs !== drs) { const k = (p.drs - drs) & 255; drs = p.drs; if (k < 8) api.boost(s); } };
+        // A friend has left (they said goodbye, their link closed, or nothing has been heard from them). The computer
+        // drives their car from here (see friendGone in race.js), the race goes on for everyone else, and the others
+        // are told. Only when the LAST friend has gone before the lights is the race called off.
+        function friendLeft(p) {
+            if (p.gone || closed) return; p.gone = true;
+            if (!p.hung) { p.hung = true; hang(p.link, p.on); }
+            const last = peers.every(x => x.gone);
+            if (over || !api || !api.race) { if (last) shut(); return; }
+            if (!begun && last) { stop(P > 2 ? 'friends-left' : 'friend-left'); return; }
+            api.friendGone(p.k); all({ t: 'left', k: p.k });
+            if (begun) api.say(P > 2 ? 'A friend has left the race' : 'Your friend has left the race', 3200);
+            if (last) shut();
+        }
+        const meta = (p, f) => { const s = seat(p); s.help = !!(f.flags & 1); if (!p.starved) s.auto = f.flags & 2 ? (f.flags & 4 ? 'steer' : true) : false; if (f.drs !== p.drs) { const k = (f.drs - p.drs) & 255; p.drs = f.drs; if (k < 8) api.boost(s); } };
+        // one friend's car, driven through the frames their device has sent. Each frame of ours it is driven on by
+        // about one frame's worth; if their next frame has not arrived yet it carries on with what it was doing,
+        // and that time is taken off when the frame does come (debt), so the two devices never drift apart.
+        function driveOne(p, dt) {
+            const s = seat(p), q = p.q; p.lag = 0; if (p.gone) { api.drive(s, dt, p.lastInp || api.controls(0, 0, 0)); return; }
+            if (!p.lastInp) p.lastInp = api.controls(0, 0, 0);
+            let waiting = 0; for (const f of q) waiting += f.dt;
+            if (p.starved) {
+                if (!q.length) { api.drive(s, dt, p.lastInp); return; }
+                // (they are back: start again from their newest frame, and tell their device to take our word for where the car is)
+                const f = q[q.length - 1]; q.length = 0; p.drs = f.drs; p.ack = f.seq; p.lastInp = f.inp; p.debt = p.need = 0; p.starved = false; s.away = false; p.resync = (p.resync + 1) & 255;
+                meta(p, f); return;
+            }
+            if (waiting > 0.3) { const f = q[q.length - 1]; q.length = 0; q.push(f); p.debt = 0; p.resync = (p.resync + 1) & 255; }   // (a burst after a hold-up: only the newest matters)
+            // (kept in step with their clock, gently: a little slower after running out, until a frame is in hand again;
+            // a little quicker if several are waiting)
+            p.need += dt * (p.debt > 0.002 ? 0.95 : waiting > 0.05 ? 1.05 : 1);
+            while (p.need > 0) {
+                if (!q.length) {
+                    if (p.need < 0.002) break;
+                    if (p.debt > STARVED) { p.starved = true; stats.starved++; s.away = true; s.auto = true; p.need = 0; break; }
+                    api.drive(s, p.need, p.lastInp); p.debt += p.need; p.need = 0; break;
+                }
+                const f = q.shift(); meta(p, f); p.lastInp = f.inp; p.ack = f.seq;
+                if (p.debt >= f.dt - 1e-6) { p.debt -= f.dt; continue; }
+                const d = f.dt - p.debt; p.debt = 0; api.drive(s, d, f.inp); p.need -= d;
+            }
+            if (p.k === 1) stats.debt = p.debt;
+            p.lag = p.need;   // (how far this car is behind the host's own clock; ahead of it, if less than nothing: see send)
+        }
         Object.assign(net, {
-            ready() { selfReady = true; readyAt = now(); api.note('<b>Get ready!</b><span>Waiting for your friend’s game…</span>'); },
+            ready() {
+                selfReady = true; readyAt = now(); api.note(`<b>Get ready!</b><span>Waiting for your friend${P > 2 ? 's’ games' : '’s game'}…</span>`);
+                for (const p of peers) if (p.gone) api.friendGone(p.k);   // (a friend who left while this device was building the circuit)
+            },
             tick() {
                 const t = now(), race = api.race; if (!race || closed) return;
                 if (!begun) {
-                    if (selfReady && friendReady) { begun = true; lastIn = t; api.begin(); }
-                    else if (selfReady && t - readyAt > LOAD_MS) { stop('friend-slow'); return; }
-                } else if (!gone && !over && !race.paused && t - lastIn > GONE_MS && t > awayUntil) { friendLeft(); return; }
-                if (t - lastSnap > 200) send();   // (while nothing is moving: paused, or waiting for the lights. So the other device knows we are still here)
-            },
-            // the friend's car, driven through the frames their device has sent. Each frame of ours it is driven on by
-            // about one frame's worth; if their next frame has not arrived yet it carries on with what it was doing,
-            // and that time is taken off when the frame does come (debt), so the two devices never drift apart.
-            driveFriend(dt) {
-                const s = seat(); if (gone) { api.drive(s, dt, lastInp || api.controls(0, 0, 0)); return; }
-                if (!lastInp) lastInp = api.controls(0, 0, 0);
-                const waiting = q.reduce((a, p) => a + p.dt, 0);
-                if (starved) {
-                    if (!q.length) { api.drive(s, dt, lastInp); return; }
-                    // (they are back: start again from their newest frame, and tell their device to take our word for where the car is)
-                    const p = q[q.length - 1]; q.length = 0; drs = p.drs; ack = p.seq; lastInp = p.inp; debt = need = 0; starved = false; s.away = false; resync = (resync + 1) & 255;
-                    meta(p); return;
-                }
-                if (waiting > 0.3) { const p = q[q.length - 1]; q.length = 0; q.push(p); debt = 0; resync = (resync + 1) & 255; }   // (a burst after a hold-up: only the newest matters)
-                // (kept in step with their clock, gently: a little slower after running out, until a frame is in hand again;
-                // a little quicker if several are waiting)
-                need += dt * (debt > 0.002 ? 0.95 : waiting > 0.05 ? 1.05 : 1);
-                while (need > 0) {
-                    if (!q.length) {
-                        if (need < 0.002) break;
-                        if (debt > STARVED) { starved = true; stats.starved++; s.away = true; s.auto = true; need = 0; break; }
-                        api.drive(s, need, lastInp); debt += need; need = 0; break;
+                    const here = peers.filter(p => !p.gone);
+                    if (selfReady && here.every(p => p.ready)) { begun = true; for (const p of here) p.lastIn = t; api.begin(); }
+                    else if (selfReady && t - readyAt > LOAD_MS) {
+                        // (nobody else is ready: the race is called off. Somebody is: it begins without the ones who are not,
+                        // and they are told why)
+                        if (!here.some(p => p.ready)) { stop(P > 2 ? 'friends-slow' : 'friend-slow'); return; }
+                        for (const p of here) if (!p.ready) { p.link.send({ t: 'slow' }); friendLeft(p); }
                     }
-                    const p = q.shift(); meta(p); lastInp = p.inp; ack = p.seq;
-                    if (debt >= p.dt - 1e-6) { debt -= p.dt; continue; }
-                    const d = p.dt - debt; debt = 0; api.drive(s, d, p.inp); need -= d;
-                }
-                stats.debt = debt;
+                } else if (!over && !race.paused) { for (const p of peers) if (!p.gone && t - p.lastIn > GONE_MS && t > p.awayUntil) friendLeft(p); }
+                if (closed) return;
+                if (t - lastSnap > 200) send();   // (while nothing is moving: paused, or waiting for the lights. So the other devices know we are still here)
             },
+            driveFriend(dt) { for (const p of peers) driveOne(p, dt); },
             afterStep() { if (now() - lastSnap >= SNAP_MS) send(); },
-            paused(on) { link.send({ t: 'pause', on: !!on }); },
+            paused(on) { all({ t: 'pause', on: !!on }); },
             away() {}, boost() {}, pitTap() {}, driveOwn() {}, placeOthers() {},
-            // a mark on a car (damage.js's own record of it), for the friend's device to make too
-            hit(ev) { if (gone) return; const f = api.field; link.send({ t: 'hit', k: ev.k, by: ev.colour ? f.findIndex(c => c.design.paint === ev.colour) : -1, e: ev.fresh ? { fresh: true } : { lx: ev.lx, lz: ev.lz, sev: ev.sev, seed: ev.seed, scuff: ev.scuff, dent: ev.dent, part: ev.part } }); },
-            // a bump the friend's car was in, for them to hear and feel (c: their car; other: what it touched)
+            // a mark on a car (damage.js's own record of it), for every friend's device to make too
+            hit(ev) { const f = api.field; all({ t: 'hit', k: ev.k, by: ev.colour ? f.findIndex(c => c.design.paint === ev.colour) : -1, e: ev.fresh ? { fresh: true } : { lx: ev.lx, lz: ev.lz, sev: ev.sev, seed: ev.seed, scuff: ev.scuff, dent: ev.dent, part: ev.part } }); },
+            // a bump a friend's car was in, for that friend to hear and feel (c: their car; other: what it touched)
             bump(closing, nose, c, other) {
-                if (gone) return;
+                const p = peers[api.field.indexOf(c) - 1]; if (!p || p.gone) return;
                 const fx = Math.cos(c.heading), fz = -Math.sin(c.heading), tx = other.x - c.x, tz = other.z - c.z;
-                link.send({ t: 'bump', c: +closing.toFixed(1), n: nose ? 1 : 0, p: +clamp((tz * fx - tx * fz) / Math.max(1.5, Math.hypot(tx, tz)), -0.8, 0.8).toFixed(2) });
+                p.link.send({ t: 'bump', c: +closing.toFixed(1), n: nose ? 1 : 0, p: +clamp((tz * fx - tx * fz) / Math.max(1.5, Math.hypot(tx, tz)), -0.8, 0.8).toFixed(2) });
             },
-            results(rows) { over = true; if (!gone) link.send({ t: 'results', rows: rows.map(r => ({ k: r.k, total: r.total, best: r.best, laps: r.laps, m: r.missed ? 1 : 0 })) }); }   // (m: finished with a pit stop never made)
+            results(rows) { over = true; all({ t: 'results', rows: rows.map(r => ({ k: r.k, total: r.total, best: r.best, laps: r.laps, m: r.missed ? 1 : 0 })) }); }   // (m: finished with a pit stop never made)
         });
-        // where every car is, in one small block of numbers
+        // where every car is, in one small block of numbers. The cars are the same for everyone; the front of the block
+        // is each friend's own (the last of their frames that was driven, and what only the host decides about their car),
+        // so it is filled in again for each of them. Whatever the number of friends, each is sent 215 bytes.
+        // A FRIEND'S CAR, AS THE OTHER FRIENDS ARE TOLD OF IT. A friend's car is driven through that friend's own frames,
+        // whole ones, so at any moment it is up to a frame ahead of the host's clock or a little behind it (lag), and
+        // which changes from one frame to the next: looked at 30 times a second it would seem to hop, by as much as a
+        // metre at speed. So the others are told where it is at the host's own moment: moved along its heading by its
+        // speed for that fraction of a frame. Its own driver is told where it really is, to set against their own driving.
         let out = null, outV = null;
         function send() {
-            const race = api.race, f = api.field; if (!race || gone || closed || !f.length) return;
+            const race = api.race, f = api.field; if (!race || closed || !f.length) return;
             if (!out || out.byteLength !== HEAD + CAR * f.length) { out = new ArrayBuffer(HEAD + CAR * f.length); outV = new DataView(out); }   // (one block, filled again each time: sending copies it)
-            const buf = out, v = outV, me = f[1], t = now();
+            const buf = out, v = outV, t = now();
             lastSnap = t; snapSeq = (snapSeq + 1) & 0xffff;
-            v.setUint8(0, 1); v.setUint8(1, Math.max(0, PHASES.indexOf(race.phase)) | (race.paused ? 4 : 0) | (starved ? 8 : 0));
+            v.setUint8(0, 1);
             v.setUint16(2, snapSeq, true); v.setFloat32(4, race.t, true); v.setFloat32(8, race.raceTime, true);
-            v.setUint16(12, ack, true); v.setUint8(14, clamp(Math.round(debt * 1000), 0, 255)); v.setUint8(15, resync);
             v.setUint8(16, race.limit == null ? 255 : clamp(Math.ceil(race.limit - race.raceTime), 0, 254));
-            v.setUint8(17, clamp(me.boosts | 0, 0, 15) | (clamp(me.pitDone | 0, 0, 3) << 4) | (me.pit ? 128 : 0));   // (bits 4 and 5: how many of its pit stops the friend's car has made, as the host counts them)
-            v.setUint8(18, clamp(Math.round((me.boostT || 0) * 20), 0, 255)); v.setUint8(19, f.length);
-            v.setFloat32(20, me.heading, true); v.setFloat32(24, me.v, true);
+            v.setUint8(19, f.length);
             for (let k = 0, at = HEAD; k < f.length; k++, at += CAR) {
-                const c = f[k];
-                v.setFloat32(at, c.x, true); v.setFloat32(at + 4, c.z, true);
+                const c = f[k], p = k > 0 && k < P ? peers[k - 1] : null, on = p && !p.gone && !c.pit ? clamp(p.lag, -0.05, 0.05) * c.v : 0;
+                v.setFloat32(at, c.x + Math.cos(c.heading) * on, true); v.setFloat32(at + 4, c.z - Math.sin(c.heading) * on, true);
                 v.setInt16(at + 8, Math.round(wrap(c.heading) / Math.PI * 32767), true); v.setInt16(at + 10, clamp(Math.round(c.v * 100), -32768, 32767), true);
                 v.setInt8(at + 12, clamp(Math.round(c.steer * 200), -127, 127));
                 v.setUint8(at + 13, ((c.brakeLamp || 0) & 3) | (c.boostOn ? 4 : 0) | (c.finished != null ? 8 : 0) | (c.pit ? 16 : 0));
                 v.setInt8(at + 14, clamp(c.lap, -1, 120)); v.setUint16(at + 15, c.idx, true);
             }
-            link.sendFast(buf); stats.snaps++; stats.snapBytes += buf.byteLength;
+            const phase = Math.max(0, PHASES.indexOf(race.phase)) | (race.paused ? 4 : 0);
+            for (const p of peers) {
+                if (p.gone) continue;
+                const c = f[p.k], at = HEAD + CAR * p.k, sx = v.getFloat32(at, true), sz = v.getFloat32(at + 4, true);
+                v.setFloat32(at, c.x, true); v.setFloat32(at + 4, c.z, true);   // (their own car: where it really is)
+                v.setUint8(1, phase | (p.starved ? 8 : 0));
+                v.setUint16(12, p.ack, true); v.setUint8(14, clamp(Math.round(p.debt * 1000), 0, 255)); v.setUint8(15, p.resync);
+                v.setUint8(17, clamp(c.boosts | 0, 0, 15) | (clamp(c.pitDone | 0, 0, 3) << 4) | (c.pit ? 128 : 0));   // (bits 4 and 5: how many of its pit stops this friend's car has made, as the host counts them)
+                v.setUint8(18, clamp(Math.round((c.boostT || 0) * 20), 0, 255));
+                v.setFloat32(20, c.heading, true); v.setFloat32(24, c.v, true);
+                p.link.sendFast(buf); stats.snaps++; stats.snapBytes += buf.byteLength;
+                v.setFloat32(at, sx, true); v.setFloat32(at + 4, sz, true);
+            }
         }
+        net.links = () => peers.map(p => ({ k: p.k, gone: p.gone, ready: p.ready, starved: p.starved, debt: p.debt, ...p.link.stats }));   // testing only
         return net;
     }
 
     // =====================================================================
     //  THE JOINER'S SIDE
     // =====================================================================
-    const toMine = k => k === 0 ? 1 : k === 1 ? 0 : k;   // (the host lists its own car first, then yours; this device lists yours first)
+    // (the host lists its own car first, then each friend's in turn, then the rivals; this device lists yours first, then
+    // the others in the host's order)
+    const toMine = k => k === me ? 0 : k < me ? k + 1 : k;
     const snaps = [];                                    // the last few blocks from the host, oldest first
     const spare = [];                                    // (blocks finished with, kept to be filled again: no new ones thirty times a second)
     const blank = n => { const o = spare.pop(); if (o && o.x.length >= n) return o;
@@ -222,11 +283,11 @@ export function makeRace(o) {
         }
         if (stale) { let at = snaps.length; while (at > 0 && newer(snaps[at - 1].sn, sn)) at--; snaps.splice(at, 0, s); if (snaps.length > 16) spare.push(snaps.shift()); return; }
         snaps.push(s); if (snaps.length > 16) spare.push(snaps.shift());
-        if (s.phase >= 1 && n > 1) agree(s, t);
+        if (s.phase >= 1 && n > me) agree(s, t);
     };
     // The host's word on this device's own car, set against where this device had it after the same frame.
     function agree(s, t) {
-        const me = api.humans[0]; if (!me) return;
+        const car = api.humans[0]; if (!car) return;
         if (lastAck >= 0 && !newer(s.ack, lastAck) && s.resync === lastResync) return;
         const first = lastResync < 0, jump = !first && s.resync !== lastResync; lastAck = s.ack; lastResync = s.resync;
         const i = hist.findIndex(e => e.seq === s.ack); if (i < 0) return;
@@ -241,21 +302,21 @@ export function makeRace(o) {
         // (the host may have driven the car a little past that frame while it waited for the next: s.debt seconds)
         let a = hist[i], b = a, u = 0; const at = a.ts + s.debt;
         for (let k = i; k < hist.length - 1 && hist[k].ts < at; k++) { a = hist[k]; b = hist[k + 1]; u = clamp((at - a.ts) / Math.max(1e-6, b.ts - a.ts), 0, 1); }
-        const e = { x: s.x[1] - (a.x + (b.x - a.x) * u), z: s.z[1] - (a.z + (b.z - a.z) * u), h: wrap(s.myH - (a.h + wrap(b.h - a.h) * u)), v: s.myV - (a.v + (b.v - a.v) * u) };
+        const e = { x: s.x[me] - (a.x + (b.x - a.x) * u), z: s.z[me] - (a.z + (b.z - a.z) * u), h: wrap(s.myH - (a.h + wrap(b.h - a.h) * u)), v: s.myV - (a.v + (b.v - a.v) * u) };
         const far = Math.hypot(e.x, e.z);
         stats.err.push(far); if (stats.err.length > 900) stats.err.shift();
-        if (jump || far > SNAP_AT) { move(me, e); pend = null; stats.hard++; api.locate(me, true); }
+        if (jump || far > SNAP_AT) { move(car, e); pend = null; stats.hard++; api.locate(car, true); }
         else pend = far < 0.02 && Math.abs(e.h) < 0.002 && Math.abs(e.v) < 0.05 ? null : e;
         // what only the host decides: how much DRS is left, a pit stop, the lap, the flag
-        const mine = s.flags[1];
-        odd.boosts = me.boosts === s.boosts ? 0 : odd.boosts + 1; if (odd.boosts > 15) { me.boosts = s.boosts; odd.boosts = 0; }
-        if (me.boostT > 0.3 && s.boostT === 0 && odd.boosts > 6) me.boostT = 0;
-        odd.pit = !!me.pit === s.pit ? 0 : odd.pit + 1;
-        if (odd.pit > 25) { odd.pit = 0; if (s.pit) { move(me, e); pend = null; api.locate(me, true); api.pitNow(); } else api.pitOff(); }
-        odd.lap = me.lap === s.lap[1] ? 0 : odd.lap + 1; if (odd.lap > 30) { me.lap = s.lap[1]; odd.lap = 0; }
+        const mine = s.flags[me];
+        odd.boosts = car.boosts === s.boosts ? 0 : odd.boosts + 1; if (odd.boosts > 15) { car.boosts = s.boosts; odd.boosts = 0; }
+        if (car.boostT > 0.3 && s.boostT === 0 && odd.boosts > 6) car.boostT = 0;
+        odd.pit = !!car.pit === s.pit ? 0 : odd.pit + 1;
+        if (odd.pit > 25) { odd.pit = 0; if (s.pit) { move(car, e); pend = null; api.locate(car, true); api.pitNow(); } else api.pitOff(); }
+        odd.lap = car.lap === s.lap[me] ? 0 : odd.lap + 1; if (odd.lap > 30) { car.lap = s.lap[me]; odd.lap = 0; }
         // (how many pit stops this car has made decides whether its tyres are worn: the host's count is the one that stands)
-        odd.done = me.pitDone === s.done ? 0 : odd.done + 1; if (odd.done > 20) { api.pitDone(s.done); odd.done = 0; }
-        if ((mine & 8) && me.finished == null) api.home();
+        odd.done = car.pitDone === s.done ? 0 : odd.done + 1; if (odd.done > 20) { api.pitDone(s.done); odd.done = 0; }
+        if ((mine & 8) && car.finished == null) api.home();
     }
     // move the car (and this device's memory of where it has been) by a difference
     function move(c, e, k = 1) {
@@ -264,6 +325,7 @@ export function makeRace(o) {
         for (const p of hist) { p.x += dx; p.z += dz; p.h += dh; p.v += dv; }
     }
     on.message = m => {
+        if (m.t === 'slow') { if (!over) stop('too-slow'); return; }   // (the race began without this device: it took too long to build the circuit)
         if (!api) return;
         if (m.t === 'pause') api.hostPaused(!!m.on);
         else if (m.t === 'bump') api.felt(clamp(num(m.c), 0, 40), !!m.n, clamp(num(m.p), -1, 1));
@@ -275,6 +337,7 @@ export function makeRace(o) {
             const time = x => typeof x === 'number' && isFinite(x) && x >= 0 ? x : null;
             over = true; api.results(rows.map(r => ({ k: toMine(r.k), total: time(r.total), best: time(r.best), laps: Array.isArray(r.laps) ? r.laps.slice(0, 20).map(time).filter(x => x != null) : [], missed: r.m === 1 })));
         }
+        else if (m.t === 'left' && Number.isInteger(m.k) && m.k > 0 && m.k < P && m.k !== me) api.friendLeft(toMine(m.k));   // (another friend has gone: the computer has their car)
         else if (m.t === 'bye') { if (!over) stop('host-left'); }
     };
     on.close = () => { if (!over) stop('host-left'); };
@@ -311,11 +374,11 @@ export function makeRace(o) {
         // This device's own car: driven here and now by what the driver is asking for, rounded to the very numbers
         // that are sent, through a frame of the very length that is sent. The host then works out the same car.
         driveOwn(dt) {
-            const s = api.seats[0], me = api.humans[0];
-            if (pend) { const k = 1 - Math.exp(-dt / EASE); move(me, pend, k); pend.x *= 1 - k; pend.z *= 1 - k; pend.h *= 1 - k; pend.v *= 1 - k; if (Math.hypot(pend.x, pend.z) < 0.005 && Math.abs(pend.h) < 0.0005 && Math.abs(pend.v) < 0.02) pend = null; }
+            const s = api.seats[0], car = api.humans[0];
+            if (pend) { const k = 1 - Math.exp(-dt / EASE); move(car, pend, k); pend.x *= 1 - k; pend.z *= 1 - k; pend.h *= 1 - k; pend.v *= 1 - k; if (Math.hypot(pend.x, pend.z) < 0.005 && Math.abs(pend.h) < 0.0005 && Math.abs(pend.v) < 0.02) pend = null; }
             const [st, g, b] = api.asked(s), f = { seq: seq = (seq + 1) & 0xffff, q: clamp(Math.round(dt * 4000), 1, 200), st: Math.round(clamp(st, -1, 1) * 127), g: Math.round(clamp(g, 0, 1) * 255), b: Math.round(clamp(b, 0, 1) * 255) };
             api.drive(s, f.q / 4000, api.controls(f.st / 127, f.g / 255, f.b / 255));
-            cum += f.q / 4000; const e = hist.length >= 160 ? hist.shift() : {}; e.seq = f.seq; e.ts = cum; e.x = me.x; e.z = me.z; e.h = me.heading; e.v = me.v; hist.push(e);
+            cum += f.q / 4000; const e = hist.length >= 160 ? hist.shift() : {}; e.seq = f.seq; e.ts = cum; e.x = car.x; e.z = car.z; e.h = car.heading; e.v = car.v; hist.push(e);
             sentAt[f.seq & 255] = now(); sendInput(f);
         },
         // The other cars: a tenth of a second behind the newest news, gliding between the two blocks either side of
@@ -327,7 +390,7 @@ export function makeRace(o) {
             while (i > 0 && snaps[i].t > tr) i--;
             const A = snaps[i], B = snaps[i + 1], span = Math.max(1e-3, B.t - A.t), u = clamp((tr - A.t) / span, 0, 1), on2 = clamp(tr - B.t, 0, 0.25) + BEHIND + lead;   // (later than the newest: carried on, for a quarter of a second at most)
             for (let k = 0; k < Math.min(A.n, B.n); k++) {
-                if (k === 1) continue;
+                if (k === me) continue;
                 const r = f[toMine(k)]; if (!r) continue;
                 const turn = wrap(B.h[k] - A.h[k]), h0 = A.h[k] + turn * u, v0 = A.v[k] + (B.v[k] - A.v[k]) * u;
                 const w = r.netW = (r.netW || 0) + (clamp(turn / span, -2, 2) - (r.netW || 0)) * soft, acc = r.netAcc = (r.netAcc || 0) + (clamp((B.v[k] - A.v[k]) / span, -30, 30) - (r.netAcc || 0)) * soft;

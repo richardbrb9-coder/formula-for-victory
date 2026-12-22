@@ -1,4 +1,5 @@
-// Formula for Victory: the direct link between two devices racing each other over Wi-Fi.
+// Formula for Victory: the direct link between two devices racing each other over Wi-Fi. (With three or four in a race
+// there is one of these links between the host and each joiner; joiners are not linked to each other.)
 //
 // Once the two devices have found each other at the meeting point (netsignal.js), they connect straight to one another
 // with WebRTC, the technology video calls use. On the same Wi-Fi the messages go directly from one device to the other

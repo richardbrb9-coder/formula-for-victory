@@ -165,7 +165,7 @@ const opts = { laps: [3, 5, 10].includes(store('laps', 3)) ? store('laps', 3) : 
 // the row of round team badges to choose from, and the line under it naming the one chosen
 // (key: which choice the badges set, 'team' or player 2's 'team2'; taken: a team the other player already has, which can't be chosen)
 function teamDots(active, kind, key = 'team', taken = -1) {
-    return TEAMS.map((t, i) => `<button class="team-dot ${i === active ? 'active' : ''} ${FFV.logoUrl(t.id) ? 'has-logo' : ''}" data-${kind}="${key}" data-val="${i}" ${i === taken ? 'disabled aria-disabled="true"' : ''} style="background:${t.paint};--stripe:${t.stripe}" aria-label="${escapeHtml(t.team)}" title="${escapeHtml(t.team)}">${FFV.logoUrl(t.id) ? `<img src="${FFV.logoUrl(t.id)}" alt="">` : ''}</button>`).join('');
+    return TEAMS.map((t, i) => `<button class="team-dot ${i === active ? 'active' : ''} ${FFV.logoUrl(t.id) ? 'has-logo' : ''}" data-${kind}="${key}" data-val="${i}" ${(Array.isArray(taken) ? taken.includes(i) : i === taken) ? 'disabled aria-disabled="true"' : ''} style="background:${t.paint};--stripe:${t.stripe}" aria-label="${escapeHtml(t.team)}" title="${escapeHtml(t.team)}">${FFV.logoUrl(t.id) ? `<img src="${FFV.logoUrl(t.id)}" alt="">` : ''}</button>`).join('');
 }
 const teamLine = i => `${escapeHtml(TEAMS[i].team)} <small>car ${TEAMS[i].number}</small>`;
 // TWO PLAYERS: a quick race or a time trial on a split screen, each with a game controller (or sharing a keyboard).
@@ -315,8 +315,8 @@ function renderHelp() {
                 <p><b>Player 1</b> uses controller 1 (or the arrow keys, with B for DRS). <b>Player 2</b> uses controller 2 (or W A S D, with Shift for DRS and Q for the camera).</p>
                 <p class="small">When one of you takes the flag, the other has 45 seconds to finish. Two-player races are just for fun: no records, trophies or championship points.</p></div>`;
     const netCard = `<div class="panel help-card"><h3>📶 Race a friend (Wi-Fi)</h3>
-                <p>Two devices on the same Wi-Fi can race each other. On the main menu choose <b>Race a friend</b>. One of you taps <b>Host a race</b> and gets a room code: an animal and a number, like TIGER 427. The other taps <b>Join a race</b> and picks the same animal and number.</p>
-                <p>The host chooses the circuit and presses Start. You both start at the back, with nine computer drivers ahead.</p>
+                <p>Two, three or four devices on the same Wi-Fi can race each other. On the main menu choose <b>Race a friend</b>. One of you taps <b>Host a race</b> and gets a room code: an animal and a number, like TIGER 427. The others tap <b>Join a race</b> and pick the same animal and number. The host says <b>Yes</b> to let each one in.</p>
+                <p>The host chooses the circuit and presses Start. You all start at the back, with the computer's drivers ahead.</p>
                 <p class="small">It needs the internet for a few seconds, to find each other. Only the host can pause. Wi-Fi races are just for fun: no records or trophies.</p></div>`;
     document.getElementById('help').innerHTML = `
         <div class="help-grid">

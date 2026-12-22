@@ -1159,6 +1159,10 @@ html.tv .menu-card.net { min-height: clamp(84px, 11vh, 160px); }
 .net-driver.empty { border-left-style: dashed; opacity: .75; } .net-driver.empty .team-dot { background: none; border-style: dashed; } .net-driver.empty .team-dot::after { display: none; }
 .net-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .net-who b { font-family: var(--head); font-size: 1.05rem; } .net-who small { color: var(--muted); font-size: .82rem; }
 .you-tag.friend { background: #00B4FF; }
+/* (three or four drivers in the lobby: a smaller room code and closer cards, so the Start button is still on the screen) */
+.net-many .net-code { padding: 8px 10px; } .net-many .net-code b, .net-many .net-code i { font-size: clamp(1.5rem, 4vw, 2rem); } .net-many .net-code .net-code-pic { font-size: clamp(1.6rem, 4.4vw, 2.2rem); }
+.net-many .net-drivers { gap: 6px; } .net-many .net-driver { padding: 4px 10px; gap: 10px; } .net-many .net-driver .team-dot { width: 36px; height: 36px; } .net-many .net-who { gap: 0; }
+.net-many .b-label { margin-top: 10px; }
 .net-ask { padding: 12px 14px; background: var(--panel-2); border: 2px solid var(--amber); border-left: 6px solid var(--c, var(--amber)); border-radius: 8px; }
 .net-ask p { margin: 0 0 10px; line-height: 1.45; font-size: 1.02rem; }
 .net-ask-dot { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin: 0 .3em 0 .1em; vertical-align: -.05em; border: 1px solid rgba(255,255,255,.5); }

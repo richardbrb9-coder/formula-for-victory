@@ -1,10 +1,11 @@
 // Formula for Victory: the "meeting point" for racing a friend over Wi-Fi.
 //
-// Two devices that want to race each other first have to find each other. Each opens the same short-lived channel,
+// Devices that want to race each other (two, three or four) first have to find each other. Each opens the same short-lived channel,
 // named after the room code (TIGER-427 becomes "ffv-room-TIGER-427"), on an online service (Supabase Realtime), and
 // through it they swap the few lines of connection details that WebRTC needs (see netlink.js). That is ALL that ever
-// goes through it: no names, no accounts, no game data. The joiner leaves the channel as soon as the two are
-// connected; the host stays until the race starts (to tell anyone else who tries the code that the room is full).
+// goes through it: no names, no accounts, no game data. A joiner leaves the channel as soon as it is connected to
+// the host; the host stays until the race starts (to let the next friend in, and to tell anyone who tries the code once
+// four are in that the room is full).
 //
 // RULES (see the read-me, "Racing a friend over Wi-Fi"):
 //   - Only Realtime "broadcast" messages. No database tables, no functions, no REST calls, no sign-in, no storage.

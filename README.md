@@ -22,7 +22,31 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Eleven cars on the grid, or twenty-two (this version, v56):** a new choice, **Cars on the grid: 11 or 22**.
+**Wi-Fi racing for up to four (this version, v57):** **Race a friend (Wi-Fi)** now takes two, three or four devices in
+one race.
+
+- **How it works.** One of you hosts and gets the room code, as before. Up to three friends put in that code on their
+  own devices. The host is asked about each one in turn, **"A friend wants to join… Let them in?"**, and nobody gets in
+  without the host's **Yes**. If several ask at once they wait their turn. The host's screen lists who is in (up to four
+  driver cards in their team colours) and **Start the race** works with two, three or four of you.
+- **The grid is still eleven cars.** The computer's drivers fill the rest: nine with two of you, eight with three,
+  seven with four. All of you start at the back, in the last boxes, shared out by the luck of the draw.
+- **Everyone has a team of their own.** A team somebody else has is greyed out. If the host takes a friend's team,
+  the friend moves along to the next free one.
+- **A fifth device** is told **"That room is full"**.
+- **In the race** every device shows every car. The other people's cars are tagged **FRIEND** in the tower, the
+  results and on the podium, and are the blue dots on the little map. Pit stops, DRS, bumps and damage work for
+  everyone as they did for two.
+- **If someone leaves.** A friend who leaves (or loses the Wi-Fi) has their car taken over by the computer, and the
+  race carries on for everyone else, who are told "A friend has left the race". If the **host** leaves, the race
+  ends for everyone with "The host left the race". Someone who leaves the room before the race starts frees their place.
+- **At the flag** the race waits up to 45 seconds, counted from the first of you home, for the rest.
+- **Every device must have this version.** An older game that tries the code is told "One game needs updating".
+- **A race between two devices is as it was.** The same messages are sent, in the same sizes.
+- Tested with two, three and four browsers on one laptop. **Three or four real devices on real Wi-Fi are still to be
+  tried.** See "Racing a friend over Wi-Fi" below.
+
+**Eleven cars on the grid, or twenty-two (v56):** a new choice, **Cars on the grid: 11 or 22**.
 
 - **Where it is.** On the race set-up screen, under **More options** (and its one-line summary says "11 cars" or
   "22 cars"), and in **Settings**. The game remembers it. It starts on 11, so nothing changes until you pick 22.
@@ -45,7 +69,7 @@ Once it's installed, open the game while online now and then to pick up new vers
 - **How quick the rivals are.** The quickest and slowest rivals are as far apart as before, so with 22 there are
   simply more cars in between; the slowest is no slower than today's slowest.
 - **Split screen** can have 22 cars too (the two of you and twenty rivals). **A Wi-Fi race always has 11**: keeping
-  22 cars in step between two devices would be too much, and the lobby says so.
+  22 cars in step between the devices would be too much, and the lobby says so.
 - **What 22 cars cost.** Far-away cars were already drawn as a plain shape, and only the nearest few in full, so the
   picture is hardly heavier (`drawn.mjs` with `PERF=1`, the first 85 seconds from the back of the grid, the processor
   slowed four times, Singapore, Baku, Madrid and Monaco): the work in each frame goes from about 5.0 to 6.6 ms on
@@ -253,8 +277,8 @@ shake: On / Off**. See "The cars feel physical" below.
 sidepods, a shark fin, three team colours you can see from behind, and a front wing flap that opens with DRS. It is
 used everywhere a car is shown. It draws in fewer pieces than the old car, so it costs a tablet no more. See "The
 racing car" below.
-**Wi-Fi racing, step 1 (not live yet):** **Race a friend (Wi-Fi)** on the main menu: two devices on the same Wi-Fi in
-one race, one hosting with a room code such as TIGER 427 and one joining. See "Racing a friend over Wi-Fi" below.
+**Wi-Fi racing, step 1:** **Race a friend (Wi-Fi)** on the main menu: two devices on the same Wi-Fi in
+one race, one hosting with a room code such as TIGER 427 and one joining (up to four devices since v57). See "Racing a friend over Wi-Fi" below.
 **Stage 14 (this version):** pit stops you must make, and no pit strategy. With **Pit stops: On** a 5-lap race has
 one pit stop, on lap 3, and a 10-lap race has two, on laps 3 and 7, for you and for every rival; the team only call
 you in when it is time. Miss a stop and your tyres wear out: your top speed drops until you do stop. **Pit stops: Off**
@@ -365,7 +389,7 @@ has all twenty-four.
 | `trackside.js`, `models/trackside.bin` | The trackside buildings: their shapes (a file made in Blender: grandstands, the pit building and race-control tower, the pit wall's stands, the podium, the start gantry, the footbridge) and the code that hands out their sections, their three shared materials and their lights at night |
 | `tools/blender/` | The Blender scripts that ARE the buildings: `kit.py` (boxes, bars and tubes from numbers), `trackside_shapes.py` (every building's sections, at three levels of detail), `build_trackside.py` (welds them, works out shading and soft shadows, writes `models/trackside.bin`), `render_trackside.py` (pictures of each building). And the scripts that ARE the car: `carshape.py` (its shape, in numbers), `build_car.py` (mirrors it, rounds edges, works out shading and corner shadows, writes `models/racer.bin`), `render_car.py` (pictures of the clean model). And the scripts that ARE the driver's-seat view: `cockpit_shapes.py` (the wheel, gloves, arms and surround, in numbers), `build_cockpit.py` (fills and rounds the wheel, grows the smooth gloves and arms, works out the soft shadows, writes `models/cockpit.bin`), `render_cockpit.py` (pictures) |
 | `tools/carview.html` | A workshop page: the car from set cameras, with its triangles and pieces (and an earlier version's file beside it, if you have one) |
-| `netlobby.js`, `netsignal.js`, `netlink.js`, `netrace.js` | Racing a friend over Wi-Fi: the lobby and its room codes, the online meeting point, the direct link between the two devices, and the race itself (see "Racing a friend over Wi-Fi") |
+| `netlobby.js`, `netsignal.js`, `netlink.js`, `netrace.js` | Racing a friend over Wi-Fi: the lobby and its room codes, the online meeting point, the direct link between the host's device and each joiner's, and the race itself (see "Racing a friend over Wi-Fi") |
 | `sw.js`, `manifest.json`, `icon-*.png` | Installing and working offline |
 
 ## Teams and drivers (`teams.js`)
@@ -1106,23 +1130,29 @@ only place for a family's own names and logos.)
 
 ## Racing a friend over Wi-Fi (`netlobby.js`, `netsignal.js`, `netlink.js`, `netrace.js`, `race.js`)
 
-**Step 1: two devices.** (Three and four players, a rematch button and the finishing touches are step 2.)
+**Two, three or four devices in one race** (two since step 1; three and four since v57). A rematch button is still
+to come.
 
 ### For a parent
 
-- **What it is.** Two children race each other, each on their own tablet, phone, laptop or TV, both on your home
-  Wi-Fi. Nine computer drivers fill the rest of the grid, so it is still a race of eleven.
-- **How they start.** On the main menu both choose **Race a friend (Wi-Fi)**. One taps **Host a race** and is given a
-  room code: an animal and a three-figure number, such as **TIGER 427**. The other taps **Join a race** and picks the same
+- **What it is.** Two, three or four children race each other, each on their own tablet, phone, laptop or TV, all on
+  your home Wi-Fi. The computer's drivers fill the rest of the grid, so it is still a race of eleven: nine of them
+  with two children, eight with three, seven with four.
+- **How they start.** On the main menu everyone chooses **Race a friend (Wi-Fi)**. One taps **Host a race** and is given a
+  room code: an animal and a three-figure number, such as **TIGER 427**. The others tap **Join a race** and pick the same
   animal and number from buttons. The host chooses the circuit, the laps, the weather and how quick the computer's
-  drivers are, and is asked **"A friend wants to join, driving for the … team. Let them in?"** Only **Yes** lets
-  them in (the buttons wake up a moment after the question appears, so a press meant for something else can't
-  answer it). The friend then appears on the grid, and the host presses **Start the race**. Both start at the back.
-- **What it needs.** The internet for a few seconds, so the two devices can find each other. After that they talk
+  drivers are, and is asked about each friend in turn: **"A friend wants to join, driving for the … team. Let them
+  in?"** Only **Yes** lets them in (the buttons wake up a moment after the question appears, so a press meant for
+  something else can't answer it). Each friend then appears on the grid, on every device, and the host presses
+  **Start the race** when everyone who is coming is in: it works with one friend, two or three. All start at the back.
+- **A team each.** Everyone picks their own team. A team somebody else has is greyed out for a joiner. The host may
+  pick any team: a friend who had it is moved along to the next free one. (Somebody who joins already wearing a team
+  that is taken gets the next free one too.)
+- **What it needs.** The internet for a few seconds, so the devices can find each other. After that they talk
   straight to each other across your Wi-Fi, and the rest of the race does not use the internet at all. Everything
   else in the game still works with no internet, exactly as before.
 - **Child safety.**
-  - **No chat, and nothing to type.** The code is chosen from buttons. Nothing a child writes can reach the other
+  - **No chat, and nothing to type.** The code is chosen from buttons. Nothing a child writes can reach another
     device, because there is nowhere to write it.
   - **A driver is shown only by the team they picked in the game.** The one thing sent about a player is a small
     number: that team's place in the list. Each device shows it by its own name for that team, so names a family has
@@ -1131,24 +1161,36 @@ only place for a family's own names and logos.)
     device (and this feature saves nothing new there either).
   - **Nobody gets in without the host's Yes.** A device that puts in the code waits ("Asking the host to let you
     in…") until the host answers. No: it is told "The host said not this time" (and any more knocks from that same
-    attempt are refused at once). No answer for a minute: it is told the host didn't answer. One request is shown at
-    a time; anyone else is told the room is busy. Nothing about the direct link starts until the host has said Yes.
-  - **Room codes are random and short-lived.** An animal and three figures (21,600 codes). A room holds two. It
+    attempt are refused at once). No answer for a minute: it is told the host didn't answer. **One request is shown
+    at a time**; if two or three friends put in the code together, the others wait their turn and come up one after
+    another (more than three waiting are told the room is busy). Nothing about the direct link to a device starts
+    until the host has said Yes to it.
+  - **Room codes are random and short-lived.** An animal and three figures (21,600 codes). A room holds four: a
+    fifth device, and anyone still waiting when the fourth is let in, is told **"That room is full"**. The room
     closes when the race starts or the host leaves the screen, and the code means nothing afterwards.
-- **Who is in charge.** The host's device runs the race. **Only the host can pause**, and it pauses for both, with
-  "Paused by the host" on the other screen. The joiner's Pause button brings up a box with **Leave the race** in it
+- **Who is in charge.** The host's device runs the race. **Only the host can pause**, and it pauses for everyone, with
+  "Paused by the host" on the other screens. A joiner's Pause button brings up a box with **Leave the race** in it
   while the race carries on (the box says so).
-- **If someone drops out.** If the joiner leaves, loses the Wi-Fi or shuts the tablet, the computer takes over their
-  car and the host races on. If the host leaves, the joiner sees "The host left the race" and goes back to the menu.
-  A joiner whose screen only switches off for a moment (up to a minute) is let back in: the computer keeps the car on
-  the road meanwhile.
+- **If someone drops out.**
+  - **In the room, before the race:** their card goes, their place is free again (for them or anyone with the code),
+    and the others see the list change. If the host leaves, everyone is told "The host closed the room".
+  - **A joiner, in the race:** if they leave, lose the Wi-Fi or shut the tablet, the computer takes over their car
+    and the race carries on for everyone else, with "A friend has left the race" on the other screens ("Your friend
+    has left the race" when there were only two). Their car stays in the results: with its time if the computer got it
+    home before the race ended, or "not home" if not (a friend who has left is not waited for).
+  - **The host, in the race:** every joiner sees "The host left the race" and goes back to the menu.
+  - A joiner whose screen only switches off for a moment (up to a minute) is let back in: the computer keeps the car
+    on the road meanwhile.
+- **The finish.** When the first of you takes the flag, the others have 45 seconds to finish (counted from the first
+  one home, however many of you there are). A friend who has left is not waited for.
 - **Just for fun.** Like a two-player race on one screen, a Wi-Fi race gives no records, trophies, medals or
   championship points, and the results say so. Each device's results tell its own driver's story ("You win!" on one,
-  "You finished 2nd" on the other), with both of you tagged **YOU** and **FRIEND** in the table and on the podium.
+  "You finished 2nd" on another), with all of you named underneath and tagged **YOU** and **FRIEND** in the table,
+  the tower and on the podium. On the little map the other people's cars are the blue dots.
 - **When it doesn't connect**, the game says which of these it was, with a Back button: no internet just now; that
-  room can't be found (a wrong code, or the room has gone); the room is full; the two devices found each other but
-  couldn't link up directly (usually one is on mobile data, or a guest Wi-Fi that keeps devices apart); the host
-  closed the room; one of the two games needs updating.
+  room can't be found (a wrong code, or the room has gone); the room is full; this device and the host's found each
+  other but couldn't link up directly (usually one is on mobile data, or a guest Wi-Fi that keeps devices apart); the
+  host closed the room; one of the games needs updating.
 
 ### What goes where (the technical notes)
 
@@ -1157,8 +1199,8 @@ only place for a family's own names and logos.)
 | `netlobby.js` | The screens: Host or Join, the room code, the host's choices, who is on the grid, every message when something goes wrong. Loaded with the page (it is small); the three files below only when the lobby is opened |
 | `netsignal.js` | The **meeting point**: a tiny client for Supabase Realtime, written here so no library is needed. One WebSocket, one "broadcast" channel named after the room (`ffv-room-TIGER-427`), a heartbeat every 25 seconds |
 | `netlink.js` | The **direct link**: one WebRTC connection with two data channels. `fast`: not ordered and never re-sent, for controls and car positions. `sure`: ordered and reliable, for the lobby, the start, pit stops, bumps, marks on the cars and the results |
-| `netrace.js` | The **race**: what the two devices say to each other while racing, the host's side and the joiner's side |
-| `race.js` | A few hooks, all behind `net` (which is `null` in every other race): the friend's seat, the puppets, the main loop's two branches, and `netApi`, the short list of things `netrace.js` may see and do |
+| `netrace.js` | The **race**: what the devices say to each other while racing, the host's side and a joiner's side |
+| `race.js` | A few hooks, all behind `net` (which is `null` in every other race): each friend's seat, the puppets, the main loop's two branches, and `netApi`, the short list of things `netrace.js` may see and do |
 
 **The meeting point.** It is the owner's existing Supabase project (the one behind the football predictions site),
 used for one thing only: **Realtime broadcast**. No tables, no functions, no REST calls, no sign-in, no storage; nothing
@@ -1167,23 +1209,66 @@ in that project's database is read or written, and no other project is touched. 
 channel: "is a host here?", "hello" from a joiner (with the one number of the team they picked, so the host can be
 asked about them), "wait" while the host decides, then "welcome", "no", "busy", "full", "no answer" or "wrong
 version" back ("cancel" or "gone" if either stops waiting), and, only after Yes, the WebRTC connection details (an
-offer, an answer and the addresses to try). Nothing else, ever: no names, no settings, no game data. The joiner leaves the channel the moment the direct link is up; the host stays in it until the race starts, so
-that a third device trying the code while the two are in the lobby is told "That room is full" (once the race has
-started it is told the room can't be found). Both leave on cancel, on error and on leaving the screen. Anyone who
+offer, an answer and the addresses to try), each marked with the one device it is for. Nothing else, ever: no names,
+no settings, no game data. A joiner leaves the channel the moment its direct link to the host is up; the host stays in
+it until the race starts, to let the next friend in, and so that a fifth device trying the code is told "That room is
+full" (once the race has started it is told the room can't be found). If the meeting point drops out while friends
+are already in the room, they stay, and the host's game opens the same room again (three tries, three seconds apart)
+so that the others can still get in. Both leave on cancel, on error and on leaving the screen. Anyone who
 knows the project's public key can send into a channel, so every message is checked before it is read: only small
 objects and only the events above; a stray second offer or answer is ignored instead of spoiling the link. A host
 picking a code first asks the channel whether a host is already there, and picks another if one answers. Codes: 24
 animals by 900 numbers (100 to 999): 21,600 rooms.
+
+**A star, with the host in the middle (v57).** Every joiner has one direct link, to the host, and none to the other
+joiners. Three friends are three links from the host's device. Everything a joiner needs to know about the other
+joiners comes from the host, in the very packets and messages that already told it about the host's car and the
+rivals (see below): no new kind of fast packet was needed, and what a device sends does not grow with the number of
+people in the race.
 
 **The direct link.** WebRTC with one public STUN address (`stun:stun.l.google.com:19302`), which only helps a device
 learn its own address. There is **no relay (TURN) server**, so two devices that cannot reach each other directly
 (different networks behind strict routers, a guest Wi-Fi with "client isolation") get the "couldn't connect" message
 after 15 seconds instead of a race.
 
-**The host runs the race** (`netrace.js`, the host's side). The friend's car is a second driver's seat on the host's
-device with no part of the screen (`seat.remote`): the same machinery as a split-screen second player, driven by
-`drivePlayer` like any driver's car, so DRS, pit stops, the slipstream, barriers and bumps all work on it as they do
-for anyone. The host shows one full-screen view of its own driver.
+**The host runs the race** (`netrace.js`, the host's side). Each friend's car is one more driver's seat on the host's
+device with no part of the screen (`seat.remote`; the second, third and fourth seats): the same machinery as a
+split-screen second player, driven by `drivePlayer` like any driver's car, so DRS, pit stops, the slipstream, barriers
+and bumps all work on it as they do for anyone. The host shows one full-screen view of its own driver. What follows
+is said of one joiner and "the friend's car"; with two or three joiners it is the same for each of them, each with its
+own queue of controls, its own count of frames and its own packets.
+
+- **Three and four players (v57): who is told what.**
+  - **Where the cars are.** The host sends each joiner the same 215-byte packet as before, about 30 times a second:
+    all eleven cars. The cars are listed with the host's own first, then each friend's in the order they were let
+    in, then the rivals; a joiner's device lists its own car first and the others after it in that same order. The 28
+    bytes at the front are that joiner's own (the last of its frames the host has driven, and what only the host
+    decides about its car), so the block is filled in once and its front written again for each link. On a joiner's
+    device every car but its own is a "puppet", another person's or the computer's alike, glided in the same way.
+  - **A friend's car, as the other friends are told of it.** The host drives a friend's car through that friend's own
+    frames, whole ones, so at any moment the car is up to one frame ahead of the host's clock or a touch behind it, and
+    that changes from frame to frame. Sampled 30 times a second it would seem to hop, by up to a metre at speed (seen
+    in testing: the car moved 1.2 m in one frame and 0.4 m in the next on a third device). So the other joiners
+    are told where the car is at the host's own moment (moved along its heading by its speed for that fraction of a
+    frame); the car's own driver is told where it really is, to set against their own driving.
+  - **Pit stops, DRS, laps, the flag.** Each joiner's taps on its wheels go to the host, which changes the same wheel
+    on its copy of that car. The other joiners see that car standing in the box because the packet says so (one bit),
+    and its marks cleaned because the host's "as good as new" mark goes to everyone.
+  - **Marks on the cars and the results** go to every joiner. **A bump to hear and feel** goes only to the driver
+    whose car was in it. **Pause** goes to everyone.
+  - **Someone leaving.** The host notices each joiner separately (their link closing, their goodbye, or three seconds
+    of silence). It gives that car to the computer, tells the others (`{ t: 'left', k }`, which only brings up the
+    words "A friend has left the race"), and carries on. Only when the last friend has gone before the lights is the
+    race called off ("Your friends left"). A joiner only ever watches the host: if the host goes, the race ends there.
+  - **Getting ready.** The lights begin when every device still in the race has built the circuit. If one has not
+    after 45 seconds and another has, the race begins without the slow one, which is told "This game took too long".
+  - **The grid.** The host shuffles the rivals and shares the last boxes out among the drivers by the luck of the
+    draw (the last two for two drivers, as before; the last three or four for more), and sends everyone the same list.
+  - **The flag.** The 45 seconds are counted from the first driver home. (With two that is what it always was; with
+    more, the second one home no longer starts the count again.)
+  - **`PROTO` is now 4.** The lobby's and the start's messages changed shape (a list of two to four teams, a grid box
+    for each, and which driver each device is), so a v56 game and a v57 game are kept apart in the lobby ("One game
+    needs updating"), whichever of them is hosting.
 
 - **The joiner sends its controls** about 60 times a second: steering, GO and BRAKE (one byte each), a count of DRS
   presses, whether driving help is on, a packet number, and **how long that frame lasted** (in quarter milliseconds).
@@ -1212,8 +1297,8 @@ for anyone. The host shows one full-screen view of its own driver.
   clock is kept to the host's from the packets (the quickest packet of the last second and a half tells the time
   most truly), so both see each light, and GO, together.
 - **The finish.** The host's device times every car and works out the results exactly as in any race, and sends them:
-  both results screens show the same order and the same times. As with two players on one screen, the first of you
-  home waits up to 45 seconds for the other; a friend who has left is not waited for.
+  every results screen shows the same order and the same times. As with two players on one screen, the first of you
+  home waits up to 45 seconds for the others; a friend who has left is not waited for.
 - **Pit stops.** "Pit stops: On / Off" is the **host's** choice, on the host's screen beside the laps (3, 5 or 10);
   it goes to the joiner with the laps in the lobby's messages (`p`: true or false, and nothing else is accepted), and
   the joiner's waiting screen says "pit stops" or "no pit stops". Each driver is called in by the banner on their own
@@ -1242,6 +1327,30 @@ for anyone. The host shows one full-screen view of its own driver.
 - **Dropping out** is noticed three ways: the data channel closing (at once, when a page is closed), a goodbye
   message, and three seconds with no packets (the watch is off while the host has paused, and for a minute after a
   joiner's screen has switched off).
+
+**Measured with three and four players (v57).** Two, three and four headless browsers on one laptop, joined through the
+real meeting point, each racing 5 laps of Austria with a pit stop apiece (the laptop was busy with other work at the
+time, so the frame times are a guide only):
+
+| | 2 players | 3 players | 4 players |
+|---|---|---|---|
+| Host sends, to each joiner | 6.4 kB/s (215 bytes, 30 a second) | the same | the same |
+| Host sends, in all | 6.4 kB/s | 12.9 kB/s | 19.3 kB/s |
+| Each joiner sends | 1.3 kB/s (22 bytes, 60 a second) | the same | the same |
+| Host's work per frame: middle / 95 in 100 / 99 in 100 | 1.4 / 1.8 / 1.9 ms | 1.5 / 2.2 / 3.1 ms | 1.4 / 1.9 / 2.1 ms |
+| A joiner's own car against the host's copy (middle) | 1.2 cm | 1.6 to 1.7 cm | 1.6 to 1.9 cm |
+| Hard corrections in the race | 0 | 0 | 0 |
+
+So a fourth player costs the host two more small packets 30 times a second and one more car to drive, which did not
+show in its frame time; nothing needed sending less often. With 5 packets in 100 lost and up to 50 ms of random
+delay on every link (4 players, 3 laps): the race finished, the same results on all four, no hard corrections, own
+car within 11 cm (middle). Every race gave the same order and times on every device, and the consoles stayed clean.
+
+**Still to try on real devices:** three and four real devices on home Wi-Fi (only two have been raced for real); an
+older tablet as the host of three friends; devices with different screen speeds (60 and 120 pictures a second) in one
+race; a friend walking out of Wi-Fi range mid-race. One thing to look for: on the HOST's screen a friend's car can
+shimmer slightly at speed when that friend's frames arrive just on the host's frame boundary (the host drives it by
+whole frames; this is as it was with two players, and the other joiners are sent a steadied position).
 
 **Measured** on one laptop with two muted headless Chromes, at 1280 by 720, Monza, Easy, both cars on the test driver
 unless it says otherwise. So the link itself is as good as a link gets: **two real devices on real Wi-Fi are still to
@@ -1283,7 +1392,9 @@ to a fast one.
 **Testing hooks** (all off unless set by a test): `window.__netLoss` (the share of fast packets thrown away) and
 `window.__netJitter` (milliseconds of random delay on each) in `netlink.js`; `__netNoIce` (two devices that cannot
 reach each other) and `__netNoStun`; `__netSignalUrl` (another address for the meeting point, to pretend it cannot be
-reached); `window.__net.stats` (packets, sizes, corrections, the clock) while a Wi-Fi race is on.
+reached); `window.__net.stats` (packets, sizes, corrections, the clock) while a Wi-Fi race is on, and on the host
+`window.__net.links()` (each friend's link: packets and bytes each way, whether they have gone);
+`FFVNetLobby.debug()` (the lobby: who is in, how many are asking).
 
 ## What is saved on the device
 
@@ -2844,7 +2955,7 @@ TV or a phone, only in the test browser (the code they run is the same).
   written after it is switched off without any warning. (This once pointed the bonnet and cockpit cameras the wrong way.)
 - Racing a friend over Wi-Fi: no chat and no free text between devices, ever (a player is a team's number in the list,
   a room code is picked from buttons); nothing stored online; the meeting point is used for Realtime broadcast only (no
-  tables, functions or sign-in) and left as soon as the two devices are connected; no library and nothing loaded from
+  tables, functions or sign-in) and left by a joiner as soon as it is connected to the host (by the host when the race starts); no library and nothing loaded from
   another website. Every other kind of race must stay exactly as it is when `net` is `null`.
 - Every screen must work with a game controller alone: anything new that can be pressed must be a real button (so the
   ring can find it), and nothing may need a hover or a long press. No controller maker's name or logo, ever.

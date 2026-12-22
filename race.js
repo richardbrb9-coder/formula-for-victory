@@ -297,9 +297,9 @@ let ui = null;                                    // this seat's part of the pag
 const NOBODY = [], size = { w: 1, h: 1 };         // (size: the racing picture, in CSS pixels)
 const WAIT_FOR = 45;                              // two players: seconds the race waits for the second driver once the first is home
 // RACING A FRIEND OVER WI-FI (see netrace.js, which does the talking). "net" is that race's link, or null in every other
-// kind of race, when none of this does anything. On the HOST's device the friend's car is a second driver's seat with
-// no part of the screen (seat.remote): it is driven by the steering and pedals the friend's device sends, with the very
-// same driving code. On the JOINER's device only your own car is driven here; every other car is placed where the host
+// kind of race, when none of this does anything. Two, three or four people, each on their own device. On the HOST's
+// device each friend's car is one more driver's seat with no part of the screen (seat.remote): it is driven by the
+// steering and pedals that friend's device sends, with the very same driving code. On the JOINER's device only your own car is driven here; every other car is placed where the host
 // says it is (a "puppet": see netrace.js), and the host keeps the time, marks the cars and decides every bump (this
 // device works out its own car's bumps as well, so that it answers at once: see the main loop).
 let net = null;
@@ -322,7 +322,7 @@ function seatUi(i) {
     const $ = id => document.getElementById(id);
     if (i === 0) return { view: $('race-view'), hud: $('race-hud'), tower: $('race-tower'), map: $('race-map'), flash: $('race-flash'), corner: $('race-corner'), slip: $('race-slip'), pitHint: $('race-pit-hint'), boost: $('race-boost'), boostN: $('race-boost-n'), count: $('race-count'), wait: null };
     // the second driver's part of the screen: the same dials again (its boost button only shows how many are left)
-    const view = document.createElement('div'); view.className = 'race-view two'; view.id = 'race-view-2'; view.hidden = true;
+    const view = document.createElement('div'); view.className = 'race-view two'; view.id = 'race-view-' + (i + 1); view.hidden = true;   // (the third and fourth are only ever a Wi-Fi friend's seat, and never shown)
     view.innerHTML = '<div class="race-hud"></div><div class="race-tower"></div><canvas class="race-map" width="180" height="180"></canvas><div class="race-flash"></div><div class="race-corner"></div><div class="race-slip">SLIPSTREAM</div>'
         + '<div class="pad pad-right"><div class="boost-btn" role="img" aria-label="DRS">⚡<b>3</b><small>DRS</small></div></div><div class="race-pit-hint" hidden></div>';
     $('race-view').after(view);
@@ -549,9 +549,10 @@ function setupRace() {
         const set = !split && validGrid(gridOrder) ? gridOrder : null, order = set ? set.filter(i => i !== playerTeam) : others;
         const mine = net ? net.mine : split ? (splitTurn++ % 2 ? [nRiv + 1, nRiv] : [nRiv, nRiv + 1])   // (a Wi-Fi race: the host has shared out the grid, see netrace.js)
             : [set ? set.indexOf(playerTeam) : Number.isInteger(window.__gridSlot) ? Math.max(0, Math.min(nRiv, window.__gridSlot)) : nRiv], free = slots.filter((_, k) => !(net ? net.grid : mine).includes(k));   // (__gridSlot: testing only, start from another grid box)
-        // (joining a Wi-Fi race: the host's own car comes first among the others, then the rivals. All are puppets here.)
-        if (joining()) { const r = makeRacer(teamDesign(net.teams[0]), 1, false); r.puppet = true; rivals.push(r); scene.add(r.holder); place(r, slots[net.grid[0]]); }
-        for (let i = 0; i < nRiv - (joining() ? 1 : 0); i++) {
+        // (joining a Wi-Fi race: the other drivers' cars come first among the others, the host's first of all, then the
+        // rivals. All are puppets here.)
+        if (joining()) for (const k of net.others) { const r = makeRacer(teamDesign(net.teams[k]), 1, false); r.puppet = true; rivals.push(r); scene.add(r.holder); place(r, slots[net.grid[k]]); }
+        for (let i = 0; i < (joining() ? net.rivals.length : nRiv); i++) {
             // (twenty-two cars: the same spread of pace from the front of the grid to the back, so the slowest is no slower than the slowest of eleven)
             const r = makeRacer(teamDesign(order[i]), DIFF[difficulty] * (1 - (CARS > 11 ? i * SPREAD / (nRiv - 1) : i * 0.06 / nRiv)), false);
             r.lineOffset = ((i % 3) - 1) * 1.6; r.puppet = joining();
@@ -1753,8 +1754,9 @@ const mateOf = c => CARS > 11 && !multi() && !c.isPlayer && humans[0] && c.desig
 const MISS_TAG = '<span class="miss-tag">Missed pit stop</span>';   // (in the results: a car that finished without making a pit stop it had to make)
 const PODIUM_BTN = '<button class="act-btn ghost pod-only" data-race="podium">🏁 Podium</button>';
 // a driver's small tag beside a name: YOU on your own; P1 and P2 with two players (k: the car's place in "field")
-const FRIEND_TAG = '<span class="you-tag friend" aria-label="your friend">FRIEND</span>';   // (a Wi-Fi race: the other person's car, on either device)
-const tagOf = k => net ? (k === 0 ? YOU_TAG : k === 1 ? FRIEND_TAG : '') : !split ? (k === 0 ? YOU_TAG : '') : k < humans.length ? `<span class="you-tag p${k + 1}" aria-label="player ${k + 1}">P${k + 1}</span>` : '';
+const FRIEND_TAG = '<span class="you-tag friend" aria-label="your friend">FRIEND</span>';   // (a Wi-Fi race: another person's car, on every device)
+const netPeople = () => net ? net.players : 0;    // (a Wi-Fi race: how many people are in it. Their cars are the first so many in "field" on every device)
+const tagOf = k => net ? (k === 0 ? YOU_TAG : k < net.players ? FRIEND_TAG : '') : !split ? (k === 0 ? YOU_TAG : '') : k < humans.length ? `<span class="you-tag p${k + 1}" aria-label="player ${k + 1}">P${k + 1}</span>` : '';
 // A driver has taken the flag (called on that driver's seat). On your own that is the end of the race. With two
 // players the first one home waits, the car driven gently on, while the other finishes: the race is over when both
 // are home, or WAIT_FOR seconds after the first, whichever comes sooner.
@@ -1768,10 +1770,10 @@ function humanFinished() {
     // (a Wi-Fi race: the host's device ends the race and sends the results; a friend who has left is not waited for)
     if (!joining()) {
         if (humans.every(h => h.finished != null || h.seat.gone)) { finishRace(); return; }
-        race.limit = race.raceTime + WAIT_FOR;
+        if (race.limit == null) race.limit = race.raceTime + WAIT_FOR;   // (counted from the FIRST driver home: with three or four in a Wi-Fi race the next one home does not start it again)
         if (quiet()) return;
     }
-    waitNote(`<b>${won ? '🏁 You win!' : `🏁 You finished ${ordinal(field.filter(o => o.finished != null).length)}`}</b><span>${net ? (joining() && race.limit == null && field[1].finished != null ? 'Here come the results…' : 'Waiting for your friend…') : `Waiting for player ${2 - seat.i}…`}</span>`);
+    waitNote(`<b>${won ? '🏁 You win!' : `🏁 You finished ${ordinal(field.filter(o => o.finished != null).length)}`}</b><span>${net ? (joining() && race.limit == null && field.slice(1, net.players).every(c => c.finished != null || c.netGone) ? 'Here come the results…' : net.players > 2 ? 'Waiting for your friends…' : 'Waiting for your friend…') : `Waiting for player ${2 - seat.i}…`}</span>`);
     if (window.playSound) { window.playSound('chequer'); window.playSound(won ? 'win' : 'go'); window.playSound('cheer'); }
 }
 // a small message in the middle of a driver's view while the two-player race waits ('' takes it away)
@@ -1794,8 +1796,8 @@ function finishRace(sent = null) {   // (sent: joining a Wi-Fi race, the results
     // (the host's times are the ones that stand: this device's own idea of when each car took the flag gives way to them)
     race.results = sent ? sent.map(g => { const c = field[g.k]; if (g.total != null) c.finished = g.total; if (g.best != null) c.best = g.best; return { k: g.k, c, name: c.design.driver, team: c.design.name, teamIdx: c.design.teamIdx, colour: c.design.paint, total: g.total, laps: g.laps, best: g.best, far: 0, missed: !!g.missed }; }) : classify();
     if (net && !sent) net.results(race.results);
-    // (a Wi-Fi race: each device tells the story of its own driver, and names both of you underneath)
-    const pair = net ? [field[0], field[1]] : humans;
+    // (a Wi-Fi race: each device tells the story of its own driver, and names all of you underneath)
+    const pair = net ? field.slice(0, net.players) : humans;
     const placeOf = h => race.results.findIndex(row => row.c === h) + 1, places = pair.map(placeOf), pos = net ? places[0] : Math.min(...places), star = net ? humans[0] : humans[places.indexOf(pos)];
     race.star = star;                                          // (the replay follows the driver who did best)
     // a winner's results wait until the trackside shot of the finish is over
@@ -1833,13 +1835,13 @@ function finishRace(sent = null) {   // (sent: joining a Wi-Fi race, the results
     const actions = C ? '<button class="big-btn" data-race="next">🏆 Standings</button><button class="act-btn" data-race="replay">🎬 Watch replay</button>'
         : net ? '<button class="big-btn" data-race="menu">Finish</button><button class="act-btn" data-race="replay">🎬 Watch replay</button>'
         : '<button class="big-btn" data-race="again">Race again</button><button class="act-btn" data-race="replay">🎬 Watch replay</button><button class="act-btn ghost" data-race="menu">Menu</button>';
-    const extra = multi() ? `<p class="rr-two">${pair.map((h, k) => `<span class="p${k + 1}">${tagOf(k)} ${escapeHtml(h.design.driver)} <b>${race.results[places[k] - 1].total == null ? 'not home' : ordinal(places[k])}</b></span>`).join('')}</p><p class="small rr-fun">${net ? 'A Wi-Fi race' : 'A two-player race'} is just for fun: no records or trophies.</p>`
+    const extra = multi() ? `<p class="rr-two">${pair.map((h, k) => `<span class="p${Math.min(2, k + 1)}">${tagOf(k)} ${escapeHtml(h.design.driver)} <b>${race.results[places[k] - 1].total == null ? 'not home' : ordinal(places[k])}</b></span>`).join('')}</p><p class="small rr-fun">${net ? 'A Wi-Fi race' : 'A two-player race'} is just for fun: no records or trophies.</p>`
         : (medal ? `<p class="rr-medal">${medal}</p>` : '') + (C ? `<p class="rr-points">${gained ? `+${gained} point${gained === 1 ? '' : 's'}` : 'No points this time'}</p>` : '')
         + records.map(t => `<p class="rr-record">⭐ ${t}</p>`).join('');
     // (a pit stop you never made: said plainly, so the slow laps at the end make sense. In the table every such car is marked.)
     const myRow = race.results[placeOf(humans[0]) - 1], missNote = !split && myRow && myRow.missed ? '<p class="rr-miss"><i class="tyre" aria-hidden="true"></i>You missed a pit stop: worn tyres slowed you down</p>' : '';
     race.sheet = { kicker, title, extra: extra + missNote, actions, more: '📋 Results' };
-    const rows = race.results.map((row, i) => `<tr class="${(net ? row.k < 2 : row.c.isPlayer) ? 'me' + (multi() ? ' p' + (row.k + 1) : '') : mateOf(row.c) ? 'mate' : ''}"><td>${i + 1}</td><td>${badge(row)}${escapeHtml(row.name)}${tagOf(row.k)} <small>${escapeHtml(row.team)}</small>${row.missed ? MISS_TAG : ''}</td><td>${fmtTime(row.total)}</td><td>${fmtTime(row.best)}</td>${C && C.points ? `<td class="pts">${C.points[i] ? '+' + C.points[i] : ''}</td>` : ''}</tr>`).join('');
+    const rows = race.results.map((row, i) => `<tr class="${(net ? row.k < net.players : row.c.isPlayer) ? 'me' + (multi() ? ' p' + Math.min(2, row.k + 1) : '') : mateOf(row.c) ? 'mate' : ''}"><td>${i + 1}</td><td>${badge(row)}${escapeHtml(row.name)}${tagOf(row.k)} <small>${escapeHtml(row.team)}</small>${row.missed ? MISS_TAG : ''}</td><td>${fmtTime(row.total)}</td><td>${fmtTime(row.best)}</td>${C && C.points ? `<td class="pts">${C.points[i] ? '+' + C.points[i] : ''}</td>` : ''}</tr>`).join('');
     el.innerHTML = `<div class="rr-box champ-box"><span class="kicker">${kicker}</span><h2>${title}</h2>${race.sheet.extra}
         <table class="champ-table${CARS > 11 ? ' many' : ''}"><thead><tr><th></th><th>Driver</th><th>Race time</th><th>Best lap</th>${C && C.points ? '<th>Points</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>
         <div class="rr-actions">${actions}${PODIUM_BTN}</div></div>`;
@@ -1959,7 +1961,7 @@ function lapRows(row) {
     return `<table class="pod-laps">${laps}<tr class="tot"><td>Total</td><td>${fmtTime(row.total)}</td></tr></table>`;
 }
 function startPodium() {
-    const rows = race.results, mine = row => net ? row.k < 2 : row.c.isPlayer, top = rows.slice(0, 3).filter(row => row.total != null), stepped = top.some(row => net ? row.k === 0 : row.c.isPlayer);   // (stepped: one of you is on the podium)
+    const rows = race.results, mine = row => net ? row.k < net.players : row.c.isPlayer, top = rows.slice(0, 3).filter(row => row.total != null), stepped = top.some(row => net ? row.k === 0 : row.c.isPlayer);   // (stepped: one of you is on the podium)
     race.podiumAt = null;
     race.podium = { t: 0, top, party: stepped && !matchMedia('(prefers-reduced-motion: reduce)').matches };
     outsideViews(); fitViews();                                // (seen from outside, on the whole screen)
@@ -2290,7 +2292,7 @@ function drawMap() {
     if (pitMarks && pitMarks.visible) { const p = pathAt(PIT.d, PIT.side * 70, 0); x.fillStyle = '#0b0c0f'; x.fillRect(p.x * mapScale + mapOff[0] - 5, p.z * mapScale + mapOff[1] - 5, 10, 10); x.fillStyle = '#FFC400'; x.fillRect(p.x * mapScale + mapOff[0] - 3.5, p.z * mapScale + mapOff[1] - 3.5, 7, 7); }   // (the pit box: a yellow square beside the start line)
     rivals.forEach(r => { dot(r, '#0b0c0f', 5); dot(r, r.design.paint, 3.8); });
     if (ghost && ghost.holder.visible) dot({ x: ghost.holder.position.x, z: ghost.holder.position.z }, 'rgba(0,229,255,.8)', 5);
-    for (const h of humans) if (h !== player) { dot(h, '#fff', 6.8); dot(h, '#00B4FF', 5); }   // (two players: the other driver, in blue)
+    for (let k = 0, n = net ? net.players : humans.length; k < n; k++) { const h = field[k]; if (h && h !== player) { dot(h, '#fff', 6.8); dot(h, '#00B4FF', 5); } }   // (two players, or a Wi-Fi race: the other drivers, in blue)
     dot(player, '#fff', 7.5); dot(player, '#E10600', 5.5);
 }
 // =====================================================================
@@ -2313,7 +2315,7 @@ function buildTower() {
         s.rows = cars.map((c, k) => {
             const me = c === player, n = c.design.driver, row = document.createElement('div');
             row.className = 'tw-row' + (me ? ' me' : '');
-            row.innerHTML = `${solo ? '' : '<i></i>'}<span class="tw-dot" style="background:${c.design.paint}"></span><span class="tw-n">${escapeHtml(me ? n : n.split(' ').pop())}</span>${me || c.isPlayer || (net && k === 1) ? tagOf(k) : ''}`;
+            row.innerHTML = `${solo ? '' : '<i></i>'}<span class="tw-dot" style="background:${c.design.paint}"></span><span class="tw-n">${escapeHtml(me ? n : n.split(' ').pop())}</span>${me || c.isPlayer || k < netPeople() ? tagOf(k) : ''}`;
             if (!solo || me) el.appendChild(row);
             return { el: row, num: row.querySelector('i'), slot: null, n: 0 };
         });
@@ -2726,7 +2728,7 @@ function frame(now) {
         if (timed) race.raceTime += dt;
         net.driveOwn(dt); net.placeOthers(dt); collisions(dt);
     } else {
-        if (net) net.driveFriend(dt);   // (the friend's car: by the steering and pedals their device has sent)
+        if (net) net.driveFriend(dt);   // (each friend's car: by the steering and pedals their device has sent)
         for (let i = 0; i < steps; i++) { if (timed) race.raceTime += h; for (const s of seats) { if (s.remote) continue; use(s); drivePlayer(h); } rivals.forEach(r => driveRival(r, h)); collisions(h); }
         if (net) net.afterStep();       // (and where every car is now goes back to them)
     }
@@ -2959,7 +2961,7 @@ function pauseBox() {
     h.textContent = !net ? 'Paused' : byHost ? 'Paused by the host' : joining() ? 'Still racing!' : 'Paused';
     if (net) {
         box.hidden = !up;
-        note.hidden = false; note.textContent = byHost ? 'The host has paused the race for both of you. It carries on when they are ready.' : joining() ? 'Only the host can pause a Wi-Fi race. Your car is still out on the track!' : 'The race is paused for both of you.';
+        note.hidden = false; note.textContent = byHost ? `The host has paused the race for ${net.players > 2 ? 'all' : 'both'} of you. It carries on when they are ready.` : joining() ? 'Only the host can pause a Wi-Fi race. Your car is still out on the track!' : `The race is paused for ${net.players > 2 ? 'all' : 'both'} of you.`;
         keep.hidden = byHost; quit.textContent = 'Leave the race';
     } else keep.hidden = false;
 }
@@ -3009,8 +3011,8 @@ function showMenu() {
     stopEngines(); leavePodium(); endGridCam(true);
     each(() => { endCut(false); if (race) pitOver(); closePit(); ui.pitHint.hidden = true; waitNote(''); });
     race = null; quali = null; unlisten(); fitViews();
-    // (a Wi-Fi race: the link is closed, and the second seat goes back to being a split-screen player's)
-    if (net) { const n = net; net = null; pauseBox(); if (allSeats[1]) { const s = allSeats[1], cam = store('raceCam2', 0); Object.assign(s, { remote: false, gone: false, away: false, auto: false, camMode: [0, 1, 2, 3].includes(cam) ? cam : 0 }); } n.left(finished); }
+    // (a Wi-Fi race: the links are closed, and the second seat goes back to being a split-screen player's)
+    if (net) { const n = net; net = null; pauseBox(); for (const s of allSeats.slice(1)) { const cam = store('raceCam2', 0); Object.assign(s, { remote: false, gone: false, away: false, auto: false, camMode: [0, 1, 2, 3].includes(cam) ? cam : 0 }); } n.left(finished); }
     document.getElementById('race-stage').hidden = true;
     document.body.classList.remove('racing');
     if (raf) { cancelAnimationFrame(raf); raf = null; }
@@ -3196,11 +3198,12 @@ export function start(opts) {
     document.getElementById('race-help').classList.toggle('active', helpOn);
     // Two players (opts.players: 2, opts.team2): a quick race or a time trial only. No championship and no qualifying.
     const two = opts.players === 2 && !opts.champ && !opts.net;
-    // A Wi-Fi race (opts.net: see netrace.js). The host's device gives the friend the second seat, with no part of the screen.
-    net = opts.net || null; const hosting = !!net && net.host;
-    if ((two || hosting) && !allSeats[1]) { allSeats[1] = makeSeat(1); allSeats[1].camera.far = allSeats[0].camera.far; sizeMaps(); }
-    use(allSeats[0]); split = two; splitStack = two && (opts.layout || store('split', 'side')) === 'stack'; seats = allSeats.slice(0, two || hosting ? 2 : 1);
-    if (allSeats[1]) Object.assign(allSeats[1], { remote: hosting, gone: false, away: false, auto: false, help: true }, hosting ? { camMode: 0 } : null);
+    // A Wi-Fi race (opts.net: see netrace.js). The host's device gives each friend a seat of their own (the second, third
+    // and fourth), with no part of the screen.
+    net = opts.net || null; const hosting = !!net && net.host, nSeats = two ? 2 : hosting ? net.players : 1;
+    for (let i = 1; i < nSeats; i++) if (!allSeats[i]) { allSeats[i] = makeSeat(i); allSeats[i].camera.far = allSeats[0].camera.far; sizeMaps(); }
+    use(allSeats[0]); split = two; splitStack = two && (opts.layout || store('split', 'side')) === 'stack'; seats = allSeats.slice(0, nSeats);
+    for (const s of allSeats.slice(1)) Object.assign(s, { remote: hosting, gone: false, away: false, auto: false, help: true }, hosting ? { camMode: 0 } : null);
     champ = opts.mode !== 'trial' && opts.champ && !net ? opts.champ : null;
     // "Cars on the grid" (opts.cars): 11, or 22 (two a team). A Wi-Fi race is always 11.
     CARS = !net && window.FFV.gridSize(opts.cars) === 22 ? 22 : 11;
@@ -3215,7 +3218,7 @@ export function start(opts) {
     playerTeam = seats[0].team = Math.max(0, Math.min(TEAMS.length - 1, opts.team ?? 5));
     // (player 2 cannot drive for player 1's team: asked for the same one, they get the next)
     if (split) { const t2 = Math.max(0, Math.min(TEAMS.length - 1, opts.team2 ?? 0)); seats[1].team = t2 === playerTeam ? (t2 + 1) % TEAMS.length : t2; }
-    if (hosting) seats[1].team = net.teams[1];
+    if (hosting) seats.forEach((s, k) => { if (k) s.team = net.teams[k]; });
     if (net) net.attach(netApi);
     onExit = opts.onExit || null;
     if (opts.quality && opts.quality !== qualitySetting) { qualitySetting = opts.quality; storeSet('raceQuality', qualitySetting); }
@@ -3276,8 +3279,11 @@ const netApi = {
     // devices agree about worn tyres
     pitDone(n) { const r = humans[0]; if (race && r && Number.isInteger(n) && n >= 0 && n <= PITS.length && n !== r.pitDone) { r.pitDone = n; r.missN = 0; } },
     pitOff() { as(seats[0], () => { if (!race || !player.pit) return; pitOver(); lastHud = ''; }); },
-    // the friend has left the race (on the host's device): the computer drives their car from here, and they are not waited for
-    friendGone() { const s = seats[1]; if (!race || !s || !s.remote) return; s.gone = s.away = true; s.auto = true; if (race.phase === 'go' && humans[0].finished != null) finishRace(); },
+    // a friend has left the race (on the host's device; k: which seat was theirs): the computer drives their car from
+    // here, and they are not waited for
+    friendGone(k) { const s = seats[k]; if (!race || !s || !s.remote) return; s.gone = s.away = true; s.auto = true; if (race.phase === 'go' && humans[0].finished != null && humans.every(h => h.finished != null || h.seat.gone)) finishRace(); },
+    // ... and on another friend's device (k: that car's place in "field" here): a word to say so
+    friendLeft(k) { const c = field[k]; if (!race || !c || k < 1 || k >= netPeople()) return; c.netGone = true; as(seats[0], () => flash('A friend has left the race', 3200)); },
     results: rows => { if (race && race.phase !== 'done' && rows.length === field.length) finishRace(rows); },
     leave() { if (race) showMenu(); }
 };
