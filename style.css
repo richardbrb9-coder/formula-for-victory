@@ -1203,9 +1203,10 @@ html.tv .menu-card.net { min-height: clamp(84px, 11vh, 160px); }
     .title-wrap .menu-small { gap: 6px; } .title-wrap .chip-btn { padding: 7px 10px; font-size: .78rem; }
 }
 /* ---------- the world map (see worldmap.js): "Where in the world", the season map and the race's welcome card ---------- */
-.wm { display: block; background: radial-gradient(ellipse at 50% 40%, #151a22, #0d1015); }
-.wm-land { fill: #2a303a; stroke: #3a414d; stroke-width: .5; }
-.wm-lines line { stroke: rgba(255,255,255,.045); stroke-width: .5; }
+/* (v59: the sea is blue and the land a light grey-green with a pale coastline, so that the two can be told apart at a glance) */
+.wm { display: block; background: radial-gradient(ellipse at 50% 40%, #1c4a72, #123250); }
+.wm-land { fill: #939d8c; stroke: #dfe6d3; stroke-width: .5; stroke-linejoin: round; }
+.wm-lines line { stroke: rgba(255,255,255,.09); stroke-width: .5; }
 .wm-pin { fill: var(--red); stroke: #fff; stroke-width: .5; }
 .wm-ring { fill: none; stroke: var(--red); stroke-width: 1; transform-box: fill-box; transform-origin: center; animation: wm-ring 1.8s ease-out infinite; }
 @keyframes wm-ring { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
@@ -1219,8 +1220,9 @@ html.tv .menu-card.net { min-height: clamp(84px, 11vh, 160px); }
 .sm-trip { margin: 0; color: var(--muted); font-size: .95rem; } .sm-trip b { font-family: var(--head); font-weight: 400; font-size: 1.4rem; color: var(--amber); }
 .sm-box { margin-top: 10px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .sm-box .wm { width: 100%; height: auto; aspect-ratio: 800 / 345; }
+.sm-box .wm-land { fill: #7f8a7b; }   /* (the season map: a shade darker land, so the red, white and gold of the trip stand out on it) */
 .sm-route { fill: none; stroke-width: 2; stroke-linecap: round; }
-.sm-route.done { stroke: var(--red); } .sm-route.todo { stroke: #6b7280; stroke-dasharray: 3 4; }
+.sm-route.done { stroke: var(--red); } .sm-route.todo { stroke: rgba(233,238,245,.62); stroke-width: 1.3; stroke-dasharray: 2 4; }   /* (v59: thin pale dashes, which show on the land and on the sea) */
 .sm-route.nextleg { stroke: #fff; stroke-dasharray: 4 4; animation: sm-dash 1s linear infinite; } @keyframes sm-dash { to { stroke-dashoffset: -16; } }
 .sm-leader { stroke: #fff; stroke-width: .6; }
 .sm-stop text { font-family: var(--head); text-anchor: middle; dominant-baseline: central; }
