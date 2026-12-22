@@ -1182,13 +1182,14 @@ function showTrail(r, dt) {
 // (2 and the bumps' own two changes below only happen while a driver's car is parked, or was in the last twenty
 // seconds: jamNow. A race in which nobody parks is, to the last decimal, the race it was before.)
 const PARKED = { free: 3, thru: 3 };
-const jamNow = () => !race.ff && race.raceTime - race.jamAt < 20;
+// (none of the three, nor the steering round a parked car, happens in a Wi-Fi race: there the rivals race as in v57)
+const jamNow = () => !race.ff && !net && race.raceTime - race.jamAt < 20;
 // seconds a driver's car has been standing nearly still (asked on every step of the driving, by every rival)
 function parkedFor(h) { if (h.pit || Math.abs(h.v) >= 1.5 || !(h.stoodAt <= race.raceTime)) h.stoodAt = race.raceTime; return race.raceTime - h.stoodAt; }
 // how far to one side of a driver's car a rival must be to pass it: 2.6 m beside a car pointing along the road, more
 // beside one parked at an angle or right across it (only a car standing nearly still is ever measured)
 function clearOf(h) {
-    if (Math.abs(h.v) >= 1.5) return 2.6;
+    if (net || Math.abs(h.v) >= 1.5) return 2.6;
     const t = samples[h.idx].t, c = Math.abs(Math.cos(h.heading) * t.x - Math.sin(h.heading) * t.z);
     return c > 0.98 ? 2.6 : 0.5 * (SHUNT.len * Math.sqrt(1 - c * c) + SHUNT.wid * c) + 1.625;
 }
@@ -1299,7 +1300,7 @@ function driveRival(r, dt) {
             if (o === r || r.free) continue;   // (free: it has stood still too long, and waits for no rival now. See PARKED)
             const gap = (((o.d - r.d) % trackLen) + trackLen) % trackLen;
             // (a rival waiting behind your parked car is passed by one that has the room to: 2.05 m apart is just clear)
-            if (gap > 0.01 && gap < 18 && Math.abs(o.lat - r.lat) < (o.waitYouT > 0.5 ? 2.05 : 2.6)) target = Math.min(target, o.v + Math.max(-5, (gap - 7.5 - 40 * Math.abs(samples[r.idx].ks)) * 1.2));   // (a longer gap round a tight corner, where the inside line is shorter)
+            if (gap > 0.01 && gap < 18 && Math.abs(o.lat - r.lat) < (o.waitYouT > 0.5 && !net ? 2.05 : 2.6)) target = Math.min(target, o.v + Math.max(-5, (gap - 7.5 - 40 * Math.abs(samples[r.idx].ks)) * 1.2));   // (a longer gap round a tight corner, where the inside line is shorter)
         }
         if (!race.ff) for (const h of humans) {
             if (r.thru === h) continue;
@@ -1311,7 +1312,7 @@ function driveRival(r, dt) {
                 const clear = clearOf(h), lim = Math.min(samples[h.idx].hw, sampleAt(r.d + r.v * 0.4).hw) - 1.2;
                 if (clear > 2.6) wide = clear + 0.3;
                 if (go && !net && parkedFor(h) > PARKED.thru && h.lastLat + clear > lim && h.lastLat - clear < -lim) { r.thru = h; continue; }
-                dodge = h.lastLat; parkedClear = parkedFor(h) > 0.5 ? clear : 0;
+                dodge = h.lastLat; parkedClear = !net && parkedFor(h) > 0.5 ? clear : 0;
                 if (gap > 0.5 && Math.abs(h.lastLat - r.lat) < clear) { target = Math.min(target, Math.max(0, h.v) + Math.max(-5, (gap - 8) * 1.2)); waitYou = true; }
             }
         }
