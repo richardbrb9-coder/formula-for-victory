@@ -181,6 +181,8 @@ function pitNote(laps, on) {
     return `${laps} laps: ${words}. Your team call you in, and the rivals must stop too. Miss ${FFV.pitLaps(laps).length > 1 ? 'one' : 'it'} and your tyres wear out: you get slower and slower until you do stop.`;
 }
 // the set-up screen's "Where in the world": a small map of the country round the circuit, with a pin on it (see worldmap.js)
+// what Hard means (v59: the Hard rivals are a real test), said on the set-up screens
+FFV.HARD_NOTE = 'Hard is a real test: the rivals are as quick through the corners as you are, they race close together and they defend their places. Switch qualifying on to start near the front, and drive a clean race to win.';
 function whereInTheWorld(info) {
     const W = FFV.worldMap; if (!W || !W.has(info.id)) return '';
     const [x, y] = W.at(info.id);
@@ -226,12 +228,13 @@ function renderSetup() {
                 ${trial ? '' : `<p class="b-label">Race length</p>
                 ${row('laps', [[3, '3 laps'], [5, '5 laps'], [10, '10 laps']])}
                 <p class="b-label">Rivals</p>
-                ${row('difficulty', [['easy', 'Easy ' + medalFor('easy')], ['medium', 'Medium ' + medalFor('medium')], ['hard', 'Hard ' + medalFor('hard')]])}`}
+                ${row('difficulty', [['easy', 'Easy ' + medalFor('easy')], ['medium', 'Medium ' + medalFor('medium')], ['hard', 'Hard ' + medalFor('hard')]])}
+                ${opts.difficulty === 'hard' ? `<p class="small opt-note">${FFV.HARD_NOTE}</p>` : ''}`}
                 <button class="more-btn" data-more="1" aria-expanded="${moreOpen}"><span>${moreOpen ? '▴ Fewer options' : '▾ More options'}</span><small>${escapeHtml(moreSum)}</small></button>
                 ${moreOpen ? `<div class="more-opts">
                 ${trial ? '' : `<p class="b-label">Cars on the grid</p>
                 ${row('cars', [[11, '11 cars'], [22, '22 cars']])}
-                <p class="small opt-note">${opts.cars === 22 ? `22: every team has two cars, so each driver has a team-mate in the same colours. A team-mate's car has its own number and a bright camera pod on top. Yours is a rival like the rest.${opts.quality === 'low' ? ' With Graphics on Low, far-away cars are drawn very simply.' : ''}` : '11: one car for each team.'}</p>`}
+                <p class="small opt-note">${opts.cars === 22 ? `22: every team has two cars, so each driver has a team-mate in the same colours. A team-mate's car has its own number, a bright camera on top and a bright edge to its rear wing. Yours is a rival like the rest.${opts.quality === 'low' ? ' With Graphics on Low, far-away cars are drawn very simply.' : ''}` : '11: one car for each team.'}</p>`}
                 ${trial ? '' : `<p class="b-label">Pit stops</p>
                 ${row('pits', [[true, '🔧 On'], [false, 'Off']])}
                 <p class="small opt-note">${pitNote(opts.laps, opts.pits)}</p>`}
@@ -387,7 +390,7 @@ function renderSettings() {
         line('Steering', 'steer', steerSetting(), [['buttons', '◀ ▶ Buttons'], ['stick', '🕹 Stick']], 'On a touch screen. Buttons: a left and a right button. Stick: touch the left of the screen and slide your thumb to steer, a little or a lot.') +
         line('Driving help', 'help', store('raceHelp', true) !== false, [[true, 'On'], [false, 'Off']], 'Slows you for the corners and nudges you back onto the road.') +
         line('Pit stops', 'pits', opts.pits, [[true, '🔧 On'], [false, 'Off']], 'On: a 5-lap race has one pit stop and a 10-lap race has two, for you and for every rival. Miss one and your tyres wear out. Off: no pit stops at all. (The Extreme championship always has them.)') +
-        line('Cars on the grid', 'cars', opts.cars, [[11, '11 cars'], [22, '22 cars']], '11: one car for each team. 22: every team has two cars, so you have a team-mate (same colours, own number, a bright camera pod on top). A season keeps the number it was started with, and a Wi-Fi race always has 11.') +
+        line('Cars on the grid', 'cars', opts.cars, [[11, '11 cars'], [22, '22 cars']], '11: one car for each team. 22: every team has two cars, so you have a team-mate (same colours, own number, a bright camera on top and a bright edge to its rear wing). A season keeps the number it was started with, and a Wi-Fi race always has 11.') +
         (FFV.SHUNT_BUILT === false ? '' : line('Bumps', 'bumps', store('bumps', 'shunt') === 'classic' ? 'classic' : 'shunt', [['shunt', '💥 Shunt'], ['classic', 'Classic']], 'Shunt: cars push each other about. Hit from behind, you lurch forward; from the side, you are pushed across the road. Classic: the gentler old way.')) +
         line('Graphics', 'quality', opts.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Auto picks for you. Choose Low if the racing feels jerky. A two-player race runs one step lower.') +
         line('Camera shake', 'camShake', store('camShake', true) !== false, [[true, 'On'], [false, 'Off']], 'The picture shakes a little on kerbs, in bumps and at top speed. Off keeps it steady.') +

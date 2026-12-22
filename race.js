@@ -258,7 +258,7 @@ const CHASE = { medium: 0.03, hard: 0.05 }, CHASE_FROM = 1.5, CHASE_FULL = 4, CH
 // do far more for it; and even one second longer was enough to keep a driver who leans on the driving help stuck in
 // the pack on Medium (see the read-me).
 const BOOSTS = 3, BOOST_TIME = 7, BOOST_TOP = 1.03, BOOST_PUSH = 1.5, DRS_DRAG = 0.6, DRS_TOW_NEAR = 25, DRS_TOW_FAR = 45, DRS_TOW_TOP = 0.04, DRS_TOW_DRAG = 0.3,
-    RIVAL_BOOSTS = { easy: 0, medium: 2, hard: 3 }, RIVAL_BOOST_TIME = 3, RIVAL_BOOST_TOP = 1.06, RIVAL_BOOST_PUSH = 1.35;
+    RIVAL_BOOSTS = { easy: 0, medium: 2, hard: 4 }, RIVAL_BOOST_TIME = 3, RIVAL_BOOST_TOP = 1.06, RIVAL_BOOST_PUSH = 1.35;
 // PIT STOPS: see pitstop.js for the painted box and the wheel-changing game, and PIT STOPS YOU MUST MAKE just below.
 // PIT: where this circuit's box, lane and bays are. The crew help you in (see pitGuide) all along the painted lane
 // (PIT.lane: up to 260 m before the box); PIT_HARD how hard they can slow the car (1.4 times its own brake pedal: a pit limiter, so a
@@ -541,6 +541,22 @@ function gearState(r) {
     return { gear: gear + 1, inGear: gear === 5 ? Math.min(1, (v - gearW * 5) / gearW) : (v % gearW) / gearW };
 }
 const DIFF = { easy: 0.8, medium: 0.88, hard: 0.96 };
+// HARD RIVALS (v59: see TOUGHER HARD in the read-me). Numbers that only Hard has; Easy and Medium race exactly as before.
+//  corner: how much of its grip a rival uses through a corner. Always 0.92 until now, and still that on Easy and
+//   Medium. On Hard the rivals carry more speed through the corners: HARD_CORNER has the number for each circuit
+//   (measured, so that Hard is about as hard everywhere), and 'corner' and 'tight' (between a street circuit's close
+//   walls) are for a circuit that is not in the list. Down the straights the Hard rivals are no quicker than they were.
+//  push: their push out of the corners (1.03: about the same engine as yours; it was 4% less).
+//  spread: the share of the usual gap in pace from the first rival on the grid to the last (a closer field).
+//  guard: the chance, each second, that a rival with you close on its tail and catching it uses a boost to stay ahead.
+//  defend: the most, in metres, that it moves over to cover the side you are coming up on.
+//  away: how much top speed and push the leading rival finds while the car behind it is another rival and not you
+//   (BREAKAWAY in driveRival): start at the back and the leader is getting away while you work through the field.
+// Also only on Hard: one more boost each (RIVAL_BOOSTS) and a slightly slower qualifying lap to beat (QUALI_PACE:
+// the rivals qualify with the same cornering as they race with, so their laps came down by themselves).
+const RIVAL = { corner: { hard: 1.25 }, tight: { hard: 0.96 }, push: { hard: 1.03 }, spread: { hard: 0.5 }, guard: { hard: 0.5 }, defend: { hard: 1.4 }, away: { hard: 0.04 } };
+const HARD_CORNER = { monza: 1.07, silverstone: 1.24, monaco: 0.98, suzuka: 1.21, lasvegas: 0.91, jeddah: 0.98, singapore: 0.93, spa: 1.19, saopaulo: 1.23, australia: 1.2, austria: 1.16, bahrain: 1.2, qatar: 1.23, hungary: 1.23, canada: 0.94, barcelona: 1.23, china: 1.24, austin: 1.27, mexico: 1.26, miami: 1.26, abudhabi: 1.21, baku: 0.91, netherlands: 1.25, madrid: 1.26 };
+let rivCorner = 0.92, rivSpread = 1, rivGuard = 0, rivDefend = 0, rivAway = 0;   // (this race's: set in setupRace)
 const fmtTenths = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const fmtTime = t => t == null ? '–' : `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 function store(key, fallback) { try { const v = JSON.parse(localStorage.getItem('ffv_' + key)); return v ?? fallback; } catch (e) { return fallback; } }
@@ -567,6 +583,8 @@ function setupRace() {
         r.idx = ((Math.floor(((back % trackLen) + trackLen) / trackLen * N) % N) + N) % N; r.v = 0;
         r.lat = side; r.latV = 0;                       // rivals start in their own grid box and ease across to the racing line
     };
+    if (window.__hardTune) { const T = window.__hardTune; for (const k of Object.keys(RIVAL)) if (T[k] != null) RIVAL[k].hard = T[k]; if (T.pace != null) DIFF.hard = T.pace; if (T.chase != null) CHASE.hard = T.chase; if (T.boosts != null) RIVAL_BOOSTS.hard = T.boosts; if (T.quali != null) QUALI_PACE.hard = T.quali; }   // (testing only: other numbers for the Hard rivals)
+    rivCorner = (difficulty === 'hard' && !(window.__hardTune && window.__hardTune.corner) && HARD_CORNER[TRACK.id]) || (TRACK.tightWalls && RIVAL.tight[difficulty]) || RIVAL.corner[difficulty] || 0.92; rivSpread = RIVAL.spread[difficulty] || 1; rivGuard = RIVAL.guard[difficulty] || 0; rivDefend = RIVAL.defend[difficulty] || 0; rivAway = RIVAL.away[difficulty] || 0;
     if (mode === 'race') {
         // the rivals spread from quickest (at the front) to slowest, and you start at the back
         // (a single race: the rivals in any order. A championship race: in the order the season gives them, see season.js)
@@ -581,7 +599,8 @@ function setupRace() {
         if (joining()) for (const k of net.others) { const r = makeRacer(teamDesign(net.teams[k]), 1, false); r.puppet = true; rivals.push(r); scene.add(r.holder); place(r, slots[net.grid[k]]); }
         for (let i = 0; i < (joining() ? net.rivals.length : nRiv); i++) {
             // (twenty-two cars: the same spread of pace from the front of the grid to the back, so the slowest is no slower than the slowest of eleven)
-            const r = makeRacer(teamDesign(order[i]), DIFF[difficulty] * (1 - (CARS > 11 ? i * SPREAD / (nRiv - 1) : i * 0.06 / nRiv)), false);
+            const r = makeRacer(teamDesign(order[i]), DIFF[difficulty] * (1 - (CARS > 11 ? i * SPREAD / (nRiv - 1) : i * 0.06 / nRiv) * rivSpread), false);
+            if (RIVAL.push[difficulty]) r.perf.a0 *= RIVAL.push[difficulty];
             r.lineOffset = ((i % 3) - 1) * 1.6; r.puppet = joining();
             rivals.push(r); scene.add(r.holder); place(r, free[i]);
         }
@@ -604,7 +623,7 @@ function setupRace() {
     for (const r of field) dmg.fit(r);
     try { for (const o of [...dmg.warmUp(player), ...pfx.warmUp()]) { const was = o.visible; o.visible = true; renderer.compile(o, camera, scene); o.visible = was; } } catch (e) { /* made ready at the first bump instead */ }
     race = { phase: net ? 'wait' : 'lights', t: 0, lightsT: 0, raceTime: 0, results: null, tape: [], tapeTimes: [], hits: [], flagFrom: null, flagFor: [],
-        limit: null, star: null, chaser: null, chased: null };   // (flagFrom: when the chequered flag came out; flagFor: when each car took it; limit: two players, when the race ends if the second driver is not home; star: the driver the replay follows; chaser and chased: see JEOPARDY)
+        limit: null, star: null, chaser: null, chased: null, away: null };   // (flagFrom: when the chequered flag came out; flagFor: when each car took it; limit: two players, when the race ends if the second driver is not home; star: the driver the replay follows; chaser and chased: see JEOPARDY)
     // boosts and pit stops: everyone starts with a full set of boosts; in a race with pit stops every car must make
     // each of them (see PIT STOPS YOU MUST MAKE). race.bays: when each of the rivals' bays is next free, and who has it
     PITS = pitPlan(); race.bays = PIT ? PIT.bays.map(() => 0) : []; race.bayLast = race.bays.map(() => null);
@@ -612,7 +631,7 @@ function setupRace() {
     // (each driver's own: pit, a pit stop in progress; crashed, has hit something; newLap, a lap record set in this race; cut, the winner's trackside shot; recording and lapTimes, this lap's tape and the laps done)
     for (const h of humans) Object.assign(h, { boosts: mode === 'race' ? BOOSTS : 0, boostT: 0, boostsUsed: 0, boostOn: false, pitStops: 0, pitDone: 0, wear: 0, missN: 0, pitLap: -1, pitAt: null, pitHeld: false, pitTry: null, pitLift: null, pitMiss: -9, lapBoosted: false, lapPitted: false,
         pit: null, cut: null, crashed: false, newLap: null, recording: [], lapTimes: [], cornerShown: null, puffT: 0, gasK: 0 });
-    rivals.forEach((r, i) => Object.assign(r, { boosts: RIVAL_BOOSTS[difficulty] || 0, boostT: 0, boostOn: false, boostWait: 8 + Math.random() * 14, chase: 0,   // (chase: how hard it is chasing you, 0 to 1: see JEOPARDY)
+    rivals.forEach((r, i) => Object.assign(r, { boosts: RIVAL_BOOSTS[difficulty] || 0, boostT: 0, boostOn: false, boostWait: 8 + Math.random() * 14, chase: 0, away: 0,   // (chase: how hard it is chasing you, 0 to 1: see JEOPARDY)
        
         pitDone: 0, ps: pits && !r.puppet ? { hold: 2.6 + Math.random() * 1.8, state: null, bay: -1, target: 0, until: 0, out: 0, asked: -9, behind: null, since: 0 } : null }));   // (ps: its pit stops. hold: seconds it stands in its bay; asked: the lap on which it last looked for a bay; behind: the car that has its bay before it)
     for (const s of allSeats) if (s.crew) s.crew.visible = false;   // (the pit crew: only out while a car is stopped in the box)
@@ -640,14 +659,14 @@ const QUALI_RUN = 220, QUALI_TRIES = 2;   // metres before the line that you set
 // table. So in qualifying the Easy rivals push harder than they race: a decent lap still wins pole, a scruffy one won't.
 // Medium and Hard push a little harder too (a light touch: with the driving help on, a tidy lap still beat Medium's pole
 // by eight seconds and Hard's by three), so their pole is something to aim for.
-const QUALI_PACE = { easy: 0.865, medium: 0.905, hard: 0.975 };
+const QUALI_PACE = { easy: 0.865, medium: 0.905, hard: 0.968 };
 // One flying lap by a rival with nobody in the way: the very same sums that drive the rivals in a race (see driveRival),
 // run quickly round two laps. The second lap, started at full speed, is the one that is timed.
 function simLap(factor) {
-    const P = perf(player.stats, factor), h = 0.02; let v = 0, d = 0, t = 0, t1 = null;
+    const P = perf(player.stats, factor), h = 0.02; let v = 0, d = 0, t = 0, t1 = null; if (RIVAL.push[difficulty]) P.a0 *= RIVAL.push[difficulty];
     while (d < trackLen * 2 && t < 1200) {
         let target = P.vmax;
-        for (let ahead = 0, far = v * v / (2 * P.brake * 0.8) + 40; ahead <= far; ahead += 8) { const k = Math.abs(sampleAt(d + ahead).ks), vc = k > 1e-4 ? Math.sqrt(P.grip * 0.92 / k) : P.vmax; target = Math.min(target, Math.sqrt(vc * vc + 2 * P.brake * 0.8 * ahead)); }
+        for (let ahead = 0, far = v * v / (2 * P.brake * 0.8) + 40; ahead <= far; ahead += 8) { const k = Math.abs(sampleAt(d + ahead).ks), vc = k > 1e-4 ? Math.sqrt(P.grip * rivCorner / k) : P.vmax; target = Math.min(target, Math.sqrt(vc * vc + 2 * P.brake * 0.8 * ahead)); }
         v = Math.max(0, v + ((v < target ? P.a0 * Math.max(0.1, 1 - (v / P.vmax) ** 2) : -P.brake * Math.min(1, (v - target) / 3)) - 0.25) * h); d += v * h; t += h;
         if (t1 == null && d >= trackLen) t1 = t - (d - trackLen) / Math.max(1, v);
     }
@@ -655,7 +674,7 @@ function simLap(factor) {
 }
 function startQuali() {
     // the quickest and slowest a rival can be at this level (the same spread of speeds as the cars on a race's grid)
-    const pace = QUALI_PACE[difficulty] || DIFF[difficulty], quick = simLap(pace), slow = simLap(pace * (1 - SPREAD)), rand = window.__qualiRand || Math.random;
+    const pace = QUALI_PACE[difficulty] || DIFF[difficulty], quick = simLap(pace), slow = simLap(pace * (1 - SPREAD * rivSpread)), rand = window.__qualiRand || Math.random;
     // each driver's lap: nearer the quick end the more 'pace' they have (teams.js), with some luck either way
     const times = Array.from({ length: CARS }, (_, i) => ENTRY(i)).map((t, i) => ({ team: i, time: i === playerTeam ? null : quick + (slow - quick) * Math.max(-0.08, Math.min(1.08, 1 - t.pace + (rand() - 0.5) * 0.5)) + (rand() - 0.5) * 0.12 }));
     quali = { times, best: null, tries: 0, skipped: false, counted: false, record: false };
@@ -1248,7 +1267,12 @@ function driveRival(r, dt) {
         chaseTo = x * x * (3 - 2 * x);
     }
     r.chase += (chaseTo - r.chase) * Math.min(1, dt / CHASE_EASE);
-    const lift = (CHASE[difficulty] || 0) * r.chase;
+    // BREAKAWAY (Hard only): a rival that leads the race, while the car behind it is another rival and not you, makes
+    // the most of its clear road: the same kind of lift as the chase (top speed and push only, never grip, eased in and
+    // out), and it stops the moment you are the car in second place. So the longer you are held up in the pack, the
+    // further the leader gets away; and from second place the fight for the lead is a fair one.
+    r.away += ((race.away === r && go && !atPits && r.finished == null && !window.__noJeopardy ? 1 : 0) - r.away) * Math.min(1, dt / CHASE_EASE);
+    const lift = Math.max((CHASE[difficulty] || 0) * r.chase, rivAway * r.away);
     // (its own boost and the chase do not add up: the bigger of the two counts, so its top speed never goes past the cap)
     // (WORN TYRES: a rival whose pit stop is overdue loses top speed by the very same rule as you do. Never its grip.)
     const worn = PITS.length ? wearK(wearOf(r)) : 1;
@@ -1257,7 +1281,7 @@ function driveRival(r, dt) {
     let target = vm;
     for (let ahead = 0, far = r.v * r.v / (2 * P.brake * 0.8) + 40; ahead <= far; ahead += 8) {
         const s = sampleAt(r.d + ahead), k = Math.abs(s.ks);
-        const vc = k > 1e-4 ? Math.sqrt(P.grip * 0.92 / k) : vm;
+        const vc = k > 1e-4 ? Math.sqrt(P.grip * rivCorner / k) : vm;
         target = Math.min(target, Math.sqrt(vc * vc + 2 * P.brake * 0.8 * ahead));
     }
     const straight = target >= P.vmax * 0.999;   // (nothing to brake for yet)
@@ -1394,6 +1418,8 @@ function driveRival(r, dt) {
         r.boostWait = race.raceTime + 1;
         const gapTo = d => (((d - r.d) % trackLen) + trackLen) % trackLen, near = g => g > 4 && g < 45;
         if ((humans.some(h => near(gapTo(samples[h.idx].d))) || rivals.some(o => o !== r && near(gapTo(o.d)))) && Math.random() < 0.3) { r.boosts--; r.boostT = RIVAL_BOOST_TIME; r.boostWait = race.raceTime + 14 + Math.random() * 16; }
+        // (Hard: it also uses one to stay ahead of a driver who is close on its tail and catching it)
+        else if (rivGuard && !race.ff && humans.some(h => { const g = (((r.d - samples[h.idx].d) % trackLen) + trackLen) % trackLen; return g > 3 && g < 30 && h.v > r.v && h.finished == null && !h.pit; }) && Math.random() < rivGuard) { r.boosts--; r.boostT = RIVAL_BOOST_TIME; r.boostWait = race.raceTime + 14 + Math.random() * 16; }
     }
     // a car standing in the pits ahead (you in your box, or a rival in a bay or on its way in or out): go round it
     if (PIT && !pitting && r.ps) {
@@ -1411,6 +1437,14 @@ function driveRival(r, dt) {
         if (parkedClear) { const own = hwR - 1.2 - side * dodge, other = hwR - 1.2 + side * dodge; if (own < parkedClear && other > own) side = -side; }
         else if (Math.abs(dodge + side * wide) > hwR - 1.2) side = -side;
         latTarget = Math.max(-hwR + 1.2, Math.min(hwR - 1.2, dodge + side * wide));
+    }
+    // DEFENDING (Hard only, and not between close walls): down a straight, with a driver coming up behind and a little
+    // to one side, it moves part of the way over to that side, as a real driver covers the inside. Gently, never by
+    // more than rivDefend metres, and never once the other car is nearly alongside (then it leaves the room: see below).
+    if (rivDefend && straight && go && dodge == null && !pitting && !stopped && !race.ff && !TRACK.tightWalls) for (const h of humans) {
+        if (h.finished != null || h.pit) continue;
+        const gap = (((r.d - samples[h.idx].d) % trackLen) + trackLen) % trackLen, off = h.lastLat - r.lat;
+        if (gap > 7 && gap < 30 && h.v > r.v - 1 && Math.abs(off) > 0.9 && Math.abs(off) < 4.5) { latTarget = Math.max(-hwR + 1.3, Math.min(hwR - 1.3, latTarget + Math.sign(off) * Math.min(rivDefend, Math.abs(off) * 0.6))); break; }
     }
     if (room && !pitting) { for (const ol of room) latTarget = ol > r.lat ? Math.min(latTarget, ol - 2.1) : Math.max(latTarget, ol + 2.1); latTarget = Math.max(-hwR + 1, Math.min(hwR - 1, latTarget)); }   // (a car alongside keeps its room, as far as the road allows)
     if (pitting) latTarget = pitLat;
@@ -1856,13 +1890,13 @@ function putState(c, st) {
 const ffKey = () => JSON.stringify([field.map(c => carState(c, true)), race.raceTime, race.bays, race.bayLast, race.chased, race.chaser], (k, v) => v && typeof v === 'object' && v.model ? 'car' + field.indexOf(v) : k === 'pit' ? !!v : v);
 // the hurried race, as it stands at the flag
 function ffStart() {
-    return { before: field.map(progressOf), cars: field.map(c => carState(c, true)), t: race.raceTime, bays: race.bays.slice(), bayLast: race.bayLast.slice(), chased: race.chased, chaser: race.chaser, steps: 0, ms: 0, slices: 0, most: 0 };
+    return { before: field.map(progressOf), cars: field.map(c => carState(c, true)), t: race.raceTime, bays: race.bays.slice(), bayLast: race.bayLast.slice(), chased: race.chased, chaser: race.chaser, away: null, steps: 0, ms: 0, slices: 0, most: 0 };   // (away: nobody breaks away in the hurried race. See BREAKAWAY)
 }
 // ... and some more of it: for about "budget" thousandths of a second (null: all the rest of it at once, for a race run without drawing or one being left before the results are up). Returns the finishing
 // order once every rival is home, and nothing before then.
 function ffRun(F, budget) {
-    const clock = performance.now(), mine = { cars: field.map(c => carState(c, false)), t: race.raceTime, bays: race.bays, bayLast: race.bayLast, chased: race.chased, chaser: race.chaser };
-    const put = o => { field.forEach((c, k) => putState(c, o.cars[k])); race.raceTime = o.t; race.bays = o.bays; race.bayLast = o.bayLast; race.chased = o.chased; race.chaser = o.chaser; };
+    const clock = performance.now(), mine = { cars: field.map(c => carState(c, false)), t: race.raceTime, bays: race.bays, bayLast: race.bayLast, chased: race.chased, chaser: race.chaser, away: race.away };
+    const put = o => { field.forEach((c, k) => putState(c, o.cars[k])); race.raceTime = o.t; race.bays = o.bays; race.bayLast = o.bayLast; race.chased = o.chased; race.chaser = o.chaser; race.away = o.away; };
     const was = F.check && ffKey(), dice = F.check && Math.random;   // (testing only: see __ffCheck in closeRace)
     if (dice) Math.random = F.check === 'all' ? () => { const v = dice(); F.rnd.push(v); return v; } : () => F.rnd.shift();
     put(F); race.ff = true;
@@ -2483,7 +2517,7 @@ function buildTower() {
         });
     });
     tower = { order: solo ? humans.slice() : raceOrder(), since: new Float64Array(cars.length * cars.length), next: 0, due: false, calm: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) };
-    if (race) race.chaser = race.chased = null;
+    if (race) race.chaser = race.chased = race.away = null;
     layoutTower();
 }
 // put each card in its place: slots 0 to 2 are on show; -1 and 3 are just off the top and the bottom, unseen
@@ -2514,6 +2548,8 @@ function orderTick() {
     for (let i = 0; i < n; i++) raw[i].rank = i;
     // (JEOPARDY: whoever leads, if that is one of you, is chased by the car in second place, if that is a rival)
     race.chased = raw[0].isPlayer && raw[0].finished == null ? raw[0] : null; race.chaser = race.chased && raw[1] && !raw[1].isPlayer ? raw[1] : null;
+    // (BREAKAWAY, Hard only: a rival leading the race with another rival behind it, and not one of you. See driveRival)
+    race.away = rivAway && !raw[0].isPlayer && raw[0].finished == null && raw[1] && !raw[1].isPlayer && humans.some(h => h.finished == null) ? raw[0] : null;
     // every pair that is the other way round from the cards: note when that began (or forget it, if it has ended)
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const key = o[i].tk * n + o[j].tk; if (o[j].rank < o[i].rank) { if (!since[key]) since[key] = now; } else since[key] = 0; }
     // ... and swap the neighbours whose change has held long enough (again and again: a car can lose several places at once)

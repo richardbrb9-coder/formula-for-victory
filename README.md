@@ -22,7 +22,21 @@ works with no internet):
 
 Once it's installed, open the game while online now and then to pick up new versions.
 
-**Three small fixes (this version, v58):**
+**Three changes (this version, v59):**
+
+- **The world maps are easier to read.** The sea is now blue and the land a light grey-green with a pale coastline
+  (they were two dark greys that were hard to tell apart). The same on every map: "Where in the world" on the set-up
+  screen, the "Welcome to" card at the start of a race and the season's trip map (normal and Extreme). The red pin,
+  the trip's lines and the numbered stops all still stand out. Looks only.
+- **A team's second car is easier to spot from behind (22-car races).** Its bright camera now stands on a taller
+  mast, above the rear wing, and the top edge and end plates of its rear wing are the same bright colour (yellow, or
+  pink on a yellow, orange or very light car, as before). It shows from far away too. Looks only: nothing about how
+  the cars drive or bump has changed.
+- **Hard is harder.** The Hard rivals now go through the corners about as fast as you can, race closer together,
+  cover the inside when you come up to pass, and keep a boost to fight back with. **Easy and Medium are exactly as
+  they were**, and so are your own car and the driving help. See "Tougher Hard" below.
+
+**Three small fixes (v58):**
 
 - **A stopped car no longer holds the others up.** If you stop on a narrow street circuit, the computer's drivers used
   to queue behind you, sometimes for the rest of the race. Now they steer round you where there is room, and where
@@ -67,7 +81,8 @@ one race.
   "22 cars"), and in **Settings**. The game remembers it. It starts on 11, so nothing changes until you pick 22.
 - **With 22, every team runs two cars.** The eleven teams each have a second driver with their own made-up name and
   number. Team-mates are in the same colours. You tell them apart by the number, by the helmet (its colours the other
-  way round) and by a **bright camera pod** on top of the second car, just behind the driver's head: yellow, or pink
+  way round) and by a **bright camera** on top of the second car, just behind the driver's head, with the top edge
+  of its rear wing in the same bright colour (bigger since v59, so it shows from behind): yellow, or pink
   on a car that is yellow, orange or very light, where yellow would not show. Your own team-mate is a rival like the
   others, in your colours: its row is tinted in the tables.
 - **The championship.** You choose 11 or 22 when you start a season and it stays that way all season (it is saved
@@ -666,6 +681,41 @@ and a car's `boosts` are its goes of DRS). Nothing a player sees says "boost" an
 - Who is second is looked at ten times a second, with the position tower (`orderTick`). Testing:
   `window.__noJeopardy = true` switches it off, `__autoPace` (say 1.05) makes the test driver quicker or slower through
   the corners, and `__race.towerForTest()` gives your lead in seconds and how hard each rival is chasing (0 to 1).
+
+## Tougher Hard (v59, `RIVAL` and `HARD_CORNER` in `race.js`)
+
+Before v59 a driver who simply held GO with the driving help on won every Hard race, from pole or from the back, by
+about ten seconds over three laps (over twenty at Silverstone, Suzuka and Hungary). The rivals went through the
+corners far more slowly than your car can. Now:
+
+- **Corner speed.** On Hard a rival uses more of its grip through the corners. How much is set circuit by circuit
+  (`HARD_CORNER`), measured so that the quickest rival's best lap is within about one per cent of a clean lap of
+  yours with the driving help on. A circuit that is not in the list uses 1.25 (0.96 between a street circuit's close
+  walls); **a new circuit should be given its own number**: race the test driver on Hard with
+  `__autopilot = 'steer'` and `__noJeopardy = true`, and pick the number at which the quickest rival's best lap is
+  just under one per cent slower than the test driver's. Down the straights the rivals are no faster than before.
+- **A closer field.** The gap in pace from the first rival to the last is half what it was, and their push out of
+  the corners is about the same as yours.
+- **They defend.** Down a straight, a rival with you close behind and a little to one side moves over (at most
+  1.4 m) to cover that side. Not between the close walls of a street circuit. It can also use a boost to stay ahead
+  when you are right on its tail, and each rival has four boosts, not three.
+- **Breakaway.** While the leader is a rival and the car behind it is another rival (not you), the leader finds up
+  to 4% more top speed and push (`away`), eased in and out like the jeopardy chase. It stops the moment you are
+  second. So starting at the back costs you: the leader is getting away while you work through the pack.
+- **Qualifying.** The rivals qualify with the same cornering, so their laps are quicker; `QUALI_PACE.hard` came down
+  a little (0.975 to 0.968) so a clean lap of yours is still good for the front row.
+- **What has not changed:** Easy and Medium (the same seeded races give the same results to the hundredth), your
+  car's speed, grip and brakes, what the driving help does, the weather, pit stops, bumps. The Extreme championship
+  uses the difficulty you choose for the season, so an Extreme season on Hard has the new Hard rivals.
+- **Saved progress is untouched.** Records are your own lap and race times, so they stand. A "Tough cookie" trophy
+  or a Hard medal already won stays won; winning them now takes more.
+- **How hard is it?** With the test driver holding GO and the driving help on (3 laps, 8 circuits, 3 races each):
+  from pole it won 24 of 24 before and 24 of 24 now, but by under 2 seconds and no longer by 11; from the back it
+  won 24 of 24 before and 8 of 24 now (it is usually second). A driver who brakes early for every corner used to win
+  most Hard races and now finishes well down at the fast circuits. If that is too much, the one number to turn down
+  is each circuit's `HARD_CORNER` (or `away` for starts from the back).
+- Testing: `window.__hardTune = { corner, tight, push, spread, guard, defend, away, pace, chase, boosts, quali }`
+  (any of them) before a race overrides the Hard numbers.
 
 ## The position tower (`buildTower`, `orderTick` in `race.js`)
 
@@ -1730,6 +1780,8 @@ TV or a phone, only in the test browser (the code they run is the same).
    haze, its light and colour grade, and the layers of its painted horizon (ridges, woods, fields, a town, the sea,
    by compass bearing). A new sky photo is made with `tools/bake_sky.py` and listed in `SKIES` in `backdrop.js`, in
    `sw.js` and in the credits. A circuit with no `backdrop` gets the plain day sky and haze.
+6. Give it a number in `HARD_CORNER` in `race.js`, so that Hard is as hard there as everywhere else (see Tougher
+   Hard). Without one it still works, with the usual number.
 
 ## The far distance and baked shading
 

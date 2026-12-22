@@ -197,6 +197,7 @@ function renderChampSetup(el, old) {
                 <p class="small opt-note">${pitNote(d.laps, opts.pits)}</p>`}
                 <p class="b-label">Rivals</p>
                 ${row('difficulty', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']])}
+                ${d.difficulty === 'hard' ? `<p class="small opt-note">${FFV.HARD_NOTE}</p>` : ''}
                 <p class="b-label">Cars on the grid</p>
                 ${row('cars', [[11, '11 cars'], [22, '22 cars']])}
                 <p class="small opt-note">${d.cars === 22 ? '22: every team has two cars all season. Your team-mate scores points for your team too. Still only the first ten home score.' : '11: one car for each team.'} This is set for the whole season.</p>
