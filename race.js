@@ -718,9 +718,9 @@ function lapCrossing(r, prevIdx) {
             if (r.isPlayer) onPlayerLap(timed);
             r.lapStart = now;
             // the chequered flag comes out as the leader starts the last lap, and every car that finishes is given it
-            // (not while the rivals' finishing times are being worked out in a hurry: see classify)
+            // (not while the rivals' finishing times are being worked out in a hurry: see ffRun)
             if (mode === 'race' && !race.ff && r.lap >= raceLaps() - 1) { if (race.flagFrom == null) race.flagFrom = now; if (r.lap >= raceLaps()) race.flagFor.push(now); }
-            if (mode === 'race' && r.lap >= raceLaps() && r.finished == null) { r.finished = now; if (r.isPlayer) humanFinished(); }
+            if (mode === 'race' && r.lap >= raceLaps() && r.finished == null && !(r.isPlayer && race.closing)) { r.finished = now; if (r.isPlayer) humanFinished(); }   // (closing: the race is over and its results are being worked out. See closeRace)
         }
     }
     if (prevIdx < N * 0.1 && r.idx > N * 0.9) r.half = false;   // reversing over the line doesn't count
@@ -1168,6 +1168,39 @@ function showTrail(r, dt) {
     m.visible = r.trailK > 0.02;
     if (m.visible) m.scale.set((4 + Math.min(1, Math.abs(r.v) / 80) * 6) * r.trailK * (0.88 + Math.random() * 0.24), 0.55 + 0.35 * r.trailK, 1.7);
 }
+// PARKED: your car standing on the road (put down for a minute, stuck, or left across a street circuit) must not hold
+// the rivals up, wherever they stop for it. Three things see to that, and none of them happens to a car that is moving:
+//  1. A rival waiting behind your car edges round it (see waitYouT in driveRival), and a rival beside that one, with
+//     room to pass, does not wait for it. (Before, the two could wait for each other for good, eight metres back from
+//     your car and touching nothing: one leaving the other its room, the other waiting its turn behind the first.)
+//  2. free: a rival that has stood nearly still for PARKED.free seconds (not on its way to a pit bay) stops waiting
+//     for other rivals and passes through them until it is going again, as a rival jammed against others already did.
+//  3. thru: a rival that has stood nearly still for PARKED.thru seconds within ten metres of your car, itself parked
+//     that long, passes through it. So does one for which your parked car leaves no room on either side (across the
+//     road between a street circuit's walls): that one does not stop at all. It goes on passing through until it is
+//     well past, or you drive off. Never in a Wi-Fi race, where the host decides every bump for every device.
+// (2 and the bumps' own two changes below only happen while a driver's car is parked, or was in the last twenty
+// seconds: jamNow. A race in which nobody parks is, to the last decimal, the race it was before.)
+const PARKED = { free: 3, thru: 3 };
+const jamNow = () => !race.ff && race.raceTime - race.jamAt < 20;
+// seconds a driver's car has been standing nearly still (asked on every step of the driving, by every rival)
+function parkedFor(h) { if (h.pit || Math.abs(h.v) >= 1.5 || !(h.stoodAt <= race.raceTime)) h.stoodAt = race.raceTime; return race.raceTime - h.stoodAt; }
+// how far to one side of a driver's car a rival must be to pass it: 2.6 m beside a car pointing along the road, more
+// beside one parked at an angle or right across it (only a car standing nearly still is ever measured)
+function clearOf(h) {
+    if (Math.abs(h.v) >= 1.5) return 2.6;
+    const t = samples[h.idx].t, c = Math.abs(Math.cos(h.heading) * t.x - Math.sin(h.heading) * t.z);
+    return c > 0.98 ? 2.6 : 0.5 * (SHUNT.len * Math.sqrt(1 - c * c) + SHUNT.wid * c) + 1.625;
+}
+// a rival passing through a driver's parked car stops doing so once it is well past it, or well clear of it after the
+// driver has moved off (never while the two still overlap: then one would be thrown out of the other)
+function passingThrough(r, go) {
+    const h = r.thru; if (!h) return;
+    if (!go || net) { r.thru = null; return; }
+    if ((h.x - r.x) ** 2 + (h.z - r.z) ** 2 < 42) return;
+    let gap = (((samples[h.idx].d - r.d) % trackLen) + trackLen) % trackLen; if (gap > trackLen / 2) gap -= trackLen;
+    if (gap < 0 || Math.abs(h.v) >= 1.5) r.thru = null;
+}
 function driveRival(r, dt) {
     const go = race.phase === 'go' || race.phase === 'done';
     const P = r.perf;
@@ -1247,18 +1280,39 @@ function driveRival(r, dt) {
     const pitting = pitLat != null;
     // On a street circuit there is no room to barge through: a rival slows for the car in front of it, and when it comes
     // up behind you it waits its turn, then goes round you on whichever side has room.
-    let dodge = null, waitYou = false;
+    let dodge = null, waitYou = false, wide = 2.9, parkedClear = 0;
+    // A CAR PARKED ON THE ROAD (yours: put down for a minute, or stuck) must never hold the rivals up for long, however
+    // far back they stop for it. See PARKED below for the three things that see to it. Here: is your car parked near
+    // this rival, and is this rival still passing through it (r.thru)?
+    passingThrough(r, go);
+    if (go && !race.ff) for (const h of humans) if (parkedFor(h) > 2) race.jamAt = race.raceTime;
+    if (go && !race.ff) for (const h of humans) if (r.thru !== h && parkedFor(h) > PARKED.thru && !net) {
+        // (stood nearly still for three seconds, with your parked car close by, and not getting round it: it passes
+        // through your car, as it already did when pinned against it. A second and a half more if it is still edging
+        // sideways. And once one rival has had to do that (h.jam: for as long as your car then stays where it is), the
+        // next ones do it after 0.6 seconds, so a queue behind your car clears in a few seconds and not one car at a time.)
+        const jam = h.jam === h.stoodAt, wait = jam ? 0.6 : PARKED.thru;
+        if (r.stillT > wait && (jam || Math.abs(r.latV) < 0.3 || r.stillT > wait + 1.5) && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < 100) { r.thru = h; h.jam = h.stoodAt; }
+    }
     if (TRACK.tightWalls && !stopped) {
         for (const o of rivals) {
-            if (o === r) continue;
+            if (o === r || r.free) continue;   // (free: it has stood still too long, and waits for no rival now. See PARKED)
             const gap = (((o.d - r.d) % trackLen) + trackLen) % trackLen;
-            if (gap > 0.01 && gap < 18 && Math.abs(o.lat - r.lat) < 2.6) target = Math.min(target, o.v + Math.max(-5, (gap - 7.5 - 40 * Math.abs(samples[r.idx].ks)) * 1.2));   // (a longer gap round a tight corner, where the inside line is shorter)
+            // (a rival waiting behind your parked car is passed by one that has the room to: 2.05 m apart is just clear)
+            if (gap > 0.01 && gap < 18 && Math.abs(o.lat - r.lat) < (o.waitYouT > 0.5 ? 2.05 : 2.6)) target = Math.min(target, o.v + Math.max(-5, (gap - 7.5 - 40 * Math.abs(samples[r.idx].ks)) * 1.2));   // (a longer gap round a tight corner, where the inside line is shorter)
         }
         if (!race.ff) for (const h of humans) {
+            if (r.thru === h) continue;
             const gap = (((samples[h.idx].d - r.d) % trackLen) + trackLen) % trackLen;
             if (gap < 22 && h.v < r.v + 4) {
-                dodge = h.lastLat;
-                if (gap > 0.5 && Math.abs(h.lastLat - r.lat) < 2.6) { target = Math.min(target, Math.max(0, h.v) + Math.max(-5, (gap - 8) * 1.2)); waitYou = true; }
+                // (clear: how far to one side of your car a rival must be to pass it. 2.6 m, or more if your car is
+                // parked across the road. If the road leaves no such room on either side of your parked car (there,
+                // or where the rival is now), the rival does not stop for it at all: it passes through.)
+                const clear = clearOf(h), lim = Math.min(samples[h.idx].hw, sampleAt(r.d + r.v * 0.4).hw) - 1.2;
+                if (clear > 2.6) wide = clear + 0.3;
+                if (go && !net && parkedFor(h) > PARKED.thru && h.lastLat + clear > lim && h.lastLat - clear < -lim) { r.thru = h; continue; }
+                dodge = h.lastLat; parkedClear = parkedFor(h) > 0.5 ? clear : 0;
+                if (gap > 0.5 && Math.abs(h.lastLat - r.lat) < clear) { target = Math.min(target, Math.max(0, h.v) + Math.max(-5, (gap - 8) * 1.2)); waitYou = true; }
             }
         }
     }
@@ -1266,6 +1320,11 @@ function driveRival(r, dt) {
     // the road, it edges round it after half a second, as a held rival does (see "held" below), instead of waiting there
     // for as long as you stay put.)
     r.waitYouT = waitYou && r.v < 2.5 ? (r.waitYouT || 0) + dt : 0;
+    // (stillT: seconds it has been nearly still in the race for any reason but its own pit stop. free: still for three
+    // seconds and not on its way to a bay, so it stops waiting for other rivals, and passes through them, until it is
+    // going again. See PARKED.)
+    r.stillT = go && !stopped && r.v < 2.5 ? (r.stillT || 0) + dt : 0;
+    if (r.stillT > PARKED.free && !pitting && jamNow()) r.free = true; else if (r.free && r.v > 9) r.free = false;
     // SHUNT bumps (see BUMPS BETWEEN CARS): now that cars push each other about, a rival looks where it is going on every
     // circuit. A slower car ahead in its way: it goes round, and if there is no time for that it lifts until there is.
     // A car right alongside: it leaves that car its room (see "room" below) instead of turning in on it.
@@ -1273,16 +1332,16 @@ function driveRival(r, dt) {
     if (shunting() && !stopped && !pitting && go && !window.__noDodge) {   // (__noDodge: testing only, rivals that look at nobody)
         let nearest = 1e9;
         for (const o of race.ff ? rivals : field) {
-            if (o === r || Math.abs(o.y - r.y) > 2) continue;
+            if (o === r || Math.abs(o.y - r.y) > 2 || r.thru === o) continue;
             const od = o.isPlayer ? samples[o.idx].d : o.d, ol = o.isPlayer ? o.lastLat : o.lat;
             let gap = (((od - r.d) % trackLen) + trackLen) % trackLen; if (gap > trackLen / 2) gap -= trackLen;
             // (alongside: overlapping in length, and already clear to one side. A car on its tail is not alongside: it holds its line)
-            if (Math.abs(gap) < 5.4) { const off = Math.abs(ol - r.lat); if (Math.abs(gap) < 4.2 && off > 1.7 && off < 4.6) (room || (room = [])).push(ol); continue; }
+            if (Math.abs(gap) < 5.4) { const off = Math.abs(ol - r.lat); if (Math.abs(gap) < 4.2 && off > 1.7 && off < 4.6 && !(r.free && !o.isPlayer)) (room || (room = [])).push(ol); continue; }
             // (it looks about a second and a half ahead at the speed it is catching the car: time enough to move across)
             // (between close walls the rivals already wait their turn (see above), but only from close by: a car stopped or
             // crawling on the road ahead, 15 m/s or more slower, is looked out for here too, or it would be hit flat out)
             if ((TRACK.tightWalls && o.v > r.v - 15) || gap < 0 || gap > nearest || gap > 12 + (r.v - o.v) * 1.5 || Math.abs(ol - r.lat) > 2.4 || o.v > r.v - 0.5) continue;
-            nearest = gap; dodge = ol;
+            nearest = gap; dodge = ol; if (o.isPlayer) { const clear = clearOf(o); if (clear > 2.6) wide = clear + 0.3; }
             // (it never waits for ever: held nearly at a standstill behind a car for a few seconds, it stops waiting and
             // squeezes by, with a nudge if it must. A car parked on the road must not hold the whole field up.)
             if (gap < 7 + (r.v - o.v) * 0.45 && !(r.waited > 2.5)) { target = Math.min(target, Math.max(0, o.v) + Math.max(-4, (gap - 6.5) * 1.5)); if (r.v < 4) r.waited = (r.waited || 0) + dt; }
@@ -1318,7 +1377,13 @@ function driveRival(r, dt) {
     // follow the racing line like a real driver: the car can only move sideways gradually (faster when going faster),
     // easing in and out of each move, so it never darts across the road
     const hwR = sampleAt(r.d + r.v * 0.4).hw; let latTarget = Math.max(-hwR + 1.3, Math.min(hwR - 1.3, lineAt(r.d + r.v * 0.4) * 0.9 + r.lineOffset));
-    if (dodge != null && (TRACK.tightWalls || Math.abs(latTarget - dodge) < 2.9)) { let side = r.lat >= dodge ? 1 : -1; if (Math.abs(dodge + side * 2.9) > hwR - 1.2) side = -side; latTarget = Math.max(-hwR + 1.2, Math.min(hwR - 1.2, dodge + side * 2.9)); }
+    if (dodge != null && (TRACK.tightWalls || Math.abs(latTarget - dodge) < wide)) {
+        let side = r.lat >= dodge ? 1 : -1;
+        // (round your PARKED car between close walls: the side it is on if there is room to pass there, and if not, the side with more room)
+        if (parkedClear) { const own = hwR - 1.2 - side * dodge, other = hwR - 1.2 + side * dodge; if (own < parkedClear && other > own) side = -side; }
+        else if (Math.abs(dodge + side * wide) > hwR - 1.2) side = -side;
+        latTarget = Math.max(-hwR + 1.2, Math.min(hwR - 1.2, dodge + side * wide));
+    }
     if (room && !pitting) { for (const ol of room) latTarget = ol > r.lat ? Math.min(latTarget, ol - 2.1) : Math.max(latTarget, ol + 2.1); latTarget = Math.max(-hwR + 1, Math.min(hwR - 1, latTarget)); }   // (a car alongside keeps its room, as far as the road allows)
     if (pitting) latTarget = pitLat;
     // HELD: a rival can only move across the road as fast as it is going along it, so one stopped against another car
@@ -1419,7 +1484,7 @@ function shuntMove(c, mx, mz) {
 }
 const pitBusy = c => !!(c.ps && (c.ps.state || race.raceTime < c.ps.out));   // (a rival slowing for its bay, in it, or pulling out)
 function shuntBumps(h) {
-    const all = race.ff ? rivals : field, go = race.phase === 'go' || race.phase === 'done', ease = Math.max(0, 1 - h / SHUNT.again), st = race.shunt || (race.shunt = { n: 0, deep: 0, hold: 0, hardest: 0 });
+    const all = race.ff ? rivals : field, go = race.phase === 'go' || race.phase === 'done', ease = Math.max(0, 1 - h / SHUNT.again), st = race.shunt || (race.shunt = { n: 0, deep: 0, hold: 0, hardest: 0 }), jam = jamNow();
     for (const c of all) {
         const S = shuntOf(c); S.fx = Math.cos(c.heading); S.fz = -Math.sin(c.heading); S.hit = false; S.touching = false;
         S.still = !go || (c.isPlayer ? !!c.pit : !!(c.ps && c.ps.state === 'stop'));   // (a car standing at its pit stop is not to be moved)
@@ -1427,14 +1492,18 @@ function shuntBumps(h) {
         // (a rival held nearly still against other cars for SHUNT.stuck seconds stops being bumped by the other rivals,
         // and passes through them until it is going again: at a street circuit's square corners a knot of rivals could
         // otherwise hold each other still for good. A car parked on the road must not hold the whole field up.)
-        if (!c.isPlayer) { if (S.touch > SHUNT.stuck && c.v < 4) S.ghost = true; else if (S.ghost && c.v > 9) S.ghost = false; }
+        // (since v58, in the crowd round a driver's parked car (jam: see PARKED), "held nearly still" also means getting
+        // nowhere: two rivals pushed to the inside wall of a hairpin could hold each other there for a lap, both at
+        // speed on the clock and neither moving a metre. touchD: where on the lap it was when the touching began. And
+        // there a rival goes on passing through the others until it is clear of them all (inside: it overlaps one
+        // now), so it is never thrown out of a car it is half-way through.)
+        if (!c.isPlayer) { if (!S.touch) S.touchD = c.d; if ((S.touch > SHUNT.stuck && (c.v < 4 || (jam && c.d - S.touchD < S.touch * 2))) || c.free) S.ghost = true; else if (S.ghost && c.v > 9 && !(jam && S.inside)) S.ghost = false; S.inside = false; }
         // (parked: seconds your car has been standing nearly still on the road. pinned: seconds a rival has been nearly
         // still while touching your car now and then (youT: seconds since it last did; jammed cars touch and part many
-        // times a second). thru: your car, which this rival is passing through, until it is going again. See below.)
+        // times a second). See below, and r.thru: your car, which a rival is passing through until it is well past.)
         if (c.isPlayer) S.parked = go && !c.pit && Math.abs(c.v) < 1.5 ? (S.parked || 0) + h : 0;
         else {
             S.youT = (S.youT ?? 9) + h; S.pinned = go && c.v < 2.5 && S.youT < 0.5 ? (S.pinned || 0) + h : 0;
-            if (S.thru && (c.v > 9 || !go)) S.thru = null;
         }
     }
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < all.length; i++) for (let k = i + 1; k < all.length; k++) {
@@ -1446,19 +1515,19 @@ function shuntBumps(h) {
         // it flat out and stop dead on the straight. So there, as with the Classic bumps, a rival passes through a rival
         // slowing for its bay, standing in it or pulling out. Your own car never does.)
         if (TRACK.tightWalls && !a.isPlayer && !b.isPlayer && (pitBusy(a) || pitBusy(b))) continue;
-        if (!a.isPlayer && !b.isPlayer && (A.ghost || B.ghost)) continue;   // (and a rival that has been stuck: see above)
         // the way the pair is going (if they point opposite ways, the first car's way), and the way across it
         let fx = A.fx + B.fx, fz = A.fz + B.fz; const fl = Math.hypot(fx, fz); if (fl < 0.5) { fx = A.fx; fz = A.fz; } else { fx /= fl; fz /= fl; }
         const along = dx * fx + dz * fz, across = dz * fx - dx * fz, pl = SHUNT.len - Math.abs(along), pw = SHUNT.wid - Math.abs(across);
         if (pl <= 0 || pw <= 0) continue;
+        if (!a.isPlayer && !b.isPlayer && (A.ghost || B.ghost)) { A.inside = B.inside = true; continue; }   // (and a rival that has been stuck passes through: see above)
         // (your car stopped across the road at a hairpin, for a long while, can pin a rival against the wall: it cannot edge
         // away (see "held" in driveRival) because the wall is there, and it never passes through your car. So a rival held
         // still against your car for 2.5 seconds, while your car has stood still for 3, passes through it, as through a
-        // stuck rival, until it is going again. Never in a Wi-Fi race, where the host decides every bump.)
+        // stuck rival, until it is well past. Never in a Wi-Fi race, where the host decides every bump. See PARKED.)
         if (a.isPlayer !== b.isPlayer && !net) {
             const rv = a.isPlayer ? b : a, you = a.isPlayer ? a : b, R = rv.sh; R.youT = 0;
-            if (R.thru !== you && R.pinned >= 2.5 && you.sh.parked > 3) R.thru = you;
-            if (R.thru === you) continue;
+            if (rv.thru !== you && R.pinned >= 2.5 && you.sh.parked > 3) rv.thru = you;
+            if (rv.thru === you) continue;
         }
         // nose to tail, or side to side? Whichever overlap is the smaller is the way out. (nx, nz): from a towards b.
         const nose = pl < pw, sg = (nose ? along : across) >= 0 ? 1 : -1, nx = (nose ? fx : -fz) * sg, nz = (nose ? fz : fx) * sg, pen = nose ? pl : pw;
@@ -1546,7 +1615,7 @@ function shuntNoise(a, b, cx, cz, closing, nose) {
 }
 // The Classic bumps: the game as it was before the shunts. Kept whole, so "Classic" in Settings is exactly the old game.
 function classicBumps() {
-    const all = race.ff ? rivals : field;   // (ff: the rivals finishing their race quickly, see classify. The drivers come first in the list)
+    const all = race.ff ? rivals : field;   // (ff: the rivals finishing their race quickly, see ffRun. The drivers come first in the list)
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
         const a = all[i], b = all[j], dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz), min = 2.6;
         if (dist < min && dist > 0.01 && Math.abs(a.y - b.y) < 2) {   // (not a car on a bridge above another)
@@ -1725,30 +1794,92 @@ function updateGhost() {
     // nose up on a climb, down on a descent, worked out from where the ghost is a moment later
     if (nx) { const run = Math.hypot(nx[0] - x, nx[1] - z); if (run > 0.5) ghost.holder.rotation.z = Math.atan(((nx[3] || 0) - y) / run); }
 }
-// The finishing order of the whole field, worked out the moment you cross the line. Rivals who are still racing are
+// The finishing order of the whole field, worked out from the moment you cross the line. Rivals who are still racing are
 // driven on to the finish straight away, at high speed and out of sight, by the very same driving code (in the same
 // small time steps) that was racing them a moment ago. So every time on the podium is a real one, never a guess. The
-// cars you can see are then put back exactly where they were, and carry on round the track as before.
-function classify() {
-    const before = field.map(progressOf);
-    const keep = rivals.map(r => ({ x: r.x, z: r.z, heading: r.heading, v: r.v, steer: r.steer, d: r.d, idx: r.idx, lap: r.lap, lapStart: r.lapStart, finished: r.finished,
-        best: r.best, half: r.half, lat: r.lat, latV: r.latV, lineStart: r.lineStart, nLaps: r.laps.length,
-        boosts: r.boosts, boostT: r.boostT, boostOn: r.boostOn, boostWait: r.boostWait, pitDone: r.pitDone, ps: r.ps ? { ...r.ps } : null }));   // (and where each has got to with its boosts and its pit stops)
-    const t0 = race.raceTime, clock = performance.now(), bays = race.bays.slice(), bayLast = race.bayLast.slice(); race.ff = true;
-    for (let i = 0; i < 40000; i++) {                           // (at most 400 more seconds of racing)
+// cars you can see are left exactly where they were, and carry on round the track as before.
+//
+// WITHOUT A FREEZE (v58). That hurried race is a lot of work: with the last car twenty seconds behind you it is two
+// thousand steps of the driving for every rival, and it used to be done in one go, in the frame you took the flag
+// (25 to 190 thousandths of a second on a laptop, and about four times that on a tablet: the picture stood still).
+// Now it is shared out over the frames that follow, FF_BUDGET thousandths of a second in each (up to twice that
+// where the frames are slow anyway, so a slow tablet is not kept waiting twice as long), and the results come
+// up when it is done (see closeRace). The sums are exactly the same ones, in the same order: only when they are done
+// has changed. To do that the hurried race has its own copy of every car's numbers (carState: where it is, its speed,
+// laps, pit stops, bumps, everything that is not a part of the model), taken at the flag. For each slice of the work
+// the copy is put into the cars (putState), the driving runs, the copy is taken out again and the cars you can see
+// get their own numbers back, to the last one. Your own car's numbers at the flag are part of the copy, because the
+// rivals' boosts and the chaser look at where you are.
+const FF_BUDGET = 4, FF_REFS = { finished: 1, best: 1, thru: 1, pit: 1 }, FF_OWN = { ps: 1, sh: 1, laps: 1 };
+let ffAtOnce = false, frameMs = 0;   // (ffAtOnce: testing, a race run without drawing has no frames to share the work over. frameMs: how long the last frame took)
+const plainValue = v => v === null || (typeof v !== 'object' && typeof v !== 'function');
+// every number a car carries (not its model, its parts or its sounds). copy: its pit stop, bumps and lap times are copied too
+function carState(c, copy) {
+    const st = {};
+    for (const k in c) { const v = c[k]; if (FF_REFS[k] || plainValue(v)) st[k] = v; }
+    st.ps = c.ps && copy ? { ...c.ps } : c.ps; st.sh = c.sh && copy ? { ...c.sh } : c.sh; st.laps = copy ? c.laps.slice() : c.laps;
+    return st;
+}
+function putState(c, st) {
+    for (const k in c) if (!(k in st) && c[k] != null && plainValue(c[k])) c[k] = undefined;   // (a number the other race gave it)
+    for (const k in st) { const v = c[k]; if (v !== null && typeof v === 'object' && !FF_REFS[k] && !FF_OWN[k]) continue; c[k] = st[k]; }   // (never over a part of the model)
+}
+// (testing only: every car's numbers and the race's, as one line of text, to see that a slice has put them all back)
+const ffKey = () => JSON.stringify([field.map(c => carState(c, true)), race.raceTime, race.bays, race.bayLast, race.chased, race.chaser], (k, v) => v && typeof v === 'object' && v.model ? 'car' + field.indexOf(v) : k === 'pit' ? !!v : v);
+// the hurried race, as it stands at the flag
+function ffStart() {
+    return { before: field.map(progressOf), cars: field.map(c => carState(c, true)), t: race.raceTime, bays: race.bays.slice(), bayLast: race.bayLast.slice(), chased: race.chased, chaser: race.chaser, steps: 0, ms: 0, slices: 0, most: 0 };
+}
+// ... and some more of it: for about "budget" thousandths of a second (null: all the rest of it at once, for a race run without drawing or one being left before the results are up). Returns the finishing
+// order once every rival is home, and nothing before then.
+function ffRun(F, budget) {
+    const clock = performance.now(), mine = { cars: field.map(c => carState(c, false)), t: race.raceTime, bays: race.bays, bayLast: race.bayLast, chased: race.chased, chaser: race.chaser };
+    const put = o => { field.forEach((c, k) => putState(c, o.cars[k])); race.raceTime = o.t; race.bays = o.bays; race.bayLast = o.bayLast; race.chased = o.chased; race.chaser = o.chaser; };
+    const was = F.check && ffKey(), dice = F.check && Math.random;   // (testing only: see __ffCheck in closeRace)
+    if (dice) Math.random = F.check === 'all' ? () => { const v = dice(); F.rnd.push(v); return v; } : () => F.rnd.shift();
+    put(F); race.ff = true;
+    let done = false;
+    for (;;) {
+        if (F.steps >= 40000) { done = true; break; }              // (at most 400 more seconds of racing)
         let racing = false; for (const r of rivals) if (r.finished == null) { racing = true; break; }
-        if (!racing) break;
+        if (!racing) { done = true; break; }
         for (const r of rivals) driveRival(r, 0.01);
-        collisions(0.01); race.raceTime += 0.01;
+        collisions(0.01); race.raceTime += 0.01; F.steps++;
+        if (budget != null && F.steps % 4 === 0 && performance.now() - clock >= budget) break;
     }
-    const rows = field.map((c, k) => ({ k, c, name: c.design.driver, team: c.design.name, teamIdx: c.design.teamIdx, colour: c.design.paint, total: c.finished,
-        // lap 1 is timed from the green light (like a real race), so the laps add up to the race time
-        laps: c.finished == null ? [] : c.laps.slice(0, raceLaps()).map((t, i) => i === 0 ? t + c.lineStart : t), best: c.best, far: progressOf(c),
-        missed: c.pitDone < PITS.length }));   // (missed: the race ended with a pit stop this car never made. No other punishment: its worn tyres were that)
-    rows.sort((a, b) => (a.total ?? Infinity) - (b.total ?? Infinity) || before[b.k] - before[a.k] || b.far - a.far);
-    rivals.forEach((r, i) => { const { nLaps, ...was } = keep[i]; Object.assign(r, was); r.laps.length = nLaps; });
-    race.raceTime = t0; race.bays = bays; race.bayLast = bayLast; race.ff = false; race.ffMs = performance.now() - clock;   // (how long the working-out took: for testing)
+    let rows = null;
+    if (done) {
+        rows = field.map((c, k) => ({ k, c, name: c.design.driver, team: c.design.name, teamIdx: c.design.teamIdx, colour: c.design.paint, total: c.finished,
+            // lap 1 is timed from the green light (like a real race), so the laps add up to the race time
+            laps: c.finished == null ? [] : c.laps.slice(0, raceLaps()).map((t, i) => i === 0 ? t + c.lineStart : t), best: c.best, far: progressOf(c),
+            missed: c.pitDone < PITS.length }));   // (missed: the race ended with a pit stop this car never made. No other punishment: its worn tyres were that)
+        rows.sort((a, b) => (a.total ?? Infinity) - (b.total ?? Infinity) || F.before[b.k] - F.before[a.k] || b.far - a.far);
+    } else { F.cars = field.map(c => carState(c, false)); F.t = race.raceTime; }
+    put(mine); race.ff = false;
+    if (dice) { Math.random = dice; if (ffKey() !== was) F.moved = (F.moved || 0) + 1; }
+    const ms = performance.now() - clock; F.ms += ms; F.slices++; if (ms > F.most) F.most = ms;
     return rows;
+}
+// The race is over (you have taken the flag, or time has run out for the second driver): the finishing order is begun.
+// Until it is ready the race simply carries on, as it does for someone in a Wi-Fi race waiting for the host's results:
+// usually a few frames, a second or two with twenty-two cars on a slow tablet. Nobody can take the flag in that time.
+function closeRace() {
+    if (race.closing) return;
+    race.closing = ffStart(); race.closing.at = race.t;
+    // (__ffCheck: testing only. The whole of the hurried race is also done here and now, in one go, as it was before
+    // v58, noting each throw of the dice; the shared-out one is then given the same throws, and its finishing order
+    // must come out the same to the last decimal. And every slice must leave the cars you can see exactly as they were.)
+    if (window.__ffCheck) { const G = ffStart(), F = race.closing; G.check = 'all'; G.rnd = []; F.ref = ffRun(G, null); F.rnd = G.rnd; F.check = 'part'; F.moved = G.moved || 0; F.refMs = G.ms; }
+    if (!multi() && window.playSound) window.playSound('chequer');
+    if (ffAtOnce || !raf) closeTick(null);
+}
+function closeTick(budget) {
+    const F = race.closing, rows = ffRun(F, budget);
+    // (on your own, and it is taking more than a moment: a word to say so. A winner is watching the trackside shot.)
+    if (!rows) { if (!multi() && race.t - F.at > 0.6 && !player.cut) waitNote('<b>🏁 Finished!</b><span>Here come the results…</span>'); return; }
+    if (F.ref) { const view = o => JSON.stringify(o.map(x => [x.k, x.total, x.laps, x.best, x.far, x.missed])); window.__ffCheck = { same: view(rows) === view(F.ref), moved: F.moved, left: F.rnd.length, atOnce: +F.refMs.toFixed(1), n: (window.__ffCheck.n || 0) + 1 }; }
+    race.closing = null; race.ffMs = F.ms; race.ffStat = { ms: +F.ms.toFixed(1), slices: F.slices, most: +F.most.toFixed(1), steps: F.steps };   // (how long the working-out took: for testing)
+    finishRace(null, rows);
 }
 // a team's mark beside its name: its colour dot, or a family's own logo for it (see myteams.js)
 const badge = row => window.FFV.badge ? window.FFV.badge(TEAMS[row.teamIdx].id) : `<span class="champ-dot" style="background:${row.colour}"></span>`;
@@ -1785,8 +1916,9 @@ function waitNote(html) {
     ui.wait.innerHTML = html; ui.wait.hidden = !html;
 }
 function hideFlash() { clearTimeout(flashTimer); if (ui) ui.flash.classList.remove('show'); }
-function finishRace(sent = null) {   // (sent: joining a Wi-Fi race, the results as the host worked them out)
+function finishRace(sent = null, order = null) {   // (sent: joining a Wi-Fi race, the results as the host worked them out. order: the finishing order, worked out here: see closeRace)
     if (race.phase === 'done') return;
+    if (!sent && !order) { closeRace(); return; }
     race.phase = 'done'; race.tapeEnd = race.raceTime + 3; race.limit = null;     // keep filming for a few seconds after the line
     race.podiumAt = race.t + 3;                                // ... and then the top three go up on the podium
     each(() => {
@@ -1796,7 +1928,7 @@ function finishRace(sent = null) {   // (sent: joining a Wi-Fi race, the results
         if (player.cut && player.finished == null) endCut(false);
     });
     // (the host's times are the ones that stand: this device's own idea of when each car took the flag gives way to them)
-    race.results = sent ? sent.map(g => { const c = field[g.k]; if (g.total != null) c.finished = g.total; if (g.best != null) c.best = g.best; return { k: g.k, c, name: c.design.driver, team: c.design.name, teamIdx: c.design.teamIdx, colour: c.design.paint, total: g.total, laps: g.laps, best: g.best, far: 0, missed: !!g.missed }; }) : classify();
+    race.results = sent ? sent.map(g => { const c = field[g.k]; if (g.total != null) c.finished = g.total; if (g.best != null) c.best = g.best; return { k: g.k, c, name: c.design.driver, team: c.design.name, teamIdx: c.design.teamIdx, colour: c.design.paint, total: g.total, laps: g.laps, best: g.best, far: 0, missed: !!g.missed }; }) : order;
     if (net && !sent) net.results(race.results);
     // (a Wi-Fi race: each device tells the story of its own driver, and names all of you underneath)
     const pair = net ? field.slice(0, net.players) : humans;
@@ -1825,7 +1957,7 @@ function finishRace(sent = null) {   // (sent: joining a Wi-Fi race, the results
           if (weatherKind === 'rain') TR.award('rain');
           if (pos === 1) { TR.award('first_win'); TR.award('win_' + TRACK.id); if (player.startSlot === CARS - 1) TR.award('last_first'); if (player.boostsUsed >= BOOSTS) TR.award('boost_win'); if (difficulty === 'hard') TR.award('hard_win'); } }
     }
-    if (window.playSound) { if (!multi()) window.playSound('chequer'); window.playSound(pos === 1 ? 'win' : pos > 3 ? 'lose' : 'go'); window.playSound(pos <= 3 ? 'bigcheer' : 'cheer'); }   // the crowd cheers every finisher, loudest for the top three
+    if (window.playSound) { window.playSound(pos === 1 ? 'win' : pos > 3 ? 'lose' : 'go'); window.playSound(pos <= 3 ? 'bigcheer' : 'cheer'); }   // the crowd cheers every finisher, loudest for the top three
     // a championship race: the season is told the finishing order straight away, so nothing is lost if the app is closed now
     const C = champ;
     if (C && C.onFinish && !race.reported) { race.reported = true; try { C.onFinish(race.results.map(row => ({ team: row.c.design.entry, total: row.total, best: row.best }))); } catch (e) { console.error(e); } }
@@ -2693,7 +2825,7 @@ function frame(now) {
     raf = requestAnimationFrame(frame);
     renderer.info.reset();   // (counted over the whole frame: shadows, reflections and the picture itself)
     const dt = Math.min(0.05, (now - lastT) / 1000 || 0) * (window.__timeScale || 1), t0 = performance.now(); if (window.__bench) window.__bench.gap.push(now - lastT);   // (__timeScale: testing only, a test lap in less time; the driving still runs in the same small steps)
-    lastT = now;
+    frameMs = now - lastT || 0; lastT = now;
     if (net) net.tick(dt, now);   // (a Wi-Fi race: what has arrived from the other device, and whether it is still there)
     if (!raf) return;        // (the other device has gone, and the race has been left)
     if (window.__mapView && T) { mapFrame(); return; }   // (testing: the whole circuit from above, with the OpenStreetMap outline drawn over it)
@@ -2736,6 +2868,7 @@ function frame(now) {
     }
     use(seats[0]);
     if (race.limit != null && race.phase === 'go' && race.raceTime >= race.limit && !joining()) finishRace();   // (two players: the second driver has run out of time)
+    if (race.closing) closeTick(Math.min(FF_BUDGET * 2, Math.max(FF_BUDGET, frameMs * 0.25)));   // (the finishing order: a little more of it in each frame, a quarter of a slow frame at most. See closeRace)
     // the replay tape: every car, ten times a second, from the start until a few seconds after you finish
     if (mode === 'race' && (race.phase === 'go' || race.phase === 'done') && (race.tapeEnd == null || race.raceTime < race.tapeEnd)) {
         race.tapeT = (race.tapeT || 0) + dt;
@@ -2778,6 +2911,7 @@ function onHidden() {
     if (!document.hidden || !race) return;
     clearInput();
     if (joining()) { stopEngines(); net.away(true); return; }   // (the host carries on: the computer drives your car until you are back)
+    if (race.closing) closeTick(null);   // (put away in the moment between the flag and the results: they are finished at once, so a championship race is never lost)
     if (race.phase !== 'done' && race.phase !== 'qintro' && race.phase !== 'qdone' && race.phase !== 'wait' && !race.paused) togglePause(); else stopEngines();
 }
 // The keys. On your own: the arrows or W A S D, Space to brake, B to boost, C for the camera. Two players sharing a
@@ -3008,6 +3142,7 @@ function showStage() {
 }
 // back to the menus (app.js shows them)
 function showMenu() {
+    if (race && race.closing) closeTick(null);   // (leaving in the moment between the flag and the results: the race still counts)
     const finished = !!(race && race.phase === 'done');   // (leaving after the finish, or giving up part-way)
     if (window.stopLongSounds) window.stopLongSounds();
     stopEngines(); leavePodium(); endGridCam(true);
@@ -3320,6 +3455,7 @@ export function results() { return race && race.results && race.results.map(row 
 export function simForTest(secs = 10, tap = 4, log = null, h = 0.01) {   // (h: the length of each step of the driving, as in a drawn race: 1/120)
     if (!race || net) return null;
     if (race.phase === 'grid') endGridCam();
+    ffAtOnce = true;   // (the finishing order all at once: there are no frames here to share it over)
     for (let i = 0, n = Math.round(secs / h); i < n && race.phase !== 'done'; i++) {
         if (race.phase === 'lights') { race.phase = 'go'; world.lightMats.forEach(m => { m.emissiveIntensity = 0; }); for (const r of field) r.lapStart = race.raceTime; }
         race.t += h; if (i % 10 === 0) orderTick();
@@ -3332,15 +3468,16 @@ export function simForTest(secs = 10, tap = 4, log = null, h = 0.01) {   // (h: 
         use(seats[0]);
         if (race.limit != null && race.phase === 'go' && race.raceTime >= race.limit) finishRace();
     }
+    ffAtOnce = false;
     return race.phase;
 }
-export function damageDebug() { return { hits: race ? race.hits.length : 0, ffMs: race && race.ffMs, replayAt: race && race.replay ? [+race.replay.t.toFixed(1), race.replay.hit] : null, cars: field.map(r => r.damage ? [r.damage.scuffs, r.damage.dents, r.damage.lost, r.damage.chips] : null) }; }   // testing only
+export function damageDebug() { return { hits: race ? race.hits.length : 0, ffMs: race && race.ffMs, ff: race && race.ffStat, closing: !!(race && race.closing), replayAt: race && race.replay ? [+race.replay.t.toFixed(1), race.replay.hit] : null, cars: field.map(r => r.damage ? [r.damage.scuffs, r.damage.dents, r.damage.lost, r.damage.chips] : null) }; }   // testing only
 export function flagForTest() { return flagPost && race && { side: flagPost.layout.side, d: flagPost.layout.d, wall: +flagPost.layout.wall.toFixed(2), shown: flagPost.group.visible, waving: +flagPost.waving.toFixed(2), from: race.flagFrom, taken: race.flagFor.length, cut: player.cut ? +player.cut.t.toFixed(2) : null, cam: camMode, wl: +samples[0].wl.toFixed(2), wr: +samples[0].wr.toFixed(2), hw: samples[0].hw }; }   // testing only
 export function testReplay() { if (race && race.tape && race.tape.length >= 20) { startReplay(); return true; } return false; }   // testing only
 
 // testing only: put your car anywhere on the lap (metres from the start line), standing still or moving
-export function testGoto(d, v = 0, lat = 0) {
-    const s = sampleAt(d); player.x = s.p.x + s.n.x * lat; player.z = s.p.z + s.n.z * lat; player.heading = s.heading; player.idx = T.indexAt(d); player.v = v;
+export function testGoto(d, v = 0, lat = 0, turn = 0) {
+    const s = sampleAt(d); player.x = s.p.x + s.n.x * lat; player.z = s.p.z + s.n.z * lat; player.heading = s.heading + turn; player.idx = T.indexAt(d); player.v = v;
     updateCars(0); placeCamera(true);
 }
 // testing only: the whole circuit seen from straight above (north at the top), with the outline from OpenStreetMap drawn
@@ -3385,7 +3522,7 @@ export function rivalSetForTest(k, d, v, pace, lat, line) { const r = rivals[k];
 // testing only: the bumps. Which way is on, every car's place and speed, how many pairs of cars overlap just now (as boxes, by more than 20 cm), and what the shunts have counted
 export function shuntForTest(reset, tune) { if (reset && race) race.shunt = null; if (tune) Object.assign(SHUNT, tune); let over = 0; for (let i = 0; i < field.length; i++) for (let k = i + 1; k < field.length; k++) { const a = field[i], b = field[k], dx = b.x - a.x, dz = b.z - a.z; let fx = Math.cos(a.heading) + Math.cos(b.heading), fz = -Math.sin(a.heading) - Math.sin(b.heading); const fl = Math.hypot(fx, fz); if (fl < 0.5) { fx = Math.cos(a.heading); fz = -Math.sin(a.heading); } else { fx /= fl; fz /= fl; } if (Math.abs(a.y - b.y) < 2 && SHUNT.len - Math.abs(dx * fx + dz * fz) > 0.2 && SHUNT.wid - Math.abs(dz * fx - dx * fz) > 0.2) over++; }
     return { mode: shunting() ? 'shunt' : 'classic', t: race && +race.raceTime.toFixed(2), over, stat: race && race.shunt ? { n: race.shunt.n, deep: +race.shunt.deep.toFixed(3), hold: +race.shunt.hold.toFixed(2), hardest: +race.shunt.hardest.toFixed(1) } : null,
-        cars: field.map(c => ({ d: +(c.isPlayer ? samples[c.idx].d : ((c.d % trackLen) + trackLen) % trackLen).toFixed(1), lat: +(c.isPlayer ? c.lastLat : c.lat).toFixed(2), v: +c.v.toFixed(2), h: +c.heading.toFixed(3), wob: c.sh ? +(c.sh.wob * 57.3).toFixed(2) : 0, latV: c.isPlayer ? (c.sh ? +Math.hypot(c.sh.pvx, c.sh.pvz).toFixed(2) : 0) : +c.latV.toFixed(2), touch: c.sh ? +c.sh.touch.toFixed(2) : 0, ghost: !!(c.sh && c.sh.ghost), thru: !!(c.sh && c.sh.thru) })) }; }
+        cars: field.map(c => ({ d: +(c.isPlayer ? samples[c.idx].d : ((c.d % trackLen) + trackLen) % trackLen).toFixed(1), lat: +(c.isPlayer ? c.lastLat : c.lat).toFixed(2), v: +c.v.toFixed(2), h: +c.heading.toFixed(3), wob: c.sh ? +(c.sh.wob * 57.3).toFixed(2) : 0, latV: c.isPlayer ? (c.sh ? +Math.hypot(c.sh.pvx, c.sh.pvz).toFixed(2) : 0) : +c.latV.toFixed(2), touch: c.sh ? +c.sh.touch.toFixed(2) : 0, ghost: !!(c.sh && c.sh.ghost), thru: !!c.thru, free: !!c.free })) }; }
 export function bumpsForTest(v) { if (v) bumps = v === 'classic' ? 'classic' : 'shunt'; return bumps; }   // testing only
 // testing only: a pass seen from outside: how far you are ahead of rival k along the lap (metres, negative while behind), both speeds, and what your car is getting
 export function passForTest(k = 0) { const r = rivals[k], d = samples[player.idx].d; let g = (((d - r.d) % trackLen) + trackLen) % trackLen; if (g > trackLen / 2) g -= trackLen; return { gap: +g.toFixed(1), d: Math.round(d), v: +player.v.toFixed(2), rv: +r.v.toFixed(2), slip: !!player.slip, on: !!player.boostOn, left: player.boosts, top: +player.perf.vmax.toFixed(2), rtop: +r.perf.vmax.toFixed(2) }; }
