@@ -1613,7 +1613,9 @@ function updateCars(dt) {
     if (!(race && race.podium)) chooseDetail();
     for (const r of field) {
         const sy = samples[r.idx]; r.y = sy.p.y + sy.slope * ((r.x - sy.p.x) * sy.t.x + (r.z - sy.p.z) * sy.t.z);   // the road's height here
-        r.holder.position.set(r.x, r.y + (r.pit ? 0.09 : 0), r.z);   // (up on its jacks in the pit box)
+        // (a Wi-Fi friend's car on the host's device is drawn a touch along its heading, to the host's own moment: see driveFriend in netrace.js)
+        const on = r.netDraw && !(race && race.replay) ? r.netDraw : 0;
+        r.holder.position.set(r.x + Math.cos(r.heading) * on, r.y + (r.pit ? 0.09 : 0), r.z - Math.sin(r.heading) * on);   // (up on its jacks in the pit box)
         r.holder.rotation.y = r.heading;
         brakeLights(r); showTrail(r, dt);
         r.holder.rotation.z = sy.slope ? Math.atan(sy.slope * Math.cos(r.heading - sy.heading)) : 0;   // nose up on a climb, down on a descent
@@ -3283,7 +3285,7 @@ const netApi = {
     // here, and they are not waited for
     friendGone(k) { const s = seats[k]; if (!race || !s || !s.remote) return; s.gone = s.away = true; s.auto = true; if (race.phase === 'go' && humans[0].finished != null && humans.every(h => h.finished != null || h.seat.gone)) finishRace(); },
     // ... and on another friend's device (k: that car's place in "field" here): a word to say so
-    friendLeft(k) { const c = field[k]; if (!race || !c || k < 1 || k >= netPeople()) return; c.netGone = true; as(seats[0], () => flash('A friend has left the race', 3200)); },
+    friendLeft(k) { const c = field[k]; if (!race || !c || c.netGone || k < 1 || k >= netPeople()) return; c.netGone = true; as(seats[0], () => flash('A friend has left the race', 3200)); },
     results: rows => { if (race && race.phase !== 'done' && rows.length === field.length) finishRace(rows); },
     leave() { if (race) showMenu(); }
 };

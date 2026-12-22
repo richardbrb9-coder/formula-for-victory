@@ -1250,7 +1250,11 @@ own queue of controls, its own count of frames and its own packets.
     that changes from frame to frame. Sampled 30 times a second it would seem to hop, by up to a metre at speed (seen
     in testing: the car moved 1.2 m in one frame and 0.4 m in the next on a third device). So the other joiners
     are told where the car is at the host's own moment (moved along its heading by its speed for that fraction of a
-    frame); the car's own driver is told where it really is, to set against their own driving.
+    frame); the car's own driver is told where it really is, to set against their own driving. The host's own screen
+    DRAWS each friend's car at that same moment too (only the picture: the car itself is where the driving put it), so
+    it does not shimmer there either. Without this, measured on a host whose frames came at uneven times, a friend's
+    car hopped (no step one frame, a double step the next) in 5 to 37 frames in 100; with it, in about 1 in 100, the
+    same as the other cars.
   - **Pit stops, DRS, laps, the flag.** Each joiner's taps on its wheels go to the host, which changes the same wheel
     on its copy of that car. The other joiners see that car standing in the box because the packet says so (one bit),
     and its marks cleaned because the host's "as good as new" mark goes to everyone.
@@ -1259,7 +1263,8 @@ own queue of controls, its own count of frames and its own packets.
   - **Someone leaving.** The host notices each joiner separately (their link closing, their goodbye, or three seconds
     of silence). It gives that car to the computer, tells the others (`{ t: 'left', k }`, which only brings up the
     words "A friend has left the race"), and carries on. Only when the last friend has gone before the lights is the
-    race called off ("Your friends left"). A joiner only ever watches the host: if the host goes, the race ends there.
+    race called off ("Your friends left"). A friend who leaves while the circuits are still being built: the others
+    are told as the lights begin. A joiner only ever watches the host: if the host goes, the race ends there.
   - **Getting ready.** The lights begin when every device still in the race has built the circuit. If one has not
     after 45 seconds and another has, the race begins without the slow one, which is told "This game took too long".
   - **The grid.** The host shuffles the rivals and shares the last boxes out among the drivers by the luck of the
@@ -1348,9 +1353,8 @@ car within 11 cm (middle). Every race gave the same order and times on every dev
 
 **Still to try on real devices:** three and four real devices on home Wi-Fi (only two have been raced for real); an
 older tablet as the host of three friends; devices with different screen speeds (60 and 120 pictures a second) in one
-race; a friend walking out of Wi-Fi range mid-race. One thing to look for: on the HOST's screen a friend's car can
-shimmer slightly at speed when that friend's frames arrive just on the host's frame boundary (the host drives it by
-whole frames; this is as it was with two players, and the other joiners are sent a steadied position).
+race; a friend walking out of Wi-Fi range mid-race. One thing to look at: on the HOST's screen, whether the friends'
+cars look as smooth as the computer's cars at full speed (they are drawn at a steadied position since v57).
 
 **Measured** on one laptop with two muted headless Chromes, at 1280 by 720, Monza, Easy, both cars on the test driver
 unless it says otherwise. So the link itself is as good as a link gets: **two real devices on real Wi-Fi are still to

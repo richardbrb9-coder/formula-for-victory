@@ -164,7 +164,11 @@ export function makeRace(o) {
                 const t = now(), race = api.race; if (!race || closed) return;
                 if (!begun) {
                     const here = peers.filter(p => !p.gone);
-                    if (selfReady && here.every(p => p.ready)) { begun = true; for (const p of here) p.lastIn = t; api.begin(); }
+                    if (selfReady && here.every(p => p.ready)) {
+                        begun = true; for (const p of here) p.lastIn = t; api.begin();
+                        // (a friend who left while the circuits were being built: the others are told now, when every device still here is listening)
+                        for (const p of peers) if (p.gone) all({ t: 'left', k: p.k });
+                    }
                     else if (selfReady && t - readyAt > LOAD_MS) {
                         // (nobody else is ready: the race is called off. Somebody is: it begins without the ones who are not,
                         // and they are told why)
@@ -175,7 +179,9 @@ export function makeRace(o) {
                 if (closed) return;
                 if (t - lastSnap > 200) send();   // (while nothing is moving: paused, or waiting for the lights. So the other devices know we are still here)
             },
-            driveFriend(dt) { for (const p of peers) driveOne(p, dt); },
+            // (and where the host DRAWS each friend's car: at the host's own moment, as the other friends are told of it in
+            // send, so that it does not seem to hop on this screen either. Only the picture moves: the car stays where it is.)
+            driveFriend(dt) { for (const p of peers) { driveOne(p, dt); const c = api.field[p.k]; if (c) c.netDraw = p.gone || c.pit ? 0 : clamp(p.lag, -0.05, 0.05) * c.v; } },
             afterStep() { if (now() - lastSnap >= SNAP_MS) send(); },
             paused(on) { all({ t: 'pause', on: !!on }); },
             away() {}, boost() {}, pitTap() {}, driveOwn() {}, placeOthers() {},
